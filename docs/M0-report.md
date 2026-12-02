@@ -80,3 +80,17 @@ M1 验收自测项：
 2. 静音开关真实生效
 3. 重玩后 计时/星星/进度 全部归零
 4. 完全不点星，60s 到点也能正常出结算卡
+
+## 6. 追加发现（M1 设计依据）
+
+- `ControllerTrackingProvider` 与 `HandTrackingProvider` 都标注 `@RequiredFullSpace`
+  → 手柄/手势射线只在 FullSpace 下有效。planar 模板仍可运行，但拿不到射线。
+- 备选输入：`openStage()` 打开 FullSpace 舞台（官方 sample 的 raycast 就是先 `openStage`）
+- 也可用纯 Compose 点击（`Modifier.clickable`）——这是 **planar 下唯一 100% 可用** 的输入，
+  且模拟器一定能触发（`adb shell input tap`）。
+- M1 策略：**输入源抽象为 interface**，默认实现使用 Compose 点击（保证可玩、可自动化验收），
+  另留 `RayPointerSource` 供 FullSpace 真机使用。这正符合「不要绑死在某个输入 SDK」。
+- 3D 资产全部程序生成：`MeshResource.createSphere(radius)` / `createBox(Vector3)`、
+  `PhysicallyBasedMaterial` / `UnlitMaterial`、`TextureResource.create(Bitmap)`。
+- 粒子：`ParticleComponent`（官方 sample 用 `spawnBurst` 风格参数，见 sample_particle）。
+- 音效：`ChannelAudioComponent` / `AudioPlayerController`，或直接 `SpatialAudioTrackExtension`。
