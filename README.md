@@ -1,14 +1,68 @@
-# 空间造物台 SpatialFab
+# Breath Planet · 呼吸星球
 
-PICO Space Program 2026 参赛项目（Spatial 空间应用创作赛道 / Kotlin + PICO Spatial SDK）。
+PICO Space Program 2026 参赛项目 — **Spatial 空间应用创作赛道（Kotlin + PICO Spatial SDK）**
 
-> 把 Tripo AI 生成的 3D 零件撒进你的真实房间，用手抓取、吸附、拼装成属于你的空间造物。
+60 秒空间呼吸放松回合：跟着发光球体呼吸（变大吸气 / 变小呼气），点亮前方 6 颗星。
 
-- 大赛页: https://spaceprogram-cn.picoxr.com/
-- 报名/提交通道: 2026-11-25 09:00 开启，2026-12-19 09:00 截止
-- 线下真机预约: 2026-12-04 ~ 12-18（北京/上海/广州字节办公室）
-- 决赛路演: 2026-12-26（北京大钟寺 F3 Lecture Room）
+## 构建
 
-## 状态
+需要 Homebrew `openjdk@17` 与 Android SDK（Platform 35 + sources 35）。
+`JAVA_HOME` 必须显式指定，否则系统默认 JDK 会让 Kotlin 编译报 `IllegalArgumentException`。
 
-初始化中。见 `docs/SPEC.md` 与 `docs/HANDOFF.md`。
+```bash
+cd app
+export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+export ANDROID_HOME="/Users/a1-6/Library/Android/sdk"
+./gradlew --no-daemon assembleDebug
+```
+
+产物：`app/app/build/outputs/apk/debug/app-debug.apk`（34455280 bytes，arm64-v8a）
+
+## 启动与输入
+
+```bash
+pico-cli emulator start --avd BreathPlanet_AVD
+adb -e install -r app/app/build/outputs/apk/debug/app-debug.apk
+adb -e shell am start -n com.spatialfab.app/.platform.LaunchActivity
+
+# 空间输入注入（不要用 adb input tap：窗口坐标会漂移，点不中）
+pico-cli emulator input tap --source eye_hand --x 0.46 --y 0.46
+```
+
+| 目标 | 操作 |
+|---|---|
+| 开始 / 再来一轮 | 点「开始」按钮或顶部呼吸引导带 |
+| 点亮一颗星 | 点呼吸引导带 / 底部测试入口 / 真机手柄射线 |
+| 静音 | 点右上角「有声 · 点击静音」 |
+
+输入是可替换的：`IPointerSource` 抽象了两个实现 — `ClickPointerSource`（planar / 模拟器，默认）与 `RayPointerSource`（FullSpace 手柄射线，真机用）。
+
+## 已打包 / 已启动 / 已完成一轮的实证
+
+- 已打包：`app/app/build/outputs/apk/debug/app-debug.apk`，归档副本 `logs/breath-planet-m2.apk`
+- 已启动：PICO Emulator 6.3.0（`BreathPlanet_AVD`，Android 16，arm64-v8a），前台运行，logcat 无 FATAL / 无 Exception
+- 已完成一轮：截图在 `logs/screenshots/`（idle / playing / ended / replay-reset / muted）
+- 音频：`AudioBus` 用程序生成 PCM（无素材文件），日志 `AudioBus: playing N samples`
+
+## 测试
+
+```bash
+cd app
+export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+./gradlew --no-daemon :app:testDebugUnitTest
+```
+
+19 个单测。覆盖：回合状态机（60 秒结束、 6 星结束、重复/越界、重玩全清、浮点计时）、呼吸相位与半径、静音契约。
+
+## 已知问题
+
+1. `SpatialView(attachments = ...)` 在 Emulator 6.3.0 上不渲染，HUD 改为普通 Compose 覆盖层。
+2. 模拟器空间窗口每次启动位置会漂移，归一化坐标要每次重新截图定位再 tap。
+3. `pico-cli emulator input tap` 返回 `guestResultAvailable: false`，只有命中时才在 logcat 留证。
+4. 真机手柄/手势射线路径（`RayPointerSource`、`scene.rayCast`）已实现但未在真机验证。
+5. 3D 球体与星星为程序生成的基础几何体，未接美术。
+6. 静音按钮与呼吸引导带在空间里的命中区域偶尔重叠，命中需微调 y。
+
+## 不在第一版范围
+
+大模型、联网、登录、排行榜、手势追踪、体感/呼吸检测、健康数据。真机手部触碰留到第二版。

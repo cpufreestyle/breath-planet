@@ -38,6 +38,12 @@ android {
     buildFeatures {
         compose = true
     }
+
+    testOptions {
+        // 让 android.util.Log 等 framework 调用在 JVM 单测中变成 no-op，
+        // 否则日志语句会抛 "Method not mocked"。
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
