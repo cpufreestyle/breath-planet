@@ -1,0 +1,15 @@
+# build outputs
+build/
+.gradle/
+local.properties
+*.apk
+*.aab
+.idea/
+.DS_Store
+# secrets
+*.keystore
+*.jks
+secrets.properties
+# logs
+logs/*.log
+!logs/.gitkeep
