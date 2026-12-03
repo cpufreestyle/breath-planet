@@ -9,8 +9,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.pico.spatial.core.ecs.simulation.CollisionCastHitMode
 import com.pico.spatial.core.ecs.simulation.CollisionGroup
 import com.pico.spatial.core.platform.SpatialBuild
@@ -19,6 +21,7 @@ import com.spatialfab.app.game.BreathGameState
 import com.spatialfab.app.game.BreathScene
 import com.spatialfab.app.game.ClickPointerSource
 import com.spatialfab.app.game.IPointerSource
+import com.spatialfab.app.game.EventLog
 import com.spatialfab.app.game.consumeLastLit
 import com.spatialfab.app.game.lightStar
 import com.spatialfab.app.game.tick
@@ -42,6 +45,7 @@ fun BreathStage(
     onStart: () -> Unit,
     onToggleMute: () -> Unit,
     onTap: () -> Unit,
+    onRayStarHit: (Int) -> Unit,
     pointer: IPointerSource,
 ) {
     val scene = remember { BreathScene() }
@@ -54,9 +58,18 @@ fun BreathStage(
         SpatialView(
             modifier = Modifier.fillMaxSize(),
             initial = { content, _ ->
-                Log.i("BreathStage", "SpatialView initial; stars=" + scene.stars.size)
                 scene.assemble()
                 content.addEntity(scene.root)
+                EventLog.xrReady(
+                    isSpatial = SpatialBuild.isSpatialPlatform(),
+                    entities = 1 + scene.stars.size,
+                    hasScene = scene.root.scene != null,
+                    pointerLabel = pointer.label,
+                    pointerHasPose = pointer.currentPose() != null,
+                )
+                if (!SpatialBuild.isSpatialPlatform()) {
+                    EventLog.inputAnomaly("not spatial platform: 3D scene cannot render")
+                }
             },
             update = { _, _ ->
                 val frame = frameCounter++
@@ -75,9 +88,17 @@ fun BreathStage(
                         CollisionGroup(CollisionGroup.COLLISION_GROUP_DEFAULT),
                         scene.root,
                     )
-                    hits.results.firstOrNull()?.let { hit ->
+                    val hit = hits.results.firstOrNull()
+                    if (hit == null) {
+                        EventLog.inputAnomaly("rayCast fired but hit nothing")
+                    } else {
                         val idx = scene.starIndexOf(hit.entity)
-                        if (idx >= 0) next = next.lightStar(idx)
+                        if (idx >= 0) {
+                            onRayStarHit(idx)
+                            next = state.lightStar(idx)
+                        } else {
+                            EventLog.inputAnomaly("rayCast hit non-star entity")
+                        }
                     }
                 }
 
@@ -91,10 +112,6 @@ fun BreathStage(
             },
         )
 
-        if (!SpatialBuild.isSpatialPlatform()) {
-            Log.w("BreathStage", "not a spatial platform; 3D scene unavailable")
-        }
-
         // HUD：居中的卡片。注意：不用「整层 clickable」——它会吞掉按钮与开关的点击。
         // 改为在 HUD 内部提供显式可点区域（标题下方空白带 + 测试入口），
         // 既保留按钮/开关，也让 Playing 态容易点中。
@@ -103,7 +120,7 @@ fun BreathStage(
             onStart = onStart,
             onToggleMute = onToggleMute,
             onPointerTap = onTap,
-            modifier = Modifier.align(Alignment.Center),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp),
         )
     }
 }

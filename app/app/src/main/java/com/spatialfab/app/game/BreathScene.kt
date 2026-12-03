@@ -12,18 +12,23 @@ import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
 
 /** 星星三个站位：左、中、右（任务书要求）。 */
+// SpatialView 的坐标空间以视图几何中心为原点，量级与视图尺寸同阶，
+// 不是世界米制（官方样例用 0.3 / 0.38 这类数值）。
+// 布局目标（坐姿、不扭头）：6 颗星全部落在视窗中部横向 ±0.30、
+// 纵向 -0.10..+0.22 的范围内，且都在球体外侧，不遮挡 HUD 文字。
 private val STAR_POSITIONS = listOf(
-    Vector3(-0.62f, 0.16f, -1.30f),
-    Vector3(-0.21f, 0.16f, -1.46f),
-    Vector3(0.21f, 0.16f, -1.46f),
-    Vector3(0.62f, 0.16f, -1.30f),
-    Vector3(0.0f, 0.60f, -1.55f),
-    Vector3(0.0f, -0.28f, -1.55f),
+    Vector3(-0.22f, 0.30f, 0.02f),
+    Vector3(-0.28f, 0.20f, 0.02f),
+    Vector3(-0.22f, 0.10f, 0.02f),
+    Vector3(0.22f, 0.30f, 0.02f),
+    Vector3(0.28f, 0.20f, 0.02f),
+    Vector3(0.22f, 0.10f, 0.02f),
 )
 
-private const val STAR_RADIUS = 0.11f
+private const val STAR_RADIUS = 0.022f
 
 /** 点亮的星星颜色（暖金）与未点亮（冷灰蓝）。 */
+val ORB_COLOR = Color4(0.35f, 0.80f, 1.0f, 1.0f)
 val STAR_LIT_COLOR = Color4(1.0f, 0.82f, 0.35f, 1.0f)
 val STAR_DIM_COLOR = Color4(0.30f, 0.34f, 0.45f, 1.0f)
 
@@ -36,20 +41,28 @@ val STAR_DIM_COLOR = Color4(0.30f, 0.34f, 0.45f, 1.0f)
 class BreathScene {
     val root: Entity = Entity().apply { setName("BreathRoot") }
 
-    /** 呼吸球本体，半径随 breathPhase 变化。 */
-    val orb: Entity = Entity().apply { setName("BreathOrb") }
+    /**
+     * 呼吸球本体，半径随 breathPhase 变化。
+     *
+     * 单位球 mesh（半径 1）配 scale 缩放，避免每帧重建 mesh。
+     * 这里必须显式挂 ModelComponent，否则场景里只有星星没有球。
+     */
+    val orb: Entity = Entity().apply {
+        setName("BreathOrb")
+        components.set(
+            ModelComponent(
+                MeshResource.createSphere(1f),
+                PhysicallyBasedMaterial.create().apply { setBaseColor(ORB_COLOR) },
+            )
+        )
+    }
 
     /** 6 颗星，下标即任务里的 0..5。 */
     val stars: List<Entity> = STAR_POSITIONS.mapIndexed { i, p ->
         Entity().apply {
             setName("Star_$i")
-            components.set(
-                TransformComponent().apply {
-                    position = p
-                    scaleBy(STAR_RADIUS)
-                }
-            )
-            val mesh = MeshResource.createSphere(1f)
+            components.set(TransformComponent().apply { position = p })
+            val mesh = MeshResource.createSphere(STAR_RADIUS)
             components.set(
                 ModelComponent(
                     mesh,
@@ -77,9 +90,12 @@ class BreathScene {
     /** 按呼吸相位更新球体半径；球永远在玩家正前方。 */
     fun updateBreath(phase: Float) {
         val r = breathRadius(phase)
+        // 单位球 mesh × scale；视图量级 0.055~0.085，约等于视窗高度的 5%~9%，
+        // 坐姿下不需要扭头就能看全，也不至于压住 HUD 文字。
+        val viewScale = r * 0.20f
         orb.components.get<TransformComponent>()?.let {
-            it.scaleVector = Vector3(r, r, r)
-            it.position = Vector3(0f, 0.16f, -1.30f)
+            it.scaleVector = Vector3(viewScale, viewScale, viewScale)
+            it.position = Vector3(0f, 0.20f, 0.10f)
         }
     }
 

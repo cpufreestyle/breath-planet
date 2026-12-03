@@ -106,9 +106,10 @@ private fun Hud(
                 // 改成与呼吸带同层级的显式按钮（同深度，确定可点）。
                 Row(
                     modifier = Modifier
+                        .height(52.dp)
                         .background(Color(0xFF233044), RoundedCornerShape(20.dp))
                         .clickable { onToggleMute() }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(

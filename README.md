@@ -54,9 +54,17 @@ export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 
 19 个单测。覆盖：回合状态机（60 秒结束、 6 星结束、重复/越界、重玩全清、浮点计时）、呼吸相位与半径、静音契约。
 
+## 现场测试包
+
+`device-test/` 下有两只 APK（主 Demo + 最小 XR 连通性包）、两小时验收表、
+一键抓日志脚本和已知问题清单。详见 `device-test/README.md`。
+
 ## 已知问题
 
-1. `SpatialView(attachments = ...)` 在 Emulator 6.3.0 上不渲染，HUD 改为普通 Compose 覆盖层。
+1. **`SpatialView` 用视图归一化坐标（原点在视图几何中心），不是世界米制。**
+   实体坐标量级要与视图尺寸同阶（官方样例用 0.3 / 0.38）。
+   早期把 3D 放在 `z=-1.2` 导致整层被裁剪、画面只剩 HUD。
+2. `SpatialView(attachments = ...)` 在 Emulator 6.3.0 上不渲染，HUD 改为普通 Compose 覆盖层。
 2. 模拟器空间窗口每次启动位置会漂移，归一化坐标要每次重新截图定位再 tap。
 3. `pico-cli emulator input tap` 返回 `guestResultAvailable: false`，只有命中时才在 logcat 留证。
 4. 真机手柄/手势射线路径（`RayPointerSource`、`scene.rayCast`）已实现但未在真机验证。

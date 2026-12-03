@@ -1,0 +1,41 @@
+# 已知问题（出发前，2026-12-03）
+
+所有结论来自 PICO Emulator 6.3.0，**真机未验证**。
+
+## 1. `SpatialView` 用视图归一化坐标，不是世界米制
+
+这是本次最大的坑。3D 实体坐标量级应与视图尺寸同阶（官方样例用 0.3 / 0.38），
+不是米。此前把球放在 `z=-1.2` 导致整个 3D 场景被裁剪、画面只剩 HUD。
+已改为 `±0.3` 量级。**如果真机上 3D 又看不见，先查这里的坐标。**
+
+## 2. 模拟器空间窗口位置会漂移
+
+每次冷启动窗口在空间里的位置不同，`pico-cli emulator input tap` 的归一化坐标
+需要每次重新截图定位。已封装成 `scripts/emulator-tap.sh`。
+**真机不受影响**（真机是手柄射线，不是屏幕坐标注入）。
+
+## 3. `pico-cli emulator input tap` 返回 `guestResultAvailable: false`
+
+Host 侧发成功，Guest 侧不保证收到。模拟器上约 50% 命中率，
+需要靠 logcat 里的 `BREATH_*` 反证。真机用手柄不受此限。
+
+## 4. 静音按钮与呼吸带在空间里的命中区可能重叠
+
+两者在同一水平带附近，模拟器上偶尔点到呼吸带而不是静音按钮。
+已把静音按钮加高到 52dp。若真机仍难命中，优先记录，回来调整布局。
+
+## 5. 真机手柄/手势射线路径未验证
+
+`RayPointerSource`（主 Demo）与 `MinimalPointer`（最小包）都按官方
+`sample_raycast.md` 实现，但 `ControllerTrackingProvider` / `HandTrackingProvider`
+标注 `@RequiredFullSpace`，planar 容器下取不到 pose。
+**这正是现场要验证的第一件事**：如果 `XR_READY` 里 `poseAvailable=false`，
+说明当前容器不是 FullSpace，射线不可用。
+
+## 6. 3D 是程序生成的基础几何体
+
+球和星星都是 `MeshResource.createSphere`，没有美术资源。方块同理。
+
+## 7. 未做（按约定不在本次窗口）
+
+手势追踪、运动模式、美术优化、体感/呼吸检测、联网、排行榜。
