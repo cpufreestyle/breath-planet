@@ -15,13 +15,11 @@ import com.spatialfab.app.STAGE_IMMERSION_MIN
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * 显式打开 Stage 容器。
+ * Stage 打开兜底。
  *
- * DSL 里的 `Stage(...)` 只是登记（logcat 只出现 `registerStage: breath_room`），
- * 容器要等系统把应用切进 FullSpace 才真正创建；模拟器上没有那个系统手势，
- * 3D 那一棵树就永远不 compose。`Context.openStage` 是 SDK 公开的自助入口。
- *
- * 混合度用 `pico.spatial.stage.*` 这组 bundle key 传，和 DSL 声明的区间保持一致。
+ * 正常路径：manifest 声明的 Stage 由 `DefaultStage` 在应用启动时创建，
+ * 不需要显式打开。这里只处理「Stage 没起来」的异常场景
+ * （模拟器上偶发容器未自动创建），通过 `Context.openStage` 自助拉起。
  */
 object SpatialStage {
 

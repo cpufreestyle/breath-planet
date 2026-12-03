@@ -2,6 +2,7 @@ package com.spatialfab.app.content
 
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -9,20 +10,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
 import com.pico.spatial.core.ecs.Entity
-import com.pico.spatial.core.ecs.simulation.CollisionCastHitMode
-import com.pico.spatial.core.ecs.simulation.CollisionGroup
-import com.pico.spatial.core.platform.SpatialBuild
+import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.math.Vector3
+import com.pico.spatial.core.platform.SpatialBuild
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.spatialfab.app.game.AimRay
 import com.spatialfab.app.game.BreathApp
 import com.spatialfab.app.game.CRYSTAL_MODEL_PATHS
 import com.spatialfab.app.game.EventLog
-import com.spatialfab.app.game.RayPointerSource
-import com.spatialfab.app.game.RayDispatch
 import com.spatialfab.app.game.ROOM_MODEL_PATH
+import com.spatialfab.app.game.RayDispatch
+import com.spatialfab.app.game.RayPointerSource
 import com.spatialfab.app.game.SortScene
 import com.spatialfab.app.game.SpatialAudioBus
 import com.spatialfab.app.game.SpatialStage
@@ -30,17 +32,19 @@ import com.spatialfab.app.game.VirtualAim
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private const val HUD_ID = "breath_hud"
 private var frameCounter = 0
 
 /** 没有位姿时（模拟器/自动化验收），手里的遗物悬停在这个胸前固定点。 */
 private val CARRY_ANCHOR_FALLBACK = Vector3(0f, 1.15f, -0.85f)
 
 /**
- * Stage（FullSpace）里的 3D 舞台：房间 + 32 件遗物 + 4 个分类箱，射线拾取。
+ * Full Space Stage 里的 3D 舞台：房间 + 32 件遗物 + 4 个分类箱，射线拾取。
  *
- * HUD 不在这里——它留在 planar `DefaultWindowContainer`，两边通过 [BreathApp] 共享状态。
- * 每 300 帧打一次 `SPACE_TICK`，因为 `HandTrackingProvider` 的数据是异步到达的，
- * 只在 `initial` 里记一次 `poseAvailable` 会永远记成 false。
+ * HUD 用 AttachmentPanel 挂进场景——Full Space 里独立的 2D 覆盖层不会出现在场景中；
+ * 状态走 [BreathApp] 单例，广播遥控（RemoteCommands）与 HUD 按钮同源。
+ * 每 300 帧打一次 SPACE_TICK：HandTrackingProvider 数据异步到达，只在 initial 记
+ * poseAvailable 会永远记成 false。
  *
  * 音频也在这里：箱子是点声源，空间音频必须挂在 Stage 的实体上。
  */
@@ -58,6 +62,8 @@ fun BreathSpace() {
     val lastFrame = remember { longArrayOf(0L) }
     pointer.bind()
 
+    // GLB 解码在 IO 线程独立于帧管线：即使模拟器上 Stage 帧回调冻结，加载也能完成，
+    // 帧恢复后 update 里直接挂载。合并时误删过这段，房间/遗物会永远不出现。
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) {
             scene.loadModel(context, ROOM_MODEL_PATH) to
@@ -74,12 +80,34 @@ fun BreathSpace() {
             SpatialStage.markDead()
             if (BreathApp.spatial === spatialAudio) BreathApp.unbindSpatial()
             BreathApp.bindScene(null)
+            BreathApp.audio.release()
             scene.destroy()
         }
     }
 
     SpatialView(
-        initial = { content, _ ->
+        attachments = {
+            AttachmentPanel(HUD_ID, size = IntSize(1400, 900)) {
+                BreathGameScreen(
+                    state = BreathApp.state,
+                    onStart = { BreathApp.start() },
+                    onToggleMute = { BreathApp.toggleMute() },
+                    // 确认：优先对 VirtualAim 射线做 rayCast（模拟器可玩的真实拾取链路），
+                    // 场景还没准备好（scene/ray 为 null 或 root 失效）时退回自动拿
+                    onPointerTap = {
+                        val boundScene = BreathApp.scene
+                        val ray = VirtualAim.ray
+                        if (boundScene == null || ray == null || !RayDispatch.fire(boundScene, ray)) {
+                            BreathApp.confirm("hud_tap")
+                        }
+                    },
+                    onAimTurn = { dyaw, dpitch -> VirtualAim.turn(dyaw, dpitch) },
+                    audioMode = if (BreathApp.spatial?.ready == true) "空间音频" else "平面音效",
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        },
+        initial = { content, attachments ->
             SpatialStage.markAlive()
             BreathApp.bindScene(scene)
             content.addEntity(scene.root)
@@ -89,6 +117,13 @@ fun BreathSpace() {
                 BreathApp.bindSpatial(spatialAudio)
             } else {
                 EventLog.spatialAudio(ready = false, sources = 0, error = audioError)
+            }
+            // HUD 面板实体挂进场景（官方 stage 模板的做法），位置在视线前上方，不挡桌面遗物
+            attachments.entity(HUD_ID)?.apply {
+                components.get<TransformComponent>()?.apply {
+                    position = Vector3(0f, 1.35f, -1.2f)
+                }
+                content.addEntity(this)
             }
             EventLog.xrReady(
                 isSpatial = SpatialBuild.isSpatialPlatform(),

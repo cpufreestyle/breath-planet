@@ -21,8 +21,9 @@
 而 PICO Unity SDK / 官方 Unity 模板硬性要求 Unity 6.x（模板里写着 `m_EditorVersion: 6000.0.73f1`），
 按「不擅自升级 Unity」的约束没有升级。
 
-所以最小包用**与主 Demo 完全相同的工具链**构建：同一 JDK 17、同一 AGP 8.13.2、
-同一 Spatial SDK 6.3.4、同一 arm64-v8a 配置。
+所以最小包用**与主 Demo 完全相同的工具链和容器形态**构建：同一 JDK 17、同一 AGP 8.13.2、
+同一 Spatial SDK 6.3.4、同一 arm64-v8a 配置，并且同样是 **Full Space Stage**
+（planar 容器拿不到手柄 pose，那样最小包就区分不了输入问题）。
 
 它仍然能回答现场最关键的那个问题：
 
@@ -47,6 +48,13 @@ adb -s <真机序列号> install -r MinimalXR.apk
 ```bash
 adb -s <序列号> logcat -c
 adb -s <序列号> logcat -v threadtime | grep -E "BREATH_|MINXR" | tee device.log
+```
+
+如果头显连上了 PICO CLI，还有一个更可靠的驱动方式（比坐标注入稳）：
+
+```bash
+pico-cli interact query --package com.spatialfab.app      # 列出可点控件
+pico-cli interact act --package com.spatialfab.app --text "开始" --action click
 ```
 
 关键事件（主 Demo）：

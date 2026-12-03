@@ -7,14 +7,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.ui.design.PicoTheme
-import com.pico.spatial.ui.foundation.dsl.DefaultWindowContainer
+import com.pico.spatial.ui.foundation.dsl.DefaultStage
 import com.pico.spatial.ui.foundation.dsl.SpatialAppScope
 import com.minimalxr.app.game.MinimalPointer
 import com.minimalxr.app.game.MinimalScene
 
 fun mainApp(scope: SpatialAppScope) =
     with(scope) {
-        DefaultWindowContainer {
+        DefaultStage {
             PicoTheme {
                 MinimalRoot()
             }
@@ -24,7 +24,7 @@ fun mainApp(scope: SpatialAppScope) =
 @Composable
 fun MinimalRoot() {
     val scene = remember { MinimalScene() }
-    val pointer = remember { MinimalPointer(Entity()) }
+    val pointer = remember { MinimalPointer() }
     pointer.bind()
     MinimalScreen(pointer)
 }

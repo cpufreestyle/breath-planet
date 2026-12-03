@@ -21,28 +21,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.simulation.CollisionCastHitMode
 import com.pico.spatial.core.ecs.simulation.CollisionGroup
+import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.core.platform.SpatialBuild
-import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.foundation.content.SpatialView
+import com.minimalxr.app.game.MinimalPointer
 import com.minimalxr.app.game.MinimalScene
+
+private const val HUD_ID = "minimal_hud"
 
 /**
  * 最小 XR 连通性测试包：看到方块 → 射线点中 → 方块变色。
  *
  * 用途：现场如果主 Demo 黑屏或没输入，用这个包区分
  *   「项目问题」 vs 「部署 / XR 初始化 / 输入配置问题」。
- * 与主 Demo 用同一编辑器版本、同一 Spatial SDK、同一构建配置。
+ * 与主 Demo 用同一容器形态（Full Space Stage）、同一 Spatial SDK、同一构建配置。
  */
 @Composable
-fun MinimalScreen(pointer: com.minimalxr.app.game.MinimalPointer) {
+fun MinimalScreen(pointer: MinimalPointer) {
     val scene = remember { MinimalScene() }
     var hitsInt by remember { mutableIntStateOf(0) }
     var xrOk by remember { mutableStateOf(false) }
+    var lastRaw by remember { mutableStateOf("none") }
 
     DisposableEffect(Unit) {
         onDispose { scene.destroy() }
@@ -51,21 +57,49 @@ fun MinimalScreen(pointer: com.minimalxr.app.game.MinimalPointer) {
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF101418))) {
         SpatialView(
             modifier = Modifier.fillMaxSize(),
-            initial = { content, _ ->
+            attachments = {
+                AttachmentPanel(HUD_ID, size = IntSize(1200, 900)) {
+                    MinimalHud(
+                        xrOk = xrOk,
+                        hits = hitsInt,
+                        raw = lastRaw,
+                        onTap = {
+                            scene.markNext()
+                            hitsInt += 1
+                            Log.i("MINXR", "CUBE_HIT source=click total=$hitsInt")
+                        },
+                    )
+                }
+            },
+            initial = { content, attachments ->
                 scene.assemble()
                 content.addEntity(scene.root)
+                pointer.bindScene(scene.root)
                 xrOk = SpatialBuild.isSpatialPlatform()
+
+                // Stage（Full Space）里 2D Compose 不会自动出现在场景中，
+                // 必须把 AttachmentPanel 实体挂进 3D 场景。
+                attachments.entity(HUD_ID)?.apply {
+                    components.get<TransformComponent>()?.apply {
+                        position = Vector3(0f, 0.22f, 0.10f)
+                    }
+                    content.addEntity(this)
+                }
+
                 Log.i(
                     "MINXR",
-                    "XR_READY spatial=$xrOk entities=${scene.cubes.size} " +
-                        "sceneAttached=${scene.root.scene != null} input=${pointer.label}",
+                    "XR_READY spatial=$xrOk cubes=${scene.cubes.size} " +
+                        "sceneAttached=${scene.root.scene != null} input=${pointer.label} " +
+                        "raw=[${pointer.lastRawSample}]",
                 )
             },
             update = { _, _ ->
+                if (pointer.lastRawSample != lastRaw) lastRaw = pointer.lastRawSample
+
                 val svScene = scene.root.scene
                 val pose = pointer.currentPose()
                 if (pose != null && svScene != null && pointer.consumeConfirm()) {
-                    val hits = svScene.rayCast(
+                    val results = svScene.rayCast(
                         pose.position,
                         pose.direction,
                         10f,
@@ -73,7 +107,7 @@ fun MinimalScreen(pointer: com.minimalxr.app.game.MinimalPointer) {
                         CollisionGroup(CollisionGroup.COLLISION_GROUP_DEFAULT),
                         scene.root,
                     )
-                    val hit = hits.results.firstOrNull()
+                    val hit = results.results.firstOrNull()
                     if (hit == null) {
                         Log.w("MINXR", "INPUT_ANOMALY rayCast fired but hit nothing")
                     } else {
@@ -81,7 +115,7 @@ fun MinimalScreen(pointer: com.minimalxr.app.game.MinimalPointer) {
                         if (idx >= 0) {
                             scene.markHit(idx)
                             hitsInt += 1
-                            Log.i("MINXR", "CUBE_HIT index=$idx total=$hitsInt")
+                            Log.i("MINXR", "CUBE_HIT index=$idx total=$hitsInt source=ray")
                         } else {
                             Log.w("MINXR", "INPUT_ANOMALY rayCast hit non-cube entity")
                         }
@@ -89,46 +123,40 @@ fun MinimalScreen(pointer: com.minimalxr.app.game.MinimalPointer) {
                 }
             },
         )
+    }
+}
 
-        // 无射线输入时（planar / 模拟器）的兜底入口：点击也能变色，用来验证渲染与状态
+@Composable
+private fun MinimalHud(xrOk: Boolean, hits: Int, raw: String, onTap: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xE618202F), RoundedCornerShape(20.dp))
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("最小 XR 测试包", color = Color(0xFF7FD8FF), fontSize = 30.sp)
+        Text(
+            "XR_READY=${if (xrOk) "OK" else "NO"} · 命中 $hits 次",
+            color = Color.White,
+            fontSize = 20.sp,
+        )
+        Text("原始输入: $raw", color = Color(0xFF9AA6B8), fontSize = 16.sp)
+        Text("射线可用时：准星对准方块扣扳机即变色", color = Color(0xFF9AA6B8), fontSize = 15.sp)
         Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(24.dp)
-                .height(72.dp)
-                .background(Color(0xFF233044), RoundedCornerShape(16.dp))
-                .clickable {
-                    scene.markNext()
-                    hitsInt += 1
-                    Log.i("MINXR", "CUBE_HIT source=click total=$hitsInt")
-                },
+                .height(64.dp)
+                .background(Color(0xFF233044), RoundedCornerShape(14.dp))
+                .clickable { onTap() },
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 "点击此处 = 命中一个方块（无射线时的兜底验证）",
                 color = Color(0xFF7FD8FF),
-                fontSize = 18.sp,
+                fontSize = 16.sp,
             )
-        }
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 40.dp)
-                .background(Color(0xCC18202F), RoundedCornerShape(16.dp))
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text("最小 XR 测试包", color = Color(0xFF7FD8FF), fontSize = 26.sp)
-            Text(
-                "XR_READY=${if (xrOk) "OK" else "NO"} · 命中 $hitsInt 次" +
-                    if (xrOk.not()) " · 非空间平台：3D 不会渲染" else "",
-                color = Color.White,
-                fontSize = 18.sp,
-            )
-            Text("射线可用时：准星对准方块扣扳机即变色", color = Color(0xFF9AA6B8), fontSize = 15.sp)
         }
     }
 }

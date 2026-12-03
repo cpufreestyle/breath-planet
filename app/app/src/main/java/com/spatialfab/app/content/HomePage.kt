@@ -7,7 +7,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.pico.spatial.ui.design.PicoTheme
-import com.spatialfab.app.STAGE_IMMERSION_DEFAULT
 import com.spatialfab.app.game.BreathApp
 import com.spatialfab.app.game.RayDispatch
 import com.spatialfab.app.game.SpatialStage
@@ -28,16 +27,17 @@ const val EXTRA_LIGHT = "breath_light"
 private const val AUTO_ROUND_STEP_MS = 1500L
 
 /**
- * planar 容器里的 HUD：只负责显示与「确认」按钮，3D 场景在 [BreathSpace]。
+ * planar 容器里的 HUD：显示 + 瞄准盘 + 自动化入口。
  *
- * 状态放在 [BreathApp]，所以这里没有本地 remember——两棵 Compose 树必须共享同一份回合状态。
+ * 3D 场景在 [BreathSpace]（DefaultStage），状态走 [BreathApp] 单例。
+ * planar 窗口在模拟器上还有副产物：它是应用的帧管线起搏器——SPR 冻结时
+ * Stage 的帧回调会停，planar 窗口活着 Choreographer 就持续驱动两棵树的 update。
  */
 @Composable
 fun HomePage() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    // 自动化 / 快捷入口：am start --ez breath_auto_stage true 直接进舞台，
-    // 不依赖空间窗口里点不中的坐标注入。
+    // Stage 不随应用自动打开（DSL 只是登记）：自动化入口 / HUD 按钮显式 open
     LaunchedEffect(Unit) {
         val intent = (context as? Activity)?.intent
         if (intent?.getBooleanExtra(EXTRA_AUTO_STAGE, false) == true && !SpatialStage.alive) {
@@ -47,6 +47,7 @@ fun HomePage() {
         val lightBoost = intent?.getFloatExtra(EXTRA_LIGHT, 0f) ?: 0f
         // 舞台打开后 `input tap` 会被 3D 窗口吃掉，所以整轮验收也只能用 extra 驱动。
         if (autoRound || lightBoost > 0f) {
+            if (!SpatialStage.alive) SpatialStage.open(context)
             delay(3000) // 等 Stage 把 3D 树 compose 出来，空间音频才挂得上
             // 房间 GLB 在模拟器上要几十秒才解析完，等遗物挂上再动手（最多等 3 分钟）
             var waitedMs = 0L
@@ -86,7 +87,7 @@ fun HomePage() {
             },
             onAimTurn = { dyaw, dpitch -> VirtualAim.turn(dyaw, dpitch) },
             audioMode = if (BreathApp.spatial?.ready == true) "空间音频" else "平面音效",
-            immersion = STAGE_IMMERSION_DEFAULT,
+            immersion = com.spatialfab.app.STAGE_IMMERSION_DEFAULT,
             stageAlive = SpatialStage.alive,
             stageResult = SpatialStage.lastResult,
             onEnterSpace = { scope.launch { SpatialStage.open(context) } },

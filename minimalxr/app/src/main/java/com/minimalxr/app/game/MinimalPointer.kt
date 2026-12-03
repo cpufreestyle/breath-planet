@@ -23,8 +23,19 @@ data class MinimalPose(val position: Vector3, val direction: Vector3, val rotati
  * - FullSpace（真机）下取手柄姿势 / 食指姿势，扳机按下产生一次确认
  * - planar（模拟器）下 pose 恒为 null，由 UI 的点击兜底
  */
-class MinimalPointer(private val referenceEntity: Entity) {
+class MinimalPointer {
     val label: String = "ray_or_click"
+
+    /** 参考实体：场景装配后由 [bindScene] 注入，必须已挂进场景。 */
+    private var referenceEntity: Entity? = null
+
+    fun bindScene(entity: Entity) {
+        referenceEntity = entity
+    }
+
+    /** 诊断：最近一次原始输入样本，区分「无数据」与「坐标转换失败」。 */
+    var lastRawSample: String = "none"
+        private set
 
     private val state = mutableStateOf<MinimalPose?>(null)
     private var triggerHeld = false
@@ -37,8 +48,10 @@ class MinimalPointer(private val referenceEntity: Entity) {
             DataListener<HandTrackingData> { data ->
                 val right = data.right ?: return@DataListener
                 val tip = right[HandJoint.Index.INDEX_TIP]
-                val pos = referenceEntity.convertPositionFrom(tip.position, null)
-                val rot = referenceEntity.convertRotationFrom(tip.rotation, null)
+                lastRawSample = "hand tip=${tip.position}"
+                val ref = referenceEntity ?: return@DataListener
+                val pos = ref.convertPositionFrom(tip.position, null)
+                val rot = ref.convertRotationFrom(tip.rotation, null)
                 state.value = MinimalPose(pos, rot.rotateVector(Vector3.BACK), rot)
             }
         }
@@ -46,8 +59,10 @@ class MinimalPointer(private val referenceEntity: Entity) {
         val controllerListener = remember {
             DataListener<ControllerTrackingData> { data ->
                 val right = data.right ?: return@DataListener
-                val pos = referenceEntity.convertPositionFrom(right.position, null)
-                val rot = referenceEntity.convertRotationFrom(right.rotation, null)
+                lastRawSample = "controller pos=${right.position}"
+                val ref = referenceEntity ?: return@DataListener
+                val pos = ref.convertPositionFrom(right.position, null)
+                val rot = ref.convertRotationFrom(right.rotation, null)
                 state.value = MinimalPose(pos, rot.rotateVector(Vector3.BACK), rot)
             }
         }

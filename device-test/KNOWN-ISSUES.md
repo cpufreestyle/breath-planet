@@ -25,7 +25,21 @@ Host 侧发成功，Guest 侧不保证收到。模拟器上约 50% 命中率，
 已把静音按钮移到卡片最上一行、独占一行、高度 56dp，实测 `AudioBus.muted=true`
 可稳定触发。若真机仍难命中，记录后回来再调。
 
-## 5. 真机手柄/手势射线路径未验证
+## 5. 已切到 Full Space Stage（2026-12-03 更新）
+
+默认容器已从 `DefaultWindowContainer`（Shared Space）改为 `DefaultStage`（Full Space）。
+**这是让控制器射线能用的前提**——planar 容器下 `@RequiredFullSpace` 的追踪 API 拿不到 pose。
+
+manifest: `pico.spatial.stage.id=BreathPlanetStage` / `pico.spatial.stage.style=1`（Mixed，保留房间视野）。
+
+模拟器实测 `containerType=stage`，HUD 4 个按钮全部可点，两轮完整跑通。
+`poseAvailable=false raw=[none]` 是因为模拟器没有虚拟手柄数据源——真机接上手柄后应为 `true`。
+
+**现场第一件事**：看 `XR_READY` 里的 `raw=[...]`。
+- `raw=[none]` → 手柄数据完全没到（检查手柄配对/电量）
+- `raw=[controller pos=...]` 但 `poseAvailable=false` → 数据到了但坐标转换失败（回来改代码）
+
+## 6. 真机手柄/手势射线路径未验证
 
 `RayPointerSource`（主 Demo）与 `MinimalPointer`（最小包）都按官方
 `sample_raycast.md` 实现，但 `ControllerTrackingProvider` / `HandTrackingProvider`

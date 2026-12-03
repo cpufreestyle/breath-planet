@@ -12,6 +12,8 @@
 | 头显里能看到两个图标 | 「呼吸星球」「最小 XR 测试包」都在 | ☐ |
 | 冷启动主 Demo | 不黑屏，能看到球 + 6 颗星 + HUD | ☐ |
 | 日志有 `XR_READY spatial=true` | entities=7、sceneAttached=true | ☐ |
+| 容器是 Full Space | 日志 `containerType=stage`（不是 window） | ☐ |
+| 手柄数据到达 | `raw=[controller pos=...]`，不是 `raw=[none]` | ☐ |
 
 > 卡在授权就找设备管理员，不要现场重装工具链。
 
