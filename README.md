@@ -59,6 +59,9 @@ export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 `device-test/` 下有两只 APK（主 Demo + 最小 XR 连通性包）、两小时验收表、
 一键抓日志脚本和已知问题清单。详见 `device-test/README.md`。
 
+> **APK 不在 git 里**：两只包各 30MB+，超过 GitHub 仓库体积限制，已从版本追踪中排除。
+> 需要二进制请自行按上面的「构建」章节编译；或从项目主页的 Release 下载。
+
 ## 已知问题
 
 1. **`SpatialView` 用视图归一化坐标（原点在视图几何中心），不是世界米制。**
