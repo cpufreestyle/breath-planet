@@ -61,7 +61,7 @@ adb shell am broadcast -a com.spatialfab.app.LIGHT --ef boost 2.5    # 灯光整
 
 **已知模拟器限制（诚实记录）**：模拟器上 3D 画面自房间加载完成后的第一帧起就不再更新——拾取、装箱、auto_round 全流程逻辑正常跑完（`auto_round` 95 秒整理 32 件的日志与 HUD 均正常），但屏幕上的物件不会消失/移动；HUD 是独立 Compose 窗口所以正常刷新，交互与音频全通。已验证 update 回调存活时渲染同样冻结；真机不受影响（真机走正常 XR 合成）。
 
-根因（2026-12-03 定位）：这台机器没有模拟器可用的硬件 Vulkan——联想 OEM NVIDIA 驱动（621.14）的着色编译器 `nvgpucomp64.dll` 被模拟器 gfxstream 调用时 `0xc0000409` 自杀（`-gpu host`、`-gpu angle_indirect`、`-gpu angle_indirect -feature -VulkanNativeSwapchain` 三种配置全部复现；`vulkaninfo` 独立枚举正常，说明驱动 Vulkan 本体没坏，坏的只是被模拟器调用的编译器路径；崩溃全部是用户态进程死，不涉及内核）。Intel iGPU 与包内 Lavapipe 能让空间运行时 SPR 正常启动，但帧提交停摆（`SPR-Backend: blitTexture: empty external image`，首帧后不再送帧）。注册表注册 ICD 与 `VK_DRIVER_FILES` 环境变量等价（同一加载器同一 DLL），不改变结果。唯一出路是更换驱动编译器版本（联想官网 83F4 的 592.01 旧版包，或 NVIDIA 下一版驱动），应用侧无法修复。因此模拟器录屏只能体现 HUD 与逻辑链路，画面变化需在真机上确认。
+根因（2026-12-03 定位）：这台机器没有模拟器可用的硬件 Vulkan——联想 OEM NVIDIA 驱动（621.14）的着色编译器 `nvgpucomp64.dll` 被模拟器 gfxstream 调用时 `0xc0000409` 自杀（`-gpu host`、`-gpu angle_indirect`、`-gpu angle_indirect -feature -VulkanNativeSwapchain` 三种配置全部复现；`vulkaninfo` 独立枚举正常，说明驱动 Vulkan 本体没坏，坏的只是被模拟器调用的编译器路径；崩溃全部是用户态进程死，不涉及内核）。Intel iGPU 与包内 Lavapipe 能让空间运行时 SPR 正常启动，但帧提交停摆（`SPR-Backend: blitTexture: empty external image`，首帧后不再送帧）。对局中段证据：HUD 计数已到 16/32、手里拿着老虎钳，桌面遗物仍原位未动（`docs/evidence/win-freeze-16of32.png`）。注册表注册 ICD 与 `VK_DRIVER_FILES` 环境变量等价（同一加载器同一 DLL），不改变结果。唯一出路是更换驱动编译器版本（联想官网 83F4 的 592.01 旧版包，或 NVIDIA 下一版驱动），应用侧无法修复。因此模拟器录屏只能体现 HUD 与逻辑链路，画面变化需在真机上确认。
 
 ## 已跑通的实证链（Windows 模拟器，2026-12-03）
 
