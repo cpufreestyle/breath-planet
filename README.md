@@ -30,6 +30,20 @@ adb shell am start -n com.spatialfab.app/.platform.LaunchActivity --ez breath_au
 
 真机/手动操作：眼手射线点遗物拿起，点箱子装箱；planar HUD 有「开始 / 再来一轮 / 静音」，底部「测试入口」点击 = 拿起/装箱。
 
+### 模拟器上怎么"玩"
+
+模拟器没有 pico-cli，`adb input tap` 注入的 2D 触摸进不了空间浮动面板（面板输入只走空间运行时的射线管线），所以点击类操作用广播遥控代替——每条命令等同一次点击：
+
+```bash
+adb shell am broadcast -a com.spatialfab.app.STAGE   # 打开 3D 舞台（老房间）
+# 等日志 ITEM_LISTED count=32（房间 GLB 解析 ~20s）
+adb shell am broadcast -a com.spatialfab.app.START   # 开始一轮
+adb shell am broadcast -a com.spatialfab.app.STEP    # 拿起一件 / 再发一条 = 装箱一件
+adb shell am broadcast -a com.spatialfab.app.MUTE    # 切静音
+```
+
+`STEP` 交替执行「拿起 → 装箱」，日志 `ITEM_PICKED/ITEM_SORTED source=remote_step`；真机上有手柄射线，直接注视点选即可，不需要广播。
+
 ## 已跑通的实证链（Windows 模拟器，2026-12-03）
 
 最终轮自动验收日志 `docs/evidence/win-sort-run3.log`：
