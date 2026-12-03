@@ -19,6 +19,9 @@ const val EXTRA_AUTO_STAGE = "breath_auto_stage"
 /** 带上这个 extra 启动 = 开舞台后自动跑完整一轮整理（开始 → 拿起 → 装箱 → 结算）。 */
 const val EXTRA_AUTO_ROUND = "breath_auto_round"
 
+/** 带上这个 extra 启动 = 房间就绪后把灯光整体调亮 N 倍（--ef breath_light 2），首帧即生效。 */
+const val EXTRA_LIGHT = "breath_light"
+
 /** 自动一轮里每次「拿起 / 装箱」之间的间隔（毫秒）。 */
 private const val AUTO_ROUND_STEP_MS = 1500L
 
@@ -38,15 +41,20 @@ fun HomePage() {
         if (intent?.getBooleanExtra(EXTRA_AUTO_STAGE, false) == true && !SpatialStage.alive) {
             SpatialStage.open(context)
         }
+        val autoRound = intent?.getBooleanExtra(EXTRA_AUTO_ROUND, false) == true
+        val lightBoost = intent?.getFloatExtra(EXTRA_LIGHT, 0f) ?: 0f
         // 舞台打开后 `input tap` 会被 3D 窗口吃掉，所以整轮验收也只能用 extra 驱动。
-        if (intent?.getBooleanExtra(EXTRA_AUTO_ROUND, false) == true) {
+        if (autoRound || lightBoost > 0f) {
             delay(3000) // 等 Stage 把 3D 树 compose 出来，空间音频才挂得上
-            // 房间 GLB 在模拟器上要几十秒才解析完，等遗物挂上再开跑（最多等 3 分钟）
+            // 房间 GLB 在模拟器上要几十秒才解析完，等遗物挂上再动手（最多等 3 分钟）
             var waitedMs = 0L
             while ((BreathApp.scene?.relicCount() ?: 0) == 0 && waitedMs < 180_000) {
                 delay(1000)
                 waitedMs += 1000
             }
+            if (lightBoost > 0f) BreathApp.scene?.setLightBoost(lightBoost)
+        }
+        if (autoRound) {
             BreathApp.start()
             // confirm 交替执行「拿起 → 装箱」，直到最后一件装箱触发结算退出循环
             while (BreathApp.state.isSorting) {

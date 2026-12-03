@@ -50,7 +50,10 @@ adb shell am broadcast -a com.spatialfab.app.MUTE    # 切静音
 adb shell am broadcast -a com.spatialfab.app.SCAN                    # logcat 打印 AIM_SCAN 全部方位角
 adb shell am broadcast -a com.spatialfab.app.AIM --ef yaw -49.9 --ef pitch -51.8   # 注视（度）
 adb shell am broadcast -a com.spatialfab.app.TAP                     # 拿起 / 对着箱子 = 装箱
+adb shell am broadcast -a com.spatialfab.app.LIGHT --ef boost 2.5    # 灯光整体调亮 2.5 倍（真机）
 ```
+
+灯光也可走启动参数 `am start ... --ef breath_light 2.5`：房间就绪后把太阳、两盏屋灯、环境光整体乘倍，首帧即生效——模拟器画面冻结在首帧，所以只有启动参数里的灯光能被看到（对比截图 `docs/evidence/win-light-boost-2.5.png`）；`LIGHT` 广播则供真机运行时调光。
 
 流程：`SCAN` 取每件遗物/箱子的 yaw/pitch → `AIM` 瞄准 → `TAP` 触发射线。空手 TAP 遗物=拿起，手里有货 TAP 箱子=装箱；TAP 空处会记 `INPUT_ANOMALY`。
 

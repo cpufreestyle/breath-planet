@@ -1,6 +1,7 @@
 package com.spatialfab.app.game
 
 import android.os.SystemClock
+import android.util.Log
 import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.DirectionalLightComponent
 import com.pico.spatial.core.ecs.Entity
@@ -129,6 +130,9 @@ class SortScene {
     // 环境光太强会把低饱和贴图冲成灰白；1.4 让木色/墙纸色回来
     private val envScaleHome = 1.4f
 
+    // 外部触发器设置的灯光倍率，reset 与结尾动画都保持它
+    private var lightBoost = 1f
+
     fun relicCount(): Int = relics.count { it != null }
 
     fun relicName(index: Int): String =
@@ -230,6 +234,20 @@ class SortScene {
         val touched = IntArray(1)
         countMaterials(holder, touched)
         EventLog.modelMaterials("room", touched[0])
+    }
+
+    /**
+     * 外部触发器（LIGHT 广播 / breath_light 启动参数）：太阳、两盏屋灯、环境光整体乘倍数。
+     * 模拟器画面冻结在首帧，只有启动参数里带进来的倍率能被看到；广播调灯供真机用。
+     */
+    fun setLightBoost(boost: Float) {
+        if (boost <= 0f) return
+        lightBoost = boost
+        sun?.components?.set(DirectionalLightComponent(Color4(1f, 1f, 1f, 1f), 1.5f * boost))
+        lampFar?.components?.set(PointLightComponent(Color4(1f, 0.88f, 0.72f, 1f), 350f * boost, 14f))
+        lampNear?.components?.set(PointLightComponent(Color4(1f, 0.88f, 0.72f, 1f), 120f * boost, 14f))
+        env?.scale = envScaleHome * boost
+        Log.i("BREATH_", "LIGHT_SET boost=$boost")
     }
 
     private fun attachRelics(roomHolder: Entity) {
@@ -436,7 +454,7 @@ class SortScene {
         carried = null
         carriedIndex = -1
         endingT = -1f
-        env?.scale = envScaleHome
+        env?.scale = envScaleHome * lightBoost
         sun?.enabled = true
         lampNear?.enabled = true
         lampFar?.enabled = true
