@@ -45,6 +45,7 @@ fun BreathGameScreen(
     onStart: () -> Unit,
     onToggleMute: () -> Unit,
     onPointerTap: () -> Unit,
+    onAimTurn: (dyaw: Double, dpitch: Double) -> Unit,
     modifier: Modifier = Modifier,
     audioMode: String = "平面音效",
     immersion: Int? = null,
@@ -57,6 +58,7 @@ fun BreathGameScreen(
         onStart = onStart,
         onToggleMute = onToggleMute,
         onPointerTap = onPointerTap,
+        onAimTurn = onAimTurn,
         modifier = modifier,
         audioMode = audioMode,
         immersion = immersion,
@@ -72,6 +74,7 @@ private fun Hud(
     onStart: () -> Unit,
     onToggleMute: () -> Unit,
     onPointerTap: () -> Unit,
+    onAimTurn: (dyaw: Double, dpitch: Double) -> Unit,
     audioMode: String,
     immersion: Int?,
     stageAlive: Boolean,
@@ -162,15 +165,15 @@ private fun Hud(
         Spacer(Modifier.height(16.dp))
 
         when (state.phase) {
-            Phase.Idle -> StartCard(onStart = onStart, onPointerTap = onPointerTap)
-            Phase.Sorting -> SortingCard(state = state, onPointerTap = onPointerTap)
-            Phase.Ended -> EndCard(state = state, onStart = onStart, onPointerTap = onPointerTap)
+            Phase.Idle -> StartCard(onStart = onStart, onPointerTap = onPointerTap, onAimTurn = onAimTurn)
+            Phase.Sorting -> SortingCard(state = state, onPointerTap = onPointerTap, onAimTurn = onAimTurn)
+            Phase.Ended -> EndCard(state = state, onStart = onStart, onPointerTap = onPointerTap, onAimTurn = onAimTurn)
         }
     }
 }
 
 @Composable
-private fun StartCard(onStart: () -> Unit, onPointerTap: () -> Unit) {
+private fun StartCard(onStart: () -> Unit, onPointerTap: () -> Unit, onAimTurn: (Double, Double) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             "整理这间屋子：注视一件遗物，把它拿起，放进\n留下 / 捐赠 / 回收 / 丢弃 四个箱子之一。\n全部装完，灯会一盏一盏熄灭。",
@@ -190,12 +193,12 @@ private fun StartCard(onStart: () -> Unit, onPointerTap: () -> Unit) {
             Text("房间模型加载中，稍候再开始…", color = Dim, fontSize = 15.sp)
         }
         Spacer(Modifier.height(12.dp))
-        TapStrip(onPointerTap)
+        TapStrip(onPointerTap, onAimTurn)
     }
 }
 
 @Composable
-private fun SortingCard(state: SortState, onPointerTap: () -> Unit) {
+private fun SortingCard(state: SortState, onPointerTap: () -> Unit, onAimTurn: (Double, Double) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text("已用 ", color = Dim, fontSize = 18.sp)
@@ -211,12 +214,12 @@ private fun SortingCard(state: SortState, onPointerTap: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         BoxLegend(state)
         Spacer(Modifier.height(16.dp))
-        TapStrip(onPointerTap)
+        TapStrip(onPointerTap, onAimTurn)
     }
 }
 
 @Composable
-private fun EndCard(state: SortState, onStart: () -> Unit, onPointerTap: () -> Unit) {
+private fun EndCard(state: SortState, onStart: () -> Unit, onPointerTap: () -> Unit, onAimTurn: (Double, Double) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text("屋子清空了", color = Color.White, fontSize = 28.sp)
         Spacer(Modifier.height(8.dp))
@@ -234,7 +237,7 @@ private fun EndCard(state: SortState, onStart: () -> Unit, onPointerTap: () -> U
             }
         }
         Spacer(Modifier.height(12.dp))
-        TapStrip(onPointerTap)
+        TapStrip(onPointerTap, onAimTurn)
     }
 }
 
@@ -277,24 +280,51 @@ private fun carriedText(state: SortState): String = when (val item = state.carri
 }
 
 /**
- * 显式的「模拟器 / 键鼠」测试入口：空手点击 = 拿起下一件，手里点击 = 装入轮换的箱子。
- * 真机上由射线拾取接管。
+ * 显式的「模拟器 / 键鼠」测试入口：
+ *  - 方向按钮 ±5° 转动虚拟视线（模拟器手柄射线不可用，广播 AIM 同源的 VirtualAim 射线接管）；
+ *  - 确认条点击 = 对 VirtualAim 射线做 rayCast（拿起 / 装箱），场景没准备好时退回自动拿。
+ * 真机上由手柄 / 手势射线接管，这套按钮是备选输入。
  */
 @Composable
-private fun TapStrip(onPointerTap: () -> Unit) {
+private fun TapStrip(onPointerTap: () -> Unit, onAimTurn: (Double, Double) -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AimButton("⟲ 左转", Modifier.weight(1f)) { onAimTurn(-5.0, 0.0) }
+            AimButton("↑ 抬头", Modifier.weight(1f)) { onAimTurn(0.0, 5.0) }
+            AimButton("↓ 低头", Modifier.weight(1f)) { onAimTurn(0.0, -5.0) }
+            AimButton("右转 ⟳", Modifier.weight(1f)) { onAimTurn(5.0, 0.0) }
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .background(ChipBg, RoundedCornerShape(14.dp))
+                .clickable { onPointerTap() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "确认：拿起 / 装箱（对准的遗物）",
+                color = Cyan,
+                fontSize = 16.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AimButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(64.dp)
-            .background(ChipBg, RoundedCornerShape(14.dp))
-            .clickable { onPointerTap() },
+        modifier = modifier
+            .height(52.dp)
+            .background(ChipBg, RoundedCornerShape(12.dp))
+            .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            "测试入口：点击 = 拿起 / 装箱",
-            color = Cyan,
-            fontSize = 16.sp,
-            textAlign = TextAlign.Center,
-        )
+        Text(label, color = Cyan, fontSize = 15.sp)
     }
 }

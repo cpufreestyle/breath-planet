@@ -9,7 +9,9 @@ import androidx.compose.ui.platform.LocalContext
 import com.pico.spatial.ui.design.PicoTheme
 import com.spatialfab.app.STAGE_IMMERSION_DEFAULT
 import com.spatialfab.app.game.BreathApp
+import com.spatialfab.app.game.RayDispatch
 import com.spatialfab.app.game.SpatialStage
+import com.spatialfab.app.game.VirtualAim
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -73,7 +75,16 @@ fun HomePage() {
             state = BreathApp.state,
             onStart = { BreathApp.start() },
             onToggleMute = { BreathApp.toggleMute() },
-            onPointerTap = { BreathApp.confirm("hud_tap") },
+            // 确认：优先对 VirtualAim 射线做 rayCast（模拟器可玩的真实拾取链路），
+            // 场景还没准备好（scene/ray 为 null 或 root 失效）时退回自动拿
+            onPointerTap = {
+                val scene = BreathApp.scene
+                val ray = VirtualAim.ray
+                if (scene == null || ray == null || !RayDispatch.fire(scene, ray)) {
+                    BreathApp.confirm("hud_tap")
+                }
+            },
+            onAimTurn = { dyaw, dpitch -> VirtualAim.turn(dyaw, dpitch) },
             audioMode = if (BreathApp.spatial?.ready == true) "空间音频" else "平面音效",
             immersion = STAGE_IMMERSION_DEFAULT,
             stageAlive = SpatialStage.alive,

@@ -151,9 +151,28 @@ object VirtualAim {
     var ray: AimRay? = null
         private set
 
+    /** 当前朝向（度），HUD 方向按钮在此基础上增减。 */
+    private var yawDeg = 0.0
+    private var pitchDeg = -20.0
+
     private val tapPending = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    fun aim(yawDeg: Double, pitchDeg: Double) {
+    init {
+        rebuild()
+    }
+
+    fun aim(yaw: Double, pitch: Double) {
+        yawDeg = yaw
+        pitchDeg = pitch
+        rebuild()
+    }
+
+    /** HUD 方向按钮：增量转头（度），pitch 限制在 ±85 防止翻转。 */
+    fun turn(dyaw: Double, dpitch: Double) {
+        aim(yawDeg + dyaw, (pitchDeg + dpitch).coerceIn(-85.0, 85.0))
+    }
+
+    private fun rebuild() {
         val yaw = Math.toRadians(yawDeg)
         val pitch = Math.toRadians(pitchDeg)
         ray = AimRay(
