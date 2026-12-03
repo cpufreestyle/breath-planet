@@ -71,6 +71,29 @@ export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 5. 3D 球体与星星为程序生成的基础几何体，未接美术。
 6. 静音按钮与呼吸引导带在空间里的命中区域偶尔重叠，命中需微调 y。
 
+## 开源与二次开发
+
+本项目采用 **MIT 许可证**（见 `LICENSE`），欢迎二次开发。
+
+可复用的部分：
+
+| 模块 | 位置 | 说明 |
+|---|---|---|
+| 回合状态机 | `app/app/src/main/java/com/spatialfab/app/game/BreathGameState.kt` | 纯函数，无 Android 依赖，可直接搬走 |
+| 输入源抽象 | `app/app/src/main/java/com/spatialfab/app/game/IPointerSource.kt` | 点击 / 射线可互换，真机只需换实现 |
+| 程序化音频 | `app/app/src/main/java/com/spatialfab/app/game/AudioBus.kt` | 合成 PCM，不依赖任何音频素材 |
+| 3D 场景 | `app/app/src/main/java/com/spatialfab/app/game/BreathScene.kt` | 全部几何体程序生成，无需美术资源 |
+| 最小 XR 包 | `minimalxr/` | 「方块→点中→变色」连通性验证，可独立使用 |
+| 排查日志 | `app/app/src/main/java/com/spatialfab/app/game/EventLog.kt` | `BREATH_*` 事件，现场排障用 |
+
+二次开发时请注意 `docs/M2-device-prep.md` 里的坐标系约定：
+**`SpatialView` 的坐标原点在视图几何中心，量级与视图尺寸同阶，不是世界米制。**
+
+## 致谢
+
+- PICO Spatial SDK 6.3.4（`com.pico.spatial`）
+- PICO Developer Community
+
 ## 不在第一版范围
 
 大模型、联网、登录、排行榜、手势追踪、体感/呼吸检测、健康数据。真机手部触碰留到第二版。
