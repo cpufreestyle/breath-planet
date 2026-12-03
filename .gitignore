@@ -16,3 +16,4 @@ logs/screenshots-debug/
 !logs/.gitkeep
 # device-test APKs are distributed separately; keep the folder but not the binaries
 device-test/*.apk
+logs/evidence-tmp.png
