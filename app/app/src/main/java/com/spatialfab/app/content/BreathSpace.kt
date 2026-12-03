@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import com.pico.spatial.core.ecs.simulation.CollisionCastHitMode
 import com.pico.spatial.core.ecs.simulation.CollisionGroup
 import com.pico.spatial.core.platform.SpatialBuild
@@ -13,6 +14,7 @@ import com.spatialfab.app.game.BreathScene
 import com.spatialfab.app.game.EventLog
 import com.spatialfab.app.game.RayPointerSource
 import com.spatialfab.app.game.SpatialAudioBus
+import com.spatialfab.app.game.SpatialStage
 
 private var frameCounter = 0
 
@@ -24,11 +26,12 @@ private var frameCounter = 0
  * 只在 `initial` 里记一次 `poseAvailable` 会永远记成 false。
  *
  * 音频也在这里：星星是点声源，所以空间音频必须挂在 Stage 的实体上。
- * 透视混合度只能在 `Main.kt` 的 `Stage(immersion = ...)` 里定死范围，
- * 运行时改要 `SpatialContainerManager`，而它是 internal，应用侧调不到。
+ * 透视混合度在 [SpatialStage.open] 的 bundle 里给（`Main.kt` 的 `Stage(immersion = ...)`
+ * 只登记不建容器）；播放中再改要 `SpatialContainerManager`，它是 internal，应用侧调不到。
  */
 @Composable
 fun BreathSpace() {
+    val context = LocalContext.current
     val scene = remember { BreathScene(world = true) }
     val pointer = remember { RayPointerSource(scene.root) }
     val spatialAudio = remember { SpatialAudioBus() }
@@ -36,6 +39,7 @@ fun BreathSpace() {
 
     DisposableEffect(Unit) {
         onDispose {
+            SpatialStage.markDead()
             if (BreathApp.spatial === spatialAudio) BreathApp.unbindSpatial()
             scene.destroy()
         }
@@ -43,10 +47,11 @@ fun BreathSpace() {
 
     SpatialView(
         initial = { content, _ ->
+            SpatialStage.markAlive()
             scene.assemble()
             content.addEntity(scene.root)
             // 实体进了场景才能挂音频组件
-            val audioError = spatialAudio.attach(scene)
+            val audioError = spatialAudio.attach(scene, context)
             if (audioError == null) {
                 BreathApp.bindSpatial(spatialAudio)
             } else {
@@ -74,7 +79,9 @@ fun BreathSpace() {
                     "BREATH_",
                     "SPACE_TICK frame=$frame poseAvailable=${pose != null} " +
                         "sceneAttached=${svScene != null} spatial=${SpatialBuild.isSpatialPlatform()} " +
-                        "spatialAudio=${spatialAudio.ready} error=${spatialAudio.lastError}",
+                        "spatialAudio=${spatialAudio.ready} plays=${spatialAudio.plays} " +
+                        "pad=${spatialAudio.padPlaying()} padPosMs=${spatialAudio.padPositionMs()} " +
+                        "error=${spatialAudio.lastError}",
                 )
             }
             if (pose != null && svScene != null && pointer.consumeConfirm()) {

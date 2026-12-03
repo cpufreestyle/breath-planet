@@ -53,6 +53,9 @@ fun BreathGameScreen(
     onBack: () -> Unit = onStart,
     audioMode: String = "平面音效",
     immersion: Int? = null,
+    stageAlive: Boolean = false,
+    stageResult: String? = null,
+    onEnterSpace: () -> Unit = {},
 ) {
     // HUD 用不透明卡片，避免被 3D 场景干扰；外层不再铺满背景，
     // 这样 3D 场景能从卡片四周露出来。
@@ -65,6 +68,9 @@ fun BreathGameScreen(
         onBack = onBack,
         audioMode = audioMode,
         immersion = immersion,
+        stageAlive = stageAlive,
+        stageResult = stageResult,
+        onEnterSpace = onEnterSpace,
     )
 }
 
@@ -77,6 +83,9 @@ private fun Hud(
     onBack: () -> Unit,
     audioMode: String,
     immersion: Int?,
+    stageAlive: Boolean,
+    stageResult: String?,
+    onEnterSpace: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -125,6 +134,24 @@ private fun Hud(
                 color = Dim,
                 fontSize = 14.sp,
             )
+        }
+        // 系统没把应用切进 FullSpace 时（模拟器上尤其如此），Stage 只能自己开
+        if (!stageAlive) {
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .background(Color(0xFF2A3F5C), RoundedCornerShape(12.dp))
+                    .clickable { onEnterSpace() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "打开空间舞台（3D 星球）" + (stageResult?.let { " · $it" } ?: ""),
+                    color = Cyan,
+                    fontSize = 16.sp,
+                )
+            }
         }
         Spacer(Modifier.height(10.dp))
 

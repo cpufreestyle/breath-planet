@@ -1,10 +1,27 @@
 package com.spatialfab.app.content
 
+import android.app.Activity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import com.pico.spatial.ui.design.PicoTheme
 import com.spatialfab.app.STAGE_IMMERSION_DEFAULT
 import com.spatialfab.app.game.BreathApp
+import com.spatialfab.app.game.BreathGameState
+import com.spatialfab.app.game.SpatialStage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** 带上这个 extra 启动就直接打开 Stage，供自动化验收和快捷入口使用。 */
+const val EXTRA_AUTO_STAGE = "breath_auto_stage"
+
+/** 带上这个 extra 启动 = 开舞台后自动跑完整一轮（开始 → 点亮 6 颗星 → 结算）。 */
+const val EXTRA_AUTO_ROUND = "breath_auto_round"
+
+/** 自动一轮里每次点亮之间的间隔（毫秒），要短于回合时长才能 6 颗全亮。 */
+private const val AUTO_ROUND_STEP_MS = 6000L
 
 /**
  * planar 容器里的 HUD：只负责显示与「确认」按钮，3D 场景在 [BreathSpace]。
@@ -13,6 +30,25 @@ import com.spatialfab.app.game.BreathApp
  */
 @Composable
 fun HomePage() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // 自动化 / 快捷入口：am start --ez breath_auto_stage true 直接进舞台，
+    // 不依赖空间窗口里点不中的坐标注入。
+    LaunchedEffect(Unit) {
+        val intent = (context as? Activity)?.intent
+        if (intent?.getBooleanExtra(EXTRA_AUTO_STAGE, false) == true && !SpatialStage.alive) {
+            SpatialStage.open(context)
+        }
+        // 舞台打开后 `input tap` 会被 3D 窗口吃掉，所以整轮验收也只能用 extra 驱动。
+        if (intent?.getBooleanExtra(EXTRA_AUTO_ROUND, false) == true) {
+            delay(3000) // 等 Stage 把 3D 树 compose 出来，空间音频才挂得上
+            BreathApp.start()
+            repeat(BreathGameState.TOTAL_STARS) {
+                delay(AUTO_ROUND_STEP_MS)
+                BreathApp.confirm("auto_round")
+            }
+        }
+    }
     DisposableEffect(Unit) {
         // 只回收平面音效；空间音频的生命周期跟着 Stage（BreathSpace）走
         onDispose { BreathApp.audio.release() }
@@ -26,6 +62,9 @@ fun HomePage() {
             onPointerTap = { BreathApp.confirm("hud_tap") },
             audioMode = if (BreathApp.spatial?.ready == true) "空间音频" else "平面音效",
             immersion = STAGE_IMMERSION_DEFAULT,
+            stageAlive = SpatialStage.alive,
+            stageResult = SpatialStage.lastResult,
+            onEnterSpace = { scope.launch { SpatialStage.open(context) } },
         )
     }
 }

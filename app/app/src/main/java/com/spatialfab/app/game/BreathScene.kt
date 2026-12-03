@@ -1,6 +1,7 @@
 package com.spatialfab.app.game
 
 import com.pico.spatial.core.ecs.CollisionComponent
+import com.pico.spatial.core.ecs.DirectionalLightComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.TransformComponent
@@ -10,6 +11,11 @@ import com.pico.spatial.core.ecs.resource.PhysicsMaterialResource
 import com.pico.spatial.core.ecs.resource.ShapeResource
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.random.Random
 
 /** 星星三个站位：左、中、右（任务书要求）。 */
 // SpatialView 的坐标空间以视图几何中心为原点，量级与视图尺寸同阶，
@@ -25,24 +31,48 @@ private val STAR_POSITIONS = listOf(
     Vector3(0.22f, 0.10f, 0.02f),
 )
 
-// Stage（FullSpace）下用世界米制：模拟器 HMD 在原点、朝向 -Z、视场角 80°x80°，
-// 所以 1.1m 处横向 ±0.52、纵向 -0.08..0.28 全部落在不扭头可见的范围内。
+// Stage（FullSpace）下用世界米制。模拟器没有透视画面，背景永远是纯黑，
+// 所以 3D 内容必须自己铺满视野，远景星群 + 暗行星负责纵深。
+// 实测模拟器虚拟 HMD 眼高 1.6m、视线接近水平、垂直视场角约 75°，
+// 而 HUD 那块平面窗口挡在画面左上（约 x 140..490、y 230..460），
+// 因此球放在眼高下方、6 颗星分列左右两侧，全部避开面板遮挡。
+private const val EYE_HEIGHT = 1.6f
+private const val ORB_HEIGHT_WORLD = 0.95f
+private const val ORB_DISTANCE_WORLD = 2.4f
 private val STAR_POSITIONS_WORLD = listOf(
-    Vector3(-0.42f, 0.28f, -1.10f),
-    Vector3(-0.52f, 0.10f, -1.10f),
-    Vector3(-0.42f, -0.08f, -1.10f),
-    Vector3(0.42f, 0.28f, -1.10f),
-    Vector3(0.52f, 0.10f, -1.10f),
-    Vector3(0.42f, -0.08f, -1.10f),
+    Vector3(-1.50f, 1.60f, -ORB_DISTANCE_WORLD),
+    Vector3(-1.25f, 1.95f, -ORB_DISTANCE_WORLD),
+    Vector3(-1.25f, 1.25f, -ORB_DISTANCE_WORLD),
+    Vector3(1.50f, 1.60f, -ORB_DISTANCE_WORLD),
+    Vector3(1.25f, 1.95f, -ORB_DISTANCE_WORLD),
+    Vector3(1.25f, 1.25f, -ORB_DISTANCE_WORLD),
 )
 
 private const val STAR_RADIUS = 0.022f
-private const val STAR_RADIUS_WORLD = 0.055f
+private const val STAR_RADIUS_WORLD = 0.075f
 
 /** 点亮的星星颜色（暖金）与未点亮（冷灰蓝）。 */
 val ORB_COLOR = Color4(0.35f, 0.80f, 1.0f, 1.0f)
 val STAR_LIT_COLOR = Color4(1.0f, 0.82f, 0.35f, 1.0f)
 val STAR_DIM_COLOR = Color4(0.30f, 0.34f, 0.45f, 1.0f)
+
+// Stage 里没有任何场景光源，纯 baseColor 的 PBR 材质会被渲成全黑，
+// 所以球和星都必须自带发光色，点亮状态靠 emissive 亮度差区分。
+// 未点亮也要给到 0.10 以上：背景是纯黑，再暗就数不出有几颗星。
+private val ORB_EMISSIVE = Color4(0.16f, 0.45f, 0.60f, 1.0f)
+private val STAR_LIT_EMISSIVE = Color4(0.95f, 0.72f, 0.26f, 1.0f)
+private val STAR_DIM_EMISSIVE = Color4(0.10f, 0.13f, 0.20f, 1.0f)
+
+private fun glowMaterial(base: Color4, emissive: Color4, roughness: Float = 0.65f) =
+    PhysicallyBasedMaterial.create().apply {
+        setBaseColor(base)
+        setEmissiveColor(emissive)
+        setRoughness(roughness)
+        setMetallic(0f)
+    }
+
+private const val BACKDROP_COUNT = 90
+private const val BACKDROP_SEED = 0xBEE7
 
 /**
  * 建出「一颗呼吸球 + 6 颗星」的 3D 场景。
@@ -68,7 +98,7 @@ class BreathScene(private val world: Boolean = false) {
         components.set(
             ModelComponent(
                 MeshResource.createSphere(1f),
-                PhysicallyBasedMaterial.create().apply { setBaseColor(ORB_COLOR) },
+                glowMaterial(ORB_COLOR, ORB_EMISSIVE),
             )
         )
     }
@@ -82,7 +112,7 @@ class BreathScene(private val world: Boolean = false) {
             components.set(
                 ModelComponent(
                     mesh,
-                    PhysicallyBasedMaterial.create().apply { setBaseColor(STAR_DIM_COLOR) },
+                    glowMaterial(STAR_DIM_COLOR, STAR_DIM_EMISSIVE),
                 )
             )
             components.set(
@@ -101,6 +131,65 @@ class BreathScene(private val world: Boolean = false) {
     fun assemble() {
         stars.forEach { root.addChild(it) }
         root.addChild(orb)
+        backdrop().forEach { root.addChild(it) }
+        // 平行光方向就是根的朝向，给球体一点明暗过渡，不然只剩一团平光看不出错位
+        root.components.set(DirectionalLightComponent(Color4(1f, 1f, 1f, 1f), 1.5f))
+    }
+
+    /**
+     * 远景星群 + 一颗暗行星，只在 Stage 下生成。
+     *
+     * 模拟器给不出透视画面，舞台背景永远是纯黑；不自己铺出纵深，玩家看到的就是
+     * 「黑底上浮了一块 HUD」。坐标按世界米制撒在 4~9m 的前向半球上。
+     */
+    private fun backdrop(): List<Entity> {
+        if (!world) return emptyList()
+        val rng = Random(BACKDROP_SEED)
+        val unitSphere = MeshResource.createSphere(1f)
+        val field = (0 until BACKDROP_COUNT).map { i ->
+            val cosT = rng.nextFloat() * 2f - 1f
+            val sinT = sqrt(1f - cosT * cosT)
+            val azimuth = rng.nextFloat() * 6.2832f
+            val depth = 4f + rng.nextFloat() * 5f
+            val size = 0.03f + rng.nextFloat() * 0.06f
+            val tint = when (i % 5) {
+                0 -> Color4(0.85f, 0.90f, 1f, 1f)
+                1 -> Color4(1f, 0.92f, 0.78f, 1f)
+                2 -> Color4(0.78f, 1f, 0.96f, 1f)
+                3 -> Color4(0.95f, 0.80f, 1f, 1f)
+                else -> Color4(1f, 1f, 1f, 1f)
+            }
+            Entity().apply {
+                setName("Backdrop_$i")
+                components.set(
+                    TransformComponent().apply {
+                        position = Vector3(
+                            sinT * cos(azimuth) * depth,
+                            sinT * sin(azimuth) * depth * 0.7f + EYE_HEIGHT,
+                            -abs(cosT) * depth,
+                        )
+                        scaleVector = Vector3(size, size, size)
+                    }
+                )
+                components.set(ModelComponent(unitSphere, glowMaterial(tint, tint, roughness = 1f)))
+            }
+        }
+        val planet = Entity().apply {
+            setName("BackdropPlanet")
+            components.set(
+                TransformComponent().apply {
+                    position = Vector3(1.9f, 1.5f, -6.5f)
+                    scaleVector = Vector3(1.5f, 1.5f, 1.5f)
+                }
+            )
+            components.set(
+                ModelComponent(
+                    unitSphere,
+                    glowMaterial(Color4(0.24f, 0.16f, 0.38f, 1f), Color4(0.10f, 0.06f, 0.18f, 1f)),
+                )
+            )
+        }
+        return field + planet
     }
 
     /** 按呼吸相位更新球体半径；球永远在玩家正前方。 */
@@ -109,7 +198,8 @@ class BreathScene(private val world: Boolean = false) {
         // Stage 下 breathRadius 就是米制半径（0.18~0.30m，约一只沙滩球）；
         // planar 视图量级只有 ±0.3，需要再乘 0.20 才不撑满画面。
         val scale = if (world) r else r * 0.20f
-        val position = if (world) Vector3(0f, 0.16f, -1.25f) else Vector3(0f, 0.20f, 0.10f)
+        val position =
+            if (world) Vector3(0f, ORB_HEIGHT_WORLD, -ORB_DISTANCE_WORLD) else Vector3(0f, 0.20f, 0.10f)
         orb.components.get<TransformComponent>()?.let {
             it.scaleVector = Vector3(scale, scale, scale)
             it.position = position
@@ -122,6 +212,7 @@ class BreathScene(private val world: Boolean = false) {
         val model = star.components.get<ModelComponent>() ?: return
         val mat = model.materials.firstOrNull() as? PhysicallyBasedMaterial ?: return
         mat.setBaseColor(if (lit) STAR_LIT_COLOR else STAR_DIM_COLOR)
+        mat.setEmissiveColor(if (lit) STAR_LIT_EMISSIVE else STAR_DIM_EMISSIVE)
     }
 
     /** 射线命中结果对应的星星下标，未命中任何星星返回 -1。 */

@@ -80,10 +80,12 @@
             <!-- Material background of the WindowContainer
                 "0": false, no material background
                 "1": true, uses Material.Regular as the background (default)
+             关掉：默认那块 Material.Regular 面板是不透明的，会把呼吸球和后面 3 颗星整个挡住。
+             HUD 自己带不透明卡片背景，所以去掉这层面板文字照样可读。
              -->
             <meta-data
                 android:name="pico.spatial.windowcontainer.materialbackground"
-                android:value="1"/>
+                android:value="0"/>
         </activity>
 
         <meta-data android:name="icon.3d.list" android:resource="@array/icon_3d_list" />

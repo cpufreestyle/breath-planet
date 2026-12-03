@@ -1,5 +1,7 @@
 package com.spatialfab.app.game
 
+import android.content.Context
+import android.net.Uri
 import android.util.Log
 import com.pico.spatial.core.ecs.AmbientAudioComponent
 import com.pico.spatial.core.ecs.Entity
@@ -12,11 +14,12 @@ import com.pico.spatial.core.ecs.audio.AudioResourceConfig
 import com.pico.spatial.core.ecs.audio.Directivity
 import com.pico.spatial.core.ecs.audio.DistanceAttenuationMode
 import com.pico.spatial.core.ecs.resource.AudioResource
+import java.io.File
 
 /**
  * Stage（FullSpace）里的空间音频：音效从「那颗星的位置」发出来，而不是平面声。
  *
- * 走 SDK 的 `AudioResource.load(..., FROM_ASSETS)` + `Entity.playAudio(asset)`，
+ * 走 SDK 的 `AudioResource.load(...)` + `Entity.playAudio(asset)`，
  * 素材由 `scripts/gen_audio_assets.py` 程序生成后放在 `assets/audio/`。
  * 任何一步失败（非空间平台、素材读不到、原生层没起来）都只让 [ready] 保持 false，
  * 调用方据此退回 [AudioBus] 的平面声，游戏不会因此没声音。
@@ -28,6 +31,14 @@ class SpatialAudioBus {
 
     /** 首次 attach 失败的原因，成功后为 null；现场排查用。 */
     var lastError: String? = null
+        private set
+
+    /** 素材实际走通的加载通道：`assets` 或 `file`。 */
+    var loadedVia: String? = null
+        private set
+
+    /** 交给空间运行时播放成功的次数，验收时用来核对「确实播过」。 */
+    var plays = 0
         private set
 
     var muted = false
@@ -54,13 +65,13 @@ class SpatialAudioBus {
      * 必须在 `content.addEntity(scene.root)` 之后调用，否则实体还没进场景。
      * 返回 null 表示成功，否则返回失败原因。
      */
-    fun attach(target: BreathScene): String? {
+    fun attach(target: BreathScene, context: Context): String? {
         if (ready) return null
         return try {
-            chime = load("star_chime", loop = false)
-            startSfx = load("round_start", loop = false)
-            endSfx = load("round_end", loop = false)
-            padAsset = load("breath_pad", loop = true)
+            chime = load("star_chime", loop = false, context)
+            startSfx = load("round_start", loop = false, context)
+            endSfx = load("round_end", loop = false, context)
+            padAsset = load("breath_pad", loop = true, context)
 
             target.root.components.set(
                 AmbientAudioComponent(1f, AmbientOrientationMode.POSITION_AND_ORIENTATION)
@@ -72,7 +83,7 @@ class SpatialAudioBus {
             scene = target
             ready = true
             lastError = null
-            EventLog.spatialAudio(ready = true, sources = target.stars.size + 1)
+            EventLog.spatialAudio(ready = true, sources = target.stars.size + 1, via = loadedVia)
             null
         } catch (t: Throwable) {
             lastError = "${t.javaClass.simpleName}: ${t.message}"
@@ -93,6 +104,11 @@ class SpatialAudioBus {
             val controller = root.playAudio(asset) ?: return false
             controller.setLoop(true)
             pad = controller
+            EventLog.spatialPlay(
+                name = "breath_pad(loop)",
+                playing = controller.isPlaying(),
+                durationMs = runCatching { controller.getDuration() / 1000 }.getOrDefault(0L),
+            )
             true
         } catch (t: Throwable) {
             Log.w(TAG, "startPad failed: ${t.javaClass.simpleName}: ${t.message}")
@@ -122,6 +138,14 @@ class SpatialAudioBus {
         if (!ready || muted || entity == null || asset == null) return false
         return try {
             val controller = entity.playAudio(asset) ?: return false
+            plays += 1
+            if (plays <= PLAY_LOG_BUDGET) {
+                EventLog.spatialPlay(
+                    name = runCatching { asset.getName() }.getOrNull() ?: "?",
+                    playing = controller.isPlaying(),
+                    durationMs = runCatching { controller.getDuration() / 1000 }.getOrDefault(0L),
+                )
+            }
             if (transient.size >= TRANSIENT_CAP) transient.removeFirst().close()
             transient.addLast(controller)
             trimTransient()
@@ -131,6 +155,12 @@ class SpatialAudioBus {
             false
         }
     }
+
+    /** 底噪垫此刻是否真的在播（空间运行时回报的状态）。 */
+    fun padPlaying(): Boolean = pad?.let { runCatching { it.isPlaying() }.getOrDefault(false) } ?: false
+
+    /** 底噪垫的播放位置（毫秒）；连续采样它在往前走就说明确实在出声。 */
+    fun padPositionMs(): Long = pad?.let { runCatching { it.getCurrentPosition() / 1000 }.getOrDefault(-1L) } ?: -1L
 
     /** 播完的 controller 立刻释放，否则一局下来会攒下几十个原生对象。 */
     private fun trimTransient() {
@@ -153,15 +183,42 @@ class SpatialAudioBus {
         reverbVolume = 0.25f
     }
 
-    private fun load(name: String, loop: Boolean): AudioResource = AudioResource.load(
-        name,
-        "audio/$name.wav",
-        LoadType.FROM_ASSETS,
-        AudioResourceConfig("", AmbisonicsType.NONE, randomStart = false, loopEnable = loop),
-    )
+    /**
+     * 先按文档走 `FROM_ASSETS`；模拟器这版 spatial runtime 在 assets 通道上拿不到 fd
+     * （SPC 打 `open asset audio/star_chime.wav failed` + `fd: -1`，然后报
+     * INVALID_ARGS / Illegal file type），所以退回 `load(name, uri, context)`：
+     * 素材拷到 cacheDir，由应用进程自己 open 出 fd 再交给服务，绕开 AAssetManager 那条路。
+     */
+    private fun load(name: String, loop: Boolean, context: Context): AudioResource {
+        val config = AudioResourceConfig("", AmbisonicsType.NONE, randomStart = false, loopEnable = loop)
+        val resourceName = "$name.$AUDIO_EXT"
+        try {
+            val asset =
+                AudioResource.load(resourceName, "audio/$resourceName", LoadType.FROM_ASSETS, config)
+            loadedVia = "assets"
+            return asset
+        } catch (t: Throwable) {
+            val asset = AudioResource.load(resourceName, Uri.fromFile(stageToCache(name, context)), context, config)
+            loadedVia = "file"
+            return asset
+        }
+    }
+
+    private fun stageToCache(name: String, context: Context): File {
+        val dir = File(context.cacheDir, "spatial_audio")
+        dir.mkdirs()
+        val file = File(dir, "$name.$AUDIO_EXT")
+        // 每次覆盖：装过旧版素材后 cacheDir 里留的是上一轮的字节，按长度判断会拿错文件
+        context.assets.open("audio/$name.$AUDIO_EXT").use { input ->
+            file.outputStream().use { input.copyTo(it) }
+        }
+        return file
+    }
 
     fun release() {
         ready = false
+        loadedVia = null
+        plays = 0
         runCatching { pad?.stop() }
         runCatching { pad?.close() }
         pad = null
@@ -177,5 +234,9 @@ class SpatialAudioBus {
     companion object {
         private const val TAG = "BREATH_"
         private const val TRANSIENT_CAP = 8
+        private const val PLAY_LOG_BUDGET = 3
+
+        // 素材统一 48kHz / 16bit / 单声道 WAV：采样率不是 16kHz 的整数倍（例如 44.1kHz）会被空间运行时拒掉。
+        private const val AUDIO_EXT = "wav"
     }
 }

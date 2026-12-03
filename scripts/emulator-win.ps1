@@ -3,7 +3,9 @@
     [string]$Avd = "Pico",
     [int]$TestServerPort = 20178,
     [ValidateSet("host", "angle_indirect", "swiftshader_indirect")]
-    [string]$Gpu = "host",
+    [string]$Gpu = "angle_indirect",
+    [ValidateSet("auto", "software")]
+    [string]$Vulkan = "auto",
     [switch]$Stop,
     [switch]$ColdBoot
 )
@@ -16,20 +18,59 @@ if ($Stop) {
     return
 }
 
-# 宿主机 NVIDIA 驱动枚举不到任何 Vulkan ICD，并且它的着色器编译器 nvgpucomp64.dll
-# 会在 host/angle 模式下 0xc0000409 快速失败。VK_DRIVER_FILES 强制 Vulkan 加载器
-# 只认随包带的软件 ICD（Lavapipe 1.4 / SwiftShader 1.0），NVIDIA 完全不参与，
-# 于是 gfxstream 能用软件 Vulkan 走 -gpu host。
-# 用 swiftshader_indirect 时 guest 只有 GLES 没有 Vulkan，
-# com.pico.spatial.runtime 建不出渲染设备会在 libhoudini 里反复 SIGABRT，
-# SpaceOS 就不给空间应用建容器（am start result code=100）。
-if ($Gpu -ne "swiftshader_indirect") {
-    $env:VK_DRIVER_FILES = Join-Path $EmulatorHome "lib64\vulkan\lvp_icd.json"
-    $env:VK_ICD_FILENAMES = $env:VK_DRIVER_FILES
+# HKLM\SOFTWARE\Khronos\Vulkan\Drivers 是空的，加载器默认枚举到 0 个设备，
+# guest 只能拿到随包的 Lavapipe（软件），com.pico.spatial.runtime 就会报
+# "Failed to find required compute queue families" 然后在 MaterialJIT 断言 abort。
+# 这里只在「本进程 + 由它启动的 emulator」用 VK_DRIVER_FILES 把硬件 ICD 挂上，
+# 不写注册表、不装驱动、不改系统配置。
+function New-IcdJson([string]$dir, [string]$tag, [string]$dll) {
+    if (-not (Test-Path $dll)) { return $null }
+    $path = Join-Path $dir ($tag + "_icd.json")
+    $escaped = $dll.Replace('\', '\\')
+    $body = '{"file_format_version":"1.0.1","ICD":{"library_path":"' + $escaped + '","api_version":"1.4.0"}}'
+    Set-Content -Path $path -Value $body -Encoding ascii
+    return $path
 }
 
-# AEMU_TEST_SERVER_UI_CONTROL=1 是 Test Server 写操作（注入手势/gaze/切场景）的前置门禁
+$icdDir = "D:\pico-tools\vk-icd"
+New-Item -ItemType Directory -Force -Path $icdDir | Out-Null
+$repo = "C:\Windows\System32\DriverStore\FileRepository"
+# 只认真正的 Vulkan ICD。nvoglv64.dll 是 OpenGL 驱动，拿它冒充 ICD 会让
+# qemu-system-x86_64 在 nvgpucomp64.dll 里 0xc0000409 快速失败（启动后约 1 分钟整个 VM 进程死掉）。
+# 本机 NVIDIA 装的是 nvlti 精简包，只有 GL/OpenCL，压根没有 nvoglvk64.dll，所以硬件那一路只剩 Intel。
+$hw = @()
+$candidates = @("nvoglvk64.dll", "igvk64.dll")
+foreach ($pattern in @("nv*.inf_*", "iigd_dch.inf_*")) {
+    foreach ($pkg in Get-ChildItem -Path $repo -Directory -Filter $pattern -ErrorAction SilentlyContinue) {
+        foreach ($dllName in $candidates) {
+            $dll = Join-Path $pkg.FullName $dllName
+            if (Test-Path $dll) {
+                $tag = $dllName.Replace('.dll', '')
+                $made = New-IcdJson $icdDir $tag $dll
+                if ($made -and -not ($hw -contains $made)) { $hw += $made }
+            }
+        }
+    }
+}
+
+$lvp = Join-Path $EmulatorHome "lib64\vulkan\lvp_icd.json"
+if ($Gpu -eq "swiftshader_indirect") {
+    # 纯软件 GLES：guest 没有 Vulkan，空间运行时起不来，只用来快速过一遍 UI
+    Write-Output "gpu=swiftshader_indirect: guest has GLES only, spatial runtime will not start"
+} elseif ($Vulkan -eq "auto" -and $hw.Count -gt 0) {
+    $env:VK_DRIVER_FILES = (($hw + $lvp) -join ";")
+    $env:VK_ICD_FILENAMES = $env:VK_DRIVER_FILES
+    Write-Output ("host vulkan ICDs: " + ($hw -join ", "))
+} else {
+    $env:VK_DRIVER_FILES = $lvp
+    $env:VK_ICD_FILENAMES = $lvp
+    Write-Output "host vulkan: bundled Lavapipe only"
+}
+
+# gfxstream 的 host GL 路径要调 NVIDIA 的 nvgpucomp64.dll，本机那份驱动是残缺安装，
+# 它会 0xc0000409 快速失败；angle_indirect 走 D3D11，不碰这条路径。
 $env:VULKAN_SEQ_NO_CHECK = "1"
+# AEMU_TEST_SERVER_UI_CONTROL=1 是 Test Server 写操作（注入手势/gaze/切场景）的前置门禁
 $env:AEMU_TEST_SERVER_UI_CONTROL = "1"
 $env:AEMU_TEST_SERVER_PORT = "$TestServerPort"
 
@@ -43,4 +84,4 @@ if ($ColdBoot) { $emuArgs += "-no-snapshot" }
 
 Start-Process -FilePath (Join-Path $EmulatorHome "emulator.exe") -ArgumentList $emuArgs -WorkingDirectory $EmulatorHome
 
-Write-Output "started gpu=$Gpu; test server on 127.0.0.1:$TestServerPort"
+Write-Output "started gpu=$Gpu vulkan=$Vulkan; test server on 127.0.0.1:$TestServerPort"

@@ -61,9 +61,20 @@ object EventLog {
     }
 
     /** 空间音频链路：ready=false 时应用会退回平面音效。 */
-    fun spatialAudio(ready: Boolean, sources: Int, error: String? = null) {
+    fun spatialAudio(ready: Boolean, sources: Int, error: String? = null, via: String? = null) {
         val suffix = if (error == null) "" else " error=$error"
-        Log.i(TAG, "SPATIAL_AUDIO ready=$ready sources=$sources$suffix")
+        val channel = if (via == null) "" else " via=$via"
+        Log.i(TAG, "SPATIAL_AUDIO ready=$ready sources=$sources$channel$suffix")
+    }
+
+    /** 一次真实的空间播放：playing/duration 直接来自空间运行时的控制器状态。 */
+    fun spatialPlay(name: String, playing: Boolean, durationMs: Long) {
+        Log.i(TAG, "SPATIAL_PLAY name=$name playing=$playing durationMs=$durationMs")
+    }
+
+    /** 请求打开 Stage 容器的结果：allowed / not_allowed / error(code) reason。 */
+    fun stageOpen(result: String) {
+        Log.i(TAG, "STAGE_OPEN $result")
     }
 
     private val litTotal: Int get() = BreathGameState.TOTAL_STARS

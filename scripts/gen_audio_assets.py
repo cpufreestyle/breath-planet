@@ -1,8 +1,11 @@
-"""生成呼吸星球用到的短音效（16bit / 44.1kHz / 单声道 WAV）。
+"""生成呼吸星球用到的短音效（16bit / 48kHz / 单声道 WAV）。
 
 不下载、不调用任何付费生成服务：全部用正弦叠加 + 包络现场算出来，
 所以素材可以随代码一起复现，也能直接喂给 Spatial SDK 的
 AudioResource.load(..., LoadType.FROM_ASSETS) 做空间化播放。
+
+采样率必须是 16kHz 的整数倍（32/48/96kHz）。44.1kHz 不被 Spatial SDK 支持，
+真机上 AudioResource.load 会直接抛 INVALID_ARGS / "Illegal file type"。
 
 用法: python -X utf8 scripts/gen_audio_assets.py
 """
@@ -12,7 +15,7 @@ import math
 import os
 import wave
 
-SR = 44100
+SR = 48000
 # 与 BreathGameState.BREATH_PERIOD 保持一致：底噪垫的一个吸-呼周期
 BREATH_PERIOD_SECONDS = 4.0
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "app", "src", "main", "assets", "audio")
