@@ -88,6 +88,8 @@ private class Relic(
     val home: Vector3,
     val originalScale: Vector3,
     val carryScale: Float,
+    /** 根级代理碰撞球：rayCast 不检测 GLB 子树实体上的碰撞组件，拾取判定走代理。 */
+    val proxy: Entity,
 )
 
 /** 落箱动画：从手里的位置飘进箱子，落地后隐藏。 */
@@ -141,6 +143,37 @@ class SortScene {
     fun relicIndexAt(entity: Entity): Int = colliderToRelic[entity] ?: -1
 
     fun boxIndexAt(entity: Entity): Int = boxToIndex[entity] ?: -1
+
+    /** 虚拟头显用：每件遗物/箱子的方位角（yaw/pitch 度，从眼睛 0,1.6,0 出发），供广播 SCAN 打印。 */
+    fun aimScan(): List<String> {
+        val eye = Vector3(0f, VirtualAim.EYE_HEIGHT, 0f)
+        fun line(tag: String, index: Int, name: String, target: Vector3): String {
+            val dx = (target.x - eye.x).toDouble()
+            val dy = (target.y - eye.y).toDouble()
+            val dz = (target.z - eye.z).toDouble()
+            val yaw = Math.toDegrees(Math.atan2(dx, -dz))
+            val pitch = Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))
+            return "AIM_SCAN $tag=$index name=$name yaw=${"%.1f".format(yaw)} pitch=${"%.1f".format(pitch)}"
+        }
+        val out = mutableListOf<String>()
+        relics.forEachIndexed { i, relic ->
+            if (relic != null) {
+                // item:* 嵌在 GLB 家具子树里，tc.position 只是父链局部坐标；SDK 的
+                // globalPosition 是渲染器/碰撞真正用的世界坐标，反射取 internal 方法
+                val world = relic.entity.let { globalPosition(it) } ?: relic.home
+                out.add(line("relic", i, relicName(i), world))
+            }
+        }
+        boxEntities.forEachIndexed { i, _ -> out.add(line("box", i, SortBox.values()[i].label, BOX_CENTERS[i])) }
+        return out
+    }
+
+    private fun globalPosition(entity: Entity): Vector3? = try {
+        val m = Entity::class.java.getMethod("getGlobalPosition\$spatialsdk_core_core")
+        m.invoke(entity) as? Vector3
+    } catch (t: Throwable) {
+        null
+    }
 
     fun boxEntity(index: Int): Entity? = boxEntities.getOrNull(index)
 
@@ -223,8 +256,21 @@ class SortScene {
                     PhysicsMaterialResource(),
                 )
             )
-            relics[i] = Relic(entity, home, originalScale, carryScaleFor(def.radius * 2f))
-            colliderToRelic[entity] = i
+            // 拾取碰撞挂在根级代理上：遗物实体在 GLB 家具子树里，rayCast 检测不到它
+            val world = globalPosition(entity) ?: home
+            val proxy = Entity().apply {
+                setName("PickProxy_${def.name}")
+                components.set(TransformComponent().apply { position = world })
+                components.set(
+                    CollisionComponent(
+                        listOf(ShapeResource.createStaticMesh(MeshResource.createSphere(def.radius))),
+                        PhysicsMaterialResource(),
+                    )
+                )
+            }
+            root.addChild(proxy)
+            relics[i] = Relic(entity, home, originalScale, carryScaleFor(def.radius * 2f), proxy)
+            colliderToRelic[proxy] = i
         }
     }
 
@@ -241,10 +287,28 @@ class SortScene {
             position = at
             scaleVector = Vector3(1f, 1f, 1f)
         }
+        // 房间遗物的碰撞在 attachRelics 里挂；水晶是独立 GLB，这里补一颗拾取碰撞球
+        model.components.set(
+            CollisionComponent(
+                listOf(ShapeResource.createStaticMesh(MeshResource.createSphere(radius))),
+                PhysicsMaterialResource(),
+            )
+        )
         root.addChild(model)
         val scale = Vector3(1f, 1f, 1f)
-        relics[index] = Relic(model, at, scale, 1f)
-        colliderToRelic[model] = index
+        val proxy = Entity().apply {
+            setName("PickProxy_Crystal_$slot")
+            components.set(TransformComponent().apply { position = at })
+            components.set(
+                CollisionComponent(
+                    listOf(ShapeResource.createStaticMesh(MeshResource.createSphere(radius))),
+                    PhysicsMaterialResource(),
+                )
+            )
+        }
+        root.addChild(proxy)
+        relics[index] = Relic(model, at, scale, 1f, proxy)
+        colliderToRelic[proxy] = index
         EventLog.modelMaterials(display, materialCount(model))
     }
 
@@ -285,6 +349,8 @@ class SortScene {
         val relic = relics.getOrNull(index) ?: return
         carried = relic
         carriedIndex = index
+        // 拿在手里时关掉代理碰撞，射线不会重复命中同一件
+        relic.proxy.enabled = false
         relic.entity.components.get<TransformComponent>()?.let {
             val s = relic.carryScale
             it.scaleVector = Vector3(relic.originalScale.x * s, relic.originalScale.y * s, relic.originalScale.z * s)
@@ -361,6 +427,7 @@ class SortScene {
         relics.forEachIndexed { i, relic ->
             val entity = relic?.entity ?: return@forEachIndexed
             entity.enabled = true
+            relic.proxy.enabled = true
             entity.components.get<TransformComponent>()?.let {
                 it.position = relic.home
                 it.scaleVector = relic.originalScale

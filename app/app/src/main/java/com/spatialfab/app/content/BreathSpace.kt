@@ -16,14 +16,17 @@ import com.pico.spatial.core.ecs.simulation.CollisionGroup
 import com.pico.spatial.core.platform.SpatialBuild
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.ui.foundation.content.SpatialView
+import com.spatialfab.app.game.AimRay
 import com.spatialfab.app.game.BreathApp
 import com.spatialfab.app.game.CRYSTAL_MODEL_PATHS
 import com.spatialfab.app.game.EventLog
 import com.spatialfab.app.game.RayPointerSource
+import com.spatialfab.app.game.RayDispatch
 import com.spatialfab.app.game.ROOM_MODEL_PATH
 import com.spatialfab.app.game.SortScene
 import com.spatialfab.app.game.SpatialAudioBus
 import com.spatialfab.app.game.SpatialStage
+import com.spatialfab.app.game.VirtualAim
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -116,9 +119,11 @@ fun BreathSpace() {
             BreathApp.tick(dt)
             val state = BreathApp.state
 
-            // 手里的遗物跟随射线锚点；没有位姿时退回胸前固定点，自动化验收靠它
+            // 手里的遗物跟随射线锚点；没有位姿时退回胸前固定点，自动化验收靠它。
+            // VirtualAim：模拟器广播 AIM 设置的虚拟眼手射线，与真机走同一条 rayCast 链路
             val pose = pointer.currentPose()
-            val anchor = pose?.let {
+            val ray = pose?.let { AimRay(it.position, it.direction) } ?: VirtualAim.ray
+            val anchor = ray?.let {
                 Vector3(
                     it.position.x + it.direction.x * 0.5f,
                     it.position.y + it.direction.y * 0.5f,
@@ -128,10 +133,10 @@ fun BreathSpace() {
             scene.updateCarry(anchor)
             scene.tickAnims(dt)
 
-            if (frame % 1500 == 0) {
+            if (frame % 300 == 0) {
                 Log.i(
                     "BREATH_",
-                    "SPACE_TICK frame=$frame poseAvailable=${pose != null} phase=${state.phase} " +
+                    "SPACE_TICK frame=$frame poseAvailable=${pose != null} raySet=${ray != null} phase=${state.phase} " +
                         "carried=${state.carried} sorted=${state.sortedCount}/${state.total} " +
                         "spatialAudio=${spatialAudio.ready} plays=${spatialAudio.plays} " +
                         "error=${spatialAudio.lastError}",
@@ -139,31 +144,10 @@ fun BreathSpace() {
             }
 
             val svScene = scene.root.scene
-            if (pose != null && svScene != null && pointer.consumeConfirm()) {
-                val hits = svScene.rayCast(
-                    pose.position,
-                    pose.direction,
-                    5f,
-                    CollisionCastHitMode.NEAREST,
-                    CollisionGroup(CollisionGroup.COLLISION_GROUP_DEFAULT),
-                    scene.root,
-                )
-                val hit = hits.results.firstOrNull()
-                when {
-                    hit == null -> EventLog.inputAnomaly("rayCast fired but hit nothing")
-                    // 空手 → 拿起遗物；手里有货 → 看着箱子放进去
-                    scene.relicIndexAt(hit.entity) >= 0 ->
-                        BreathApp.pick(scene.relicIndexAt(hit.entity), "ray")
-                    else -> {
-                        val box = scene.boxIndexAt(hit.entity)
-                        if (box >= 0) {
-                            if (state.carried != null) BreathApp.sortInto(box, "ray")
-                            else EventLog.inputAnomaly("rayCast hit box with empty hand")
-                        } else {
-                            EventLog.inputAnomaly("rayCast hit non-relic entity")
-                        }
-                    }
-                }
+            if (svScene != null && pointer.consumeConfirm() && pose != null) {
+                RayDispatch.fire(scene, AimRay(pose.position, pose.direction))
+            } else if (svScene != null && VirtualAim.consumeTap() && ray != null) {
+                RayDispatch.fire(scene, ray)
             }
         },
     )

@@ -137,3 +137,37 @@ class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
         private const val PINCH_ON = 0.6f
     }
 }
+
+/** 只需要起点与方向的射线查询；[VirtualAim] 用它绕开 Quat 构造。 */
+data class AimRay(val position: Vector3, val direction: Vector3)
+
+/**
+ * 模拟器"虚拟头显"：Windows 侧没有 pico-cli 注入真实眼手位姿，
+ * 广播 AIM（yaw/pitch 度）等效转头、TAP 等效捏合，走与真机完全相同的 rayCast 链路。
+ */
+object VirtualAim {
+    const val EYE_HEIGHT = 1.6f
+
+    @Volatile
+    var ray: AimRay? = null
+        private set
+
+    private val tapPending = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    fun aim(yawDeg: Double, pitchDeg: Double) {
+        val yaw = Math.toRadians(yawDeg)
+        val pitch = Math.toRadians(pitchDeg)
+        ray = AimRay(
+            Vector3(0f, EYE_HEIGHT, 0f),
+            Vector3(
+                (Math.sin(yaw) * Math.cos(pitch)).toFloat(),
+                Math.sin(pitch).toFloat(),
+                (-Math.cos(yaw) * Math.cos(pitch)).toFloat(),
+            ),
+        )
+    }
+
+    fun requestTap() = tapPending.set(true)
+
+    fun consumeTap(): Boolean = tapPending.getAndSet(false)
+}

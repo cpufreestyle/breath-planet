@@ -44,6 +44,16 @@ adb shell am broadcast -a com.spatialfab.app.MUTE    # 切静音
 
 `STEP` 交替执行「拿起 → 装箱」，日志 `ITEM_PICKED/ITEM_SORTED source=remote_step`；真机上有手柄射线，直接注视点选即可，不需要广播。
 
+**虚拟头显（推荐）**——AIM/TAP/SCAN 三个广播模拟"转头 + 捏合"，与真机走同一条 rayCast 链路（`source=ray`）：
+
+```bash
+adb shell am broadcast -a com.spatialfab.app.SCAN                    # logcat 打印 AIM_SCAN 全部方位角
+adb shell am broadcast -a com.spatialfab.app.AIM --ef yaw -49.9 --ef pitch -51.8   # 注视（度）
+adb shell am broadcast -a com.spatialfab.app.TAP                     # 拿起 / 对着箱子 = 装箱
+```
+
+流程：`SCAN` 取每件遗物/箱子的 yaw/pitch → `AIM` 瞄准 → `TAP` 触发射线。空手 TAP 遗物=拿起，手里有货 TAP 箱子=装箱；TAP 空处会记 `INPUT_ANOMALY`。注意：模拟器的 `SpatialView` update 回调会被运行时间歇性停摆（几十秒后帧回调可能停掉，HUD 计时冻结），广播 TAP 已改为在接收器线程直接 rayCast，不受停摆影响。
+
 ## 已跑通的实证链（Windows 模拟器，2026-12-03）
 
 最终轮自动验收日志 `docs/evidence/win-sort-run3.log`：

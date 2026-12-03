@@ -4,24 +4,36 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.util.Log
+import com.pico.spatial.core.ecs.simulation.CollisionCastHitMode
+import com.pico.spatial.core.ecs.simulation.CollisionGroup
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
  * adb broadcast 遥控：Windows 模拟器上 `input tap` 进不了空间浮动窗口（点 HUD 无效），
- * 用广播代替点击。真机手柄射线可用时不需要它。
+ * 也没有 pico-cli 能注入真实眼手位姿，所以用广播代替：
+ *  - STAGE/START/MUTE/STEP 是"点按钮"级别；
+ *  - AIM/TAP/SCAN 是"虚拟头显"——AIM 设 yaw/pitch 等效转头，TAP 等效捏合，
+ *    与真机走同一条 rayCast 链路（source=ray），SCAN 打印每件遗物/箱子的方位角。
  *
- * am broadcast -a com.spatialfab.app.STAGE   # 打开 3D 舞台
- * am broadcast -a com.spatialfab.app.START   # 开始一轮（房间挂载完才有遗物）
- * am broadcast -a com.spatialfab.app.STEP    # 交替「拿起 → 装箱」一次
- * am broadcast -a com.spatialfab.app.MUTE    # 切静音
+ * am broadcast -a com.spatialfab.app.STAGE                     # 打开 3D 舞台
+ * am broadcast -a com.spatialfab.app.START                     # 开始一轮
+ * am broadcast -a com.spatialfab.app.STEP                      # 交替「拿起 → 装箱」一次
+ * am broadcast -a com.spatialfab.app.MUTE                      # 切静音
+ * am broadcast -a com.spatialfab.app.SCAN                      # logcat 打印 AIM_SCAN 方位角
+ * am broadcast -a com.spatialfab.app.AIM --ef yaw -5 --ef pitch -10
+ * am broadcast -a com.spatialfab.app.TAP                       # 对准的东西拿起/装箱
  */
 object RemoteCommands {
     const val ACTION_STAGE = "com.spatialfab.app.STAGE"
     const val ACTION_START = "com.spatialfab.app.START"
     const val ACTION_STEP = "com.spatialfab.app.STEP"
     const val ACTION_MUTE = "com.spatialfab.app.MUTE"
+    const val ACTION_SCAN = "com.spatialfab.app.SCAN"
+    const val ACTION_AIM = "com.spatialfab.app.AIM"
+    const val ACTION_TAP = "com.spatialfab.app.TAP"
 
     private val mainScope = CoroutineScope(Dispatchers.Main.immediate)
 
@@ -33,6 +45,24 @@ object RemoteCommands {
                     ACTION_START -> BreathApp.start()
                     ACTION_STEP -> BreathApp.confirm("remote_step")
                     ACTION_MUTE -> BreathApp.toggleMute()
+                    ACTION_SCAN -> BreathApp.scene?.aimScan()?.forEach { Log.i("BREATH_", it) }
+                    ACTION_AIM -> {
+                        VirtualAim.aim(
+                            intent.getFloatExtra("yaw", 0f).toDouble(),
+                            intent.getFloatExtra("pitch", 0f).toDouble(),
+                        )
+                        Log.i("BREATH_", "REMOTE aim yaw=${intent.getFloatExtra("yaw", 0f)} pitch=${intent.getFloatExtra("pitch", 0f)}")
+                    }
+                    ACTION_TAP -> {
+                        val scene = BreathApp.scene
+                        val ray = VirtualAim.ray
+                        if (scene == null || ray == null) {
+                            VirtualAim.requestTap()
+                            Log.i("BREATH_", "REMOTE tap queued (scene/ray not ready)")
+                        } else if (!RayDispatch.fire(scene, ray)) {
+                            VirtualAim.requestTap()
+                        }
+                    }
                 }
             }
         }
@@ -41,7 +71,55 @@ object RemoteCommands {
             addAction(ACTION_START)
             addAction(ACTION_STEP)
             addAction(ACTION_MUTE)
+            addAction(ACTION_SCAN)
+            addAction(ACTION_AIM)
+            addAction(ACTION_TAP)
         }
         context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+    }
+}
+
+/**
+ * 射线拾取分发：虚拟 AIM/TAP 与真机眼手射线共用。
+ * 模拟器的 SpatialView update 会被运行时间歇性停摆（帧回调停掉、广播收不到消费），
+ * 所以广播 TAP 在接收器线程直接查询，不等帧循环；update 只兜底消费残余 tap。
+ */
+object RayDispatch {
+    fun fire(scene: SortScene, ray: AimRay): Boolean {
+        val svScene = scene.root.scene ?: return false
+        val hits = try {
+            svScene.rayCast(
+                ray.position,
+                ray.direction,
+                5f,
+                CollisionCastHitMode.NEAREST,
+                CollisionGroup(CollisionGroup.COLLISION_GROUP_DEFAULT),
+                scene.root,
+            )
+        } catch (t: Throwable) {
+            EventLog.inputAnomaly("rayCast threw: $t")
+            return true
+        }
+        Log.i(
+            "BREATH_",
+            "RAY_FIRED from=(${ray.position.x},${ray.position.y},${ray.position.z}) " +
+                "dir=(${ray.direction.x},${ray.direction.y},${ray.direction.z}) hits=${hits.results.size}",
+        )
+        val hit = hits.results.firstOrNull()
+        when {
+            hit == null -> EventLog.inputAnomaly("rayCast fired but hit nothing")
+            scene.relicIndexAt(hit.entity) >= 0 ->
+                BreathApp.pick(scene.relicIndexAt(hit.entity), "ray")
+            else -> {
+                val box = scene.boxIndexAt(hit.entity)
+                if (box >= 0) {
+                    if (BreathApp.state.carried != null) BreathApp.sortInto(box, "ray")
+                    else EventLog.inputAnomaly("rayCast hit box with empty hand")
+                } else {
+                    EventLog.inputAnomaly("rayCast hit non-relic entity")
+                }
+            }
+        }
+        return true
     }
 }

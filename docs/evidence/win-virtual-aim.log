@@ -1,0 +1,9 @@
+12-03 18:11:48.015 I/BREATH_ (14799): SORT_START at=1796292708015 total=32
+12-03 18:11:49.172 I/BREATH_ (14799): SPACE_TICK frame=300 poseAvailable=false raySet=false phase=Sorting carried=null sorted=0/32 spatialAudio=true plays=0 error=null
+12-03 18:11:49.314 I/BREATH_ (14799): REMOTE aim yaw=-49.9 pitch=-51.8
+12-03 18:11:50.588 I/BREATH_ (14799): RAY_FIRED from=(0.0,1.6,0.0) dir=(-0.47303385,-0.7858569,-0.39833146) hits=1
+12-03 18:11:50.592 I/BREATH_ (14799): ITEM_PICKED index=26 name=车票根 source=ray
+12-03 18:11:52.877 I/BREATH_ (14799): REMOTE aim yaw=-32.7 pitch=-38.3
+12-03 18:11:54.137 I/BREATH_ (14799): RAY_FIRED from=(0.0,1.6,0.0) dir=(-0.42396784,-0.61977905,-0.66039777) hits=1
+12-03 18:11:54.144 I/BREATH_ (14799): ITEM_SORTED index=26 name=车票根 box=留下 sorted=1/32 source=ray
+12-03 18:11:54.276 I/BREATH_ (14799): SPACE_TICK frame=600 poseAvailable=false raySet=true phase=Sorting carried=null sorted=1/32 spatialAudio=true plays=0 error=null
