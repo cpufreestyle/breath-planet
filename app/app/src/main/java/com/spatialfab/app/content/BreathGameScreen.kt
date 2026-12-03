@@ -80,6 +80,37 @@ private fun Hud(
             .padding(horizontal = 28.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // 静音开关：独占最上面一行，远离呼吸带的可点区域
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            Row(
+                modifier = Modifier
+                    .height(56.dp)
+                    .background(Color(0xFF233044), RoundedCornerShape(20.dp))
+                    .clickable { onToggleMute() }
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .background(
+                            if (state.muted) Color(0xFFFF9A9A) else Color(0xFF7FD8FF),
+                            RoundedCornerShape(7.dp),
+                        ),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (state.muted) "已静音 · 点击恢复" else "有声 · 点击静音",
+                    color = if (state.muted) Color(0xFFFF9A9A) else Cyan,
+                    fontSize = 16.sp,
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
         // 呼吸引导带：整条可点，作为"点亮一颗星"的快捷区域（模拟器验收用）
         Box(
             modifier = Modifier
@@ -101,35 +132,7 @@ private fun Hud(
         ) {
             Text("呼吸星球", color = Cyan, fontSize = 30.sp)
             Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // 不用 PICO Switch：实测它不接收空间射线 tap，无法自动化验收。
-                // 改成与呼吸带同层级的显式按钮（同深度，确定可点）。
-                Row(
-                    modifier = Modifier
-                        .height(52.dp)
-                        .background(Color(0xFF233044), RoundedCornerShape(20.dp))
-                        .clickable { onToggleMute() }
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .background(
-                                if (state.muted) Color(0xFFFF9A9A) else Color(0xFF7FD8FF),
-                                RoundedCornerShape(7.dp),
-                            ),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (state.muted) "已静音 · 点击恢复" else "有声 · 点击静音",
-                        color = if (state.muted) Color(0xFFFF9A9A) else Cyan,
-                        fontSize = 16.sp,
-                    )
-                }
-            }
         }
-
         Spacer(Modifier.height(14.dp))
         Divider(color = Color(0xFF2A3648), thickness = 2.dp)
         Spacer(Modifier.height(16.dp))

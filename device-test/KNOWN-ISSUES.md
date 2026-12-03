@@ -19,18 +19,20 @@
 Host 侧发成功，Guest 侧不保证收到。模拟器上约 50% 命中率，
 需要靠 logcat 里的 `BREATH_*` 反证。真机用手柄不受此限。
 
-## 4. 静音按钮与呼吸带在空间里的命中区可能重叠
+## 4. 静音按钮已独立成一行（已修）
 
-两者在同一水平带附近，模拟器上偶尔点到呼吸带而不是静音按钮。
-已把静音按钮加高到 52dp。若真机仍难命中，优先记录，回来调整布局。
+早前静音按钮与呼吸带在同一水平带，空间命中区重叠，模拟器上经常点到呼吸带。
+已把静音按钮移到卡片最上一行、独占一行、高度 56dp，实测 `AudioBus.muted=true`
+可稳定触发。若真机仍难命中，记录后回来再调。
 
 ## 5. 真机手柄/手势射线路径未验证
 
 `RayPointerSource`（主 Demo）与 `MinimalPointer`（最小包）都按官方
 `sample_raycast.md` 实现，但 `ControllerTrackingProvider` / `HandTrackingProvider`
 标注 `@RequiredFullSpace`，planar 容器下取不到 pose。
-**这正是现场要验证的第一件事**：如果 `XR_READY` 里 `poseAvailable=false`，
-说明当前容器不是 FullSpace，射线不可用。
+**实测模拟器上就是 `poseAvailable=false`**（`XR_READY ... input=点击 poseAvailable=false`）。
+这是现场要验证的第一件事：如果真机也是 `false`，说明当前容器不是 FullSpace，
+射线不可用，交互只能走 HUD 点击 —— 那时要么改用 FullSpace 容器，要么接受点击交互。
 
 ## 6. 3D 是程序生成的基础几何体
 

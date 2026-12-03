@@ -54,17 +54,26 @@ PICO Unity SDK 硬性要求 Unity 6.x，按约定未升级。
 
 ## 已验证 / 未验证
 
-已验证（PICO Emulator 6.3.0，logcat 实据）：
+已验证（PICO Emulator 6.3.0，2026-12-03 一次连续会话的 logcat 实据）：
 
 ```
-BREATH_ ROUND_START at=... seconds=60
+BREATH_ XR_READY spatial=true entities=7 sceneAttached=true input=点击 poseAvailable=false
+BREATH_ ROUND_START at=1796262822123 seconds=60
 BREATH_ STAR_HIT index=0 lit=1/6 source=hud_tap
+BREATH_ STAR_HIT index=1 lit=2/6 source=hud_tap
+BREATH_ STAR_HIT index=2 lit=3/6 source=hud_tap
+BREATH_ STAR_HIT index=3 lit=4/6 source=hud_tap
+BREATH_ STAR_HIT index=4 lit=5/6 source=hud_tap
 BREATH_ STAR_HIT index=5 lit=6/6 source=hud_tap
 BREATH_ ROUND_END lit=6 reason=all_stars_lit
 BREATH_ REPLAY litBefore=6 litAfter=0 secondsLeft=60 clean=true
-BREATH_ ROUND_END lit=0 reason=timeout
-BREATH_ AudioBus.muted=true / false
+BREATH_ ROUND_END lit=0 reason=timeout        ← 第二轮完全不点星
+AudioBus.muted=true / AudioBus.muted=false    ← 静音开关
 ```
+
+截图证据在 `docs/evidence/`：
+`01-idle` / `02-playing` / `03-ended-timeout` / `04-replay-reset` /
+`07-muted` / `08-timeout-end` / `05-minimalxr-idle` / `06-minimalxr-hit`。
 
 最小包：
 
@@ -73,4 +82,8 @@ MINXR XR_READY spatial=true entities=3 sceneAttached=true input=ray_or_click
 MINXR CUBE_HIT source=click total=1
 ```
 
-未验证：真机手柄射线、真机坐姿舒适度、真机文字可读性。
+`poseAvailable=false` 说明当前 planar 容器不是 FullSpace，
+手柄/手势射线拿不到 pose —— 这与 `@RequiredFullSpace` 的标注一致。
+**真机第一件事就是看这一位**：如果真机也是 `false`，交互只能靠 HUD 点击。
+
+未验证：真机手柄射线、真机坐姿舒适度、真机文字可读性、Unity 专有初始化问题。
