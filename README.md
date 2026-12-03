@@ -74,6 +74,12 @@ export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 5. 3D 球体与星星为程序生成的基础几何体，未接美术。
 6. 静音按钮与呼吸引导带在空间里的命中区域偶尔重叠，命中需微调 y。
 
+## 交接
+
+换机器或换人继续做，看 **[docs/HANDOVER.md](docs/HANDOVER.md)**：
+当前状态（已验证 / 未验证）、Windows 环境与构建、模拟器两个大坑、
+现场两小时测试流程、8 条踩坑记录、待办清单。
+
 ## 开源与二次开发
 
 本项目采用 **MIT 许可证**（见 `LICENSE`），欢迎二次开发。
