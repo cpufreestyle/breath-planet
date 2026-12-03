@@ -61,5 +61,15 @@ object EventLog {
         Log.w(TAG, "INPUT_ANOMALY $detail")
     }
 
+    /** 空间音频挂载结果：ready / 加载通道 / 点声源数量。 */
+    fun spatialAudio(ready: Boolean, sources: Int, via: String?) {
+        Log.i(TAG, "SPATIAL_AUDIO ready=$ready sources=$sources via=$via")
+    }
+
+    /** 空间音频实际播放：名称 / 是否在播 / 时长。 */
+    fun spatialPlay(name: String, playing: Boolean, durationMs: Long) {
+        Log.i(TAG, "SPATIAL_PLAY name=$name playing=$playing durationMs=$durationMs")
+    }
+
     private val litTotal: Int get() = BreathGameState.TOTAL_STARS
 }

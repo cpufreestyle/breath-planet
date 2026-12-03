@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
@@ -23,7 +24,7 @@ import com.spatialfab.app.game.BreathGameState
 import com.spatialfab.app.game.BreathScene
 import com.spatialfab.app.game.ClickPointerSource
 import com.spatialfab.app.game.IPointerSource
-import com.spatialfab.app.game.RayPointerSource
+import com.spatialfab.app.game.SpatialAudioBus
 import com.spatialfab.app.game.EventLog
 import com.spatialfab.app.game.consumeLastLit
 import com.spatialfab.app.game.lightStar
@@ -52,9 +53,13 @@ fun BreathStage(
     onTap: () -> Unit,
     onHudTap: () -> Unit,
     onRayStarHit: (Int) -> Unit,
+    onSpatialStarHit: (Int) -> Unit,
     pointer: IPointerSource,
+    spatialAudio: SpatialAudioBus? = null,
 ) {
     val scene = remember { BreathScene() }
+    // LocalContext 必须在 Composable 作用域取，不能在 SpatialView 的 initial lambda 里取
+    val appContext = LocalContext.current
 
     DisposableEffect(Unit) {
         onDispose { scene.destroy() }
@@ -77,8 +82,13 @@ fun BreathStage(
             initial = { content, attachments ->
                 scene.assemble()
                 content.addEntity(scene.root)
-                // 射线源需要挂在场景里的实体作为坐标参考系
-                (pointer as? RayPointerSource)?.bindScene(scene.root)
+
+                // 空间音频：必须在实体进场景之后挂，否则拿不到 fd
+                spatialAudio?.let { bus ->
+                    bus.attach(scene, appContext)?.let { reason ->
+                        Log.w("BreathStage", "spatial audio unavailable, fallback to flat: $reason")
+                    }
+                }
 
                 // Stage（Full Space）里 2D Compose 不会自己出现在场景中，
                 // 必须把 AttachmentPanel 生成的实体挂进 3D 场景（官方 stage 模板的做法）。
@@ -107,7 +117,9 @@ fun BreathStage(
 
                 // 射线拾取：只有 FullSpace 下手柄/手势 Provider 才有 pose
                 val svScene = scene.root.scene
-                val pose = pointer.currentPose()
+                // 坐标转换在这里做：scene.root 一定是活的，
+                // 避免监听器里长期持有 Entity 引用导致 native 层报 invalid entity。
+                val pose = pointer.convertPose(scene.root)
                 if (pose != null && svScene != null && pointer.consumeConfirm()) {
                     val hits = svScene.rayCast(
                         pose.position,
@@ -124,6 +136,7 @@ fun BreathStage(
                         val idx = scene.starIndexOf(hit.entity)
                         if (idx >= 0) {
                             onRayStarHit(idx)
+                            onSpatialStarHit(idx)
                             next = state.lightStar(idx)
                         } else {
                             EventLog.inputAnomaly("rayCast hit non-star entity")

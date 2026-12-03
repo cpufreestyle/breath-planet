@@ -11,6 +11,7 @@ import com.spatialfab.app.game.AudioBus
 import com.spatialfab.app.game.BreathGameState
 import com.spatialfab.app.game.ClickPointerSource
 import com.spatialfab.app.game.RayPointerSource
+import com.spatialfab.app.game.SpatialAudioBus
 import com.spatialfab.app.game.EventLog
 import com.spatialfab.app.game.IPointerSource
 import com.spatialfab.app.game.Phase
@@ -35,9 +36,12 @@ fun HomePage() {
     rayPointer.bind()
     val pointer: IPointerSource = rayPointer
     val audio = remember { AudioBus() }
+    // 空间音频（Full Space 才有真正的空间化）；失败会自动降级到上面的平面音
+    val spatialAudio = remember { SpatialAudioBus() }
 
-    // 静音开关与音频总线保持同步
+    // 静音开关与两条音频总线保持同步
     audio.muted = state.muted
+    spatialAudio.muted = state.muted
 
     // 上一帧的 phase / litStars，用于在状态变化时打出 ROUND_END / REPLAY 事件
     var lastPhase by remember { mutableStateOf(state.phase) }
@@ -66,29 +70,36 @@ fun HomePage() {
     }
 
     DisposableEffect(Unit) {
-        onDispose { audio.release() }
+        onDispose {
+            audio.release()
+            spatialAudio.release()
+        }
     }
 
     /** 一次「确认」动作：Idle=开始，Playing=点亮下一颗星，Ended=再来一轮。 */
     val onTap: () -> Unit = {
         when (state.phase) {
             Phase.Idle -> {
-                audio.playRoundStart()
+                // 空间音优先；没挂上就用平面音
+                if (!spatialAudio.playRoundStart()) audio.playRoundStart()
+                spatialAudio.startPad()
                 state = with(state) { this._start() }
             }
             Phase.Playing -> {
                 val before = state.litStars
                 val next = with(state) { this._lightStar(state.litStars) }
                 if (next.litStars > before) {
-                    EventLog.starHit(index = next.lastLitIndex ?: -1, lit = next.litStars, source = "hud_tap")
-                    audio.playStarChime()
+                    val idx = next.lastLitIndex ?: -1
+                    EventLog.starHit(index = idx, lit = next.litStars, source = "hud_tap")
+                    if (!spatialAudio.playChime(idx)) audio.playStarChime()
                     state = next
                 } else {
                     EventLog.inputAnomaly("tap in Playing did not light a star")
                 }
             }
             Phase.Ended -> {
-                audio.playRoundStart()
+                spatialAudio.stopPad()
+                if (!spatialAudio.playRoundEnd()) audio.playRoundStart()
                 state = with(state) { this._start() }
             }
         }
@@ -99,10 +110,17 @@ fun HomePage() {
         val next = state.lightStar(index)
         if (next.litStars > state.litStars) {
             EventLog.starHit(index = index, lit = next.litStars, source = "ray")
-            audio.playStarChime()
+            if (!spatialAudio.playChime(index)) audio.playStarChime()
             state = next
         }
     }
+
+    /**
+     * 射线命中后的空间点声源。
+     * 声音必须从「那颗星」的位置发出，所以由 onRayStarHit 统一处理；
+     * 这里保留接口是为了让 BreathStage 能区分两条命中路径。
+     */
+    val onSpatialStarHit: (Int) -> Unit = { }
 
     PicoTheme {
         BreathStage(
@@ -117,7 +135,9 @@ fun HomePage() {
             onTap = onTap,
             onHudTap = { clickPointer.onClick(); onTap() },
             onRayStarHit = onRayStarHit,
+            onSpatialStarHit = onSpatialStarHit,
             pointer = pointer,
+            spatialAudio = spatialAudio,
         )
     }
 }
