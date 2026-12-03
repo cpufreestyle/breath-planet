@@ -17,12 +17,11 @@ import com.pico.spatial.core.ecs.resource.AudioResource
 import java.io.File
 
 /**
- * Stage（FullSpace）里的空间音频：音效从「那颗星的位置」发出来，而不是平面声。
+ * Stage（FullSpace）里的空间音频：拿起/装箱的声音从遗物和箱子的真实位置发出。
  *
- * 走 SDK 的 `AudioResource.load(...)` + `Entity.playAudio(asset)`，
- * 素材由 `scripts/gen_audio_assets.py` 程序生成后放在 `assets/audio/`。
- * 任何一步失败（非空间平台、素材读不到、原生层没起来）都只让 [ready] 保持 false，
- * 调用方据此退回 [AudioBus] 的平面声，游戏不会因此没声音。
+ * 走 SDK 的 `AudioResource.load(...)` + `Entity.playAudio(asset)`，素材由
+ * `scripts/gen_audio_assets.py` 程序生成后放在 `assets/audio/`。
+ * 任何一步失败都只让 [ready] 保持 false，调用方据此退回 [AudioBus] 的平面声。
  */
 class SpatialAudioBus {
 
@@ -49,14 +48,15 @@ class SpatialAudioBus {
             if (value) pad?.pause() else pad?.resume()
         }
 
-    private var scene: BreathScene? = null
-    private var chime: AudioResource? = null
+    private var scene: SortScene? = null
+    private var pickAsset: AudioResource? = null
+    private var sortAsset: AudioResource? = null
     private var startSfx: AudioResource? = null
     private var endSfx: AudioResource? = null
     private var padAsset: AudioResource? = null
     private var pad: AudioPlayerController? = null
 
-    /** 一次点亮会瞬时起多个 chime，超过上限的先关掉。 */
+    /** 一次装箱会瞬时起多个音，超过上限的先关掉。 */
     private val transient = ArrayDeque<AudioPlayerController>()
 
     /**
@@ -65,10 +65,11 @@ class SpatialAudioBus {
      * 必须在 `content.addEntity(scene.root)` 之后调用，否则实体还没进场景。
      * 返回 null 表示成功，否则返回失败原因。
      */
-    fun attach(target: BreathScene, context: Context): String? {
+    fun attach(target: SortScene, context: Context): String? {
         if (ready) return null
         return try {
-            chime = load("star_chime", loop = false, context)
+            pickAsset = load("item_pick", loop = false, context)
+            sortAsset = load("item_sort", loop = false, context)
             startSfx = load("round_start", loop = false, context)
             endSfx = load("round_end", loop = false, context)
             padAsset = load("breath_pad", loop = true, context)
@@ -76,14 +77,16 @@ class SpatialAudioBus {
             target.root.components.set(
                 AmbientAudioComponent(1f, AmbientOrientationMode.POSITION_AND_ORIENTATION)
             )
-            // 星星是点声源：全向 + 随距离平方衰减，玩家转头时方位跟着真实位置走
-            target.stars.forEach { it.components.set(objectAudio(0f, 0f)) }
-            target.orb.components.set(objectAudio(0.2f, 1.5f))
+            // 4 个分类箱是点声源，声音从箱子的真实位置发出
+            target.boxEntity(0)?.components?.set(objectAudio())
+            target.boxEntity(1)?.components?.set(objectAudio())
+            target.boxEntity(2)?.components?.set(objectAudio())
+            target.boxEntity(3)?.components?.set(objectAudio())
 
             scene = target
             ready = true
             lastError = null
-            EventLog.spatialAudio(ready = true, sources = target.stars.size + 1, via = loadedVia)
+            EventLog.spatialAudio(ready = true, sources = 4, via = loadedVia)
             null
         } catch (t: Throwable) {
             lastError = "${t.javaClass.simpleName}: ${t.message}"
@@ -124,18 +127,27 @@ class SpatialAudioBus {
         runCatching { controller.close() }
     }
 
-    /** 点亮第 [index] 颗星：声音从那颗星的位置发出。 */
-    fun playStarChime(index: Int): Boolean {
-        val star = scene?.stars?.getOrNull(index) ?: return false
-        return playOn(star, chime)
+    /** 拿起遗物：声音从那件遗物的位置发出；实体拿不到（场景未挂上）就退回 false。 */
+    fun playPick(entity: Entity?): Boolean = if (entity == null) false else playOn(entity, pickAsset)
+
+    /** 装入箱子：声音从那个箱子的位置发出。 */
+    fun playSort(boxIndex: Int): Boolean {
+        val box = scene?.boxEntity(boxIndex) ?: return false
+        return playOn(box, sortAsset)
     }
 
-    fun playRoundStart(): Boolean = playOn(scene?.orb, startSfx)
+    fun playRoundStart(): Boolean {
+        val root = scene?.root ?: return false
+        return playOn(root, startSfx)
+    }
 
-    fun playRoundEnd(): Boolean = playOn(scene?.orb, endSfx)
+    fun playRoundEnd(): Boolean {
+        val root = scene?.root ?: return false
+        return playOn(root, endSfx)
+    }
 
-    private fun playOn(entity: Entity?, asset: AudioResource?): Boolean {
-        if (!ready || muted || entity == null || asset == null) return false
+    private fun playOn(entity: Entity, asset: AudioResource?): Boolean {
+        if (!ready || muted || asset == null) return false
         return try {
             val controller = entity.playAudio(asset) ?: return false
             plays += 1
@@ -175,9 +187,9 @@ class SpatialAudioBus {
         }
     }
 
-    private fun objectAudio(pattern: Float, sharpness: Float) = ObjectAudioComponent().apply {
+    private fun objectAudio() = ObjectAudioComponent().apply {
         volume = 1f
-        directivity = Directivity(pattern, sharpness)
+        directivity = Directivity(0f, 0f)
         distanceAttenuationMode = DistanceAttenuationMode.INVERSE_SQUARED
         soundRadiusLevel = 1f
         reverbVolume = 0.25f
@@ -223,8 +235,9 @@ class SpatialAudioBus {
         runCatching { pad?.close() }
         pad = null
         while (transient.isNotEmpty()) runCatching { transient.removeFirst().close() }
-        listOfNotNull(chime, startSfx, endSfx, padAsset).forEach { runCatching { it.close() } }
-        chime = null
+        listOfNotNull(pickAsset, sortAsset, startSfx, endSfx, padAsset).forEach { runCatching { it.close() } }
+        pickAsset = null
+        sortAsset = null
         startSfx = null
         endSfx = null
         padAsset = null

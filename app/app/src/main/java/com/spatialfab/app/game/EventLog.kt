@@ -5,16 +5,17 @@ import android.util.Log
 /**
  * 真机排查用的统一事件日志。
  *
- * 现场只靠这 5 个事件定位问题，比一句「点了没反应」有用得多：
+ * 《清空 · MR》整理链路的关键事件：
  *
- *   BREATH_XR_READY   空间平台就绪 / 是否 FullSpace / SpatialView 是否交出回调
- *   BREATH_ROUND_START 回合开始（倒计时起点）
- *   BREATH_STAR_HIT   一次成功命中（含下标与累计数）
- *   BREATH_ROUND_END  回合结束（含原因：超时 or 点满）
- *   BREATH_REPLAY     一次重开（含重开后是否归零）
+ *   BREATH_XR_READY    空间平台就绪 / 是否 FullSpace / SpatialView 是否交出回调
+ *   BREATH_SORT_START  开始整理（遗物总数）
+ *   BREATH_ITEM_LISTED 场景实际挂上的遗物数（与总数不符说明有 GLB 节点没找到）
+ *   BREATH_ITEM_PICKED 一次拿起
+ *   BREATH_ITEM_SORTED 一次装箱（箱子、累计数）
+ *   BREATH_SORT_END    全部装完结算（用时）
+ *   BREATH_SORT_REPLAY 重开
  *
- * 现场抓法:
- *   adb logcat -v threadtime | grep BREATH_
+ * 现场抓法: adb logcat -v threadtime | grep BREATH_
  */
 object EventLog {
 
@@ -35,24 +36,34 @@ object EventLog {
         )
     }
 
-    fun roundStart(seconds: Int) {
-        Log.i(TAG, "ROUND_START at=${System.currentTimeMillis()} seconds=$seconds")
+    fun sortStart(total: Int) {
+        Log.i(TAG, "SORT_START at=${System.currentTimeMillis()} total=$total")
     }
 
-    fun starHit(index: Int, lit: Int, source: String) {
-        Log.i(TAG, "STAR_HIT index=$index lit=$lit/$litTotal source=$source")
+    fun sortReplay(total: Int) {
+        Log.i(TAG, "SORT_REPLAY total=$total clean=true")
     }
 
-    fun roundEnd(lit: Int, reason: String) {
-        Log.i(TAG, "ROUND_END lit=$lit reason=$reason")
+    /** 场景实际可拾取的遗物数；少于总数说明 GLB 节点没找到或水晶载入失败。 */
+    fun itemListed(count: Int) {
+        Log.i(TAG, "ITEM_LISTED count=$count")
     }
 
-    fun replay(litBefore: Int, litAfter: Int, secondsAfter: Int) {
-        Log.i(
-            TAG,
-            "REPLAY litBefore=$litBefore litAfter=$litAfter secondsLeft=$secondsAfter " +
-                "clean=${litAfter == 0 && secondsAfter == 60}",
-        )
+    fun itemPicked(index: Int, name: String, source: String) {
+        Log.i(TAG, "ITEM_PICKED index=$index name=$name source=$source")
+    }
+
+    fun itemSorted(index: Int, name: String, box: String, sorted: Int, total: Int, source: String) {
+        Log.i(TAG, "ITEM_SORTED index=$index name=$name box=$box sorted=$sorted/$total source=$source")
+    }
+
+    fun sortEnd(sorted: Int, total: Int, elapsedSec: Int) {
+        Log.i(TAG, "SORT_END sorted=$sorted/$total elapsedSec=$elapsedSec")
+    }
+
+    /** 清单里的遗物在房间 GLB 里没找到：名字对不上或节点结构变了。 */
+    fun itemMissing(name: String) {
+        Log.w(TAG, "ITEM_MISSING name=$name")
     }
 
     /** 输入链路异常：例如射线可用但始终没命中任何东西。 */
@@ -77,5 +88,17 @@ object EventLog {
         Log.i(TAG, "STAGE_OPEN $result")
     }
 
-    private val litTotal: Int get() = BreathGameState.TOTAL_STARS
+    /** GLB 载入成功：耗时是现场最关心的数，同步载入会直接卡住首帧。 */
+    fun modelLoaded(path: String, elapsedMs: Long) {
+        Log.i(TAG, "MODEL_LOADED path=$path elapsedMs=$elapsedMs")
+    }
+
+    fun modelFailed(path: String, error: String) {
+        Log.w(TAG, "MODEL_FAILED path=$path error=$error")
+    }
+
+    /** 模型挂上后实际遍历到的材质数量；为 0 说明树还没建完或材质不在 ModelComponent 上。 */
+    fun modelMaterials(name: String, materials: Int) {
+        Log.i(TAG, "MODEL_MATERIALS name=$name materials=$materials")
+    }
 }

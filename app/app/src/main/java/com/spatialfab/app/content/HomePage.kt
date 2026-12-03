@@ -9,7 +9,6 @@ import androidx.compose.ui.platform.LocalContext
 import com.pico.spatial.ui.design.PicoTheme
 import com.spatialfab.app.STAGE_IMMERSION_DEFAULT
 import com.spatialfab.app.game.BreathApp
-import com.spatialfab.app.game.BreathGameState
 import com.spatialfab.app.game.SpatialStage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -17,11 +16,11 @@ import kotlinx.coroutines.launch
 /** 带上这个 extra 启动就直接打开 Stage，供自动化验收和快捷入口使用。 */
 const val EXTRA_AUTO_STAGE = "breath_auto_stage"
 
-/** 带上这个 extra 启动 = 开舞台后自动跑完整一轮（开始 → 点亮 6 颗星 → 结算）。 */
+/** 带上这个 extra 启动 = 开舞台后自动跑完整一轮整理（开始 → 拿起 → 装箱 → 结算）。 */
 const val EXTRA_AUTO_ROUND = "breath_auto_round"
 
-/** 自动一轮里每次点亮之间的间隔（毫秒），要短于回合时长才能 6 颗全亮。 */
-private const val AUTO_ROUND_STEP_MS = 6000L
+/** 自动一轮里每次「拿起 / 装箱」之间的间隔（毫秒）。 */
+private const val AUTO_ROUND_STEP_MS = 1500L
 
 /**
  * planar 容器里的 HUD：只负责显示与「确认」按钮，3D 场景在 [BreathSpace]。
@@ -42,8 +41,15 @@ fun HomePage() {
         // 舞台打开后 `input tap` 会被 3D 窗口吃掉，所以整轮验收也只能用 extra 驱动。
         if (intent?.getBooleanExtra(EXTRA_AUTO_ROUND, false) == true) {
             delay(3000) // 等 Stage 把 3D 树 compose 出来，空间音频才挂得上
+            // 房间 GLB 在模拟器上要几十秒才解析完，等遗物挂上再开跑（最多等 3 分钟）
+            var waitedMs = 0L
+            while ((BreathApp.scene?.relicCount() ?: 0) == 0 && waitedMs < 180_000) {
+                delay(1000)
+                waitedMs += 1000
+            }
             BreathApp.start()
-            repeat(BreathGameState.TOTAL_STARS) {
+            // confirm 交替执行「拿起 → 装箱」，直到最后一件装箱触发结算退出循环
+            while (BreathApp.state.isSorting) {
                 delay(AUTO_ROUND_STEP_MS)
                 BreathApp.confirm("auto_round")
             }

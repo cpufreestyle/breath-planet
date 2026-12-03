@@ -5,14 +5,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * 跨容器共享的回合状态。
+ * 跨容器共享的整理状态（HUD 在 planar 窗口，3D 场景在 Stage，两棵 Compose 树共用这份单例）。
  *
- * HUD 留在 planar `DefaultWindowContainer`，3D 场景搬进 `Stage`（FullSpace）；
- * 它们是同进程里两棵互不嵌套的 Compose 树，没有共同父组合，所以状态只能放在进程级单例。
- * 官方 WelcomeSpace 样例也是按容器拆视图、用常量做跨容器约定。
+ * [scene] 由 [com.spatialfab.app.content.BreathSpace] 在建场景后 bind，
+ * 拿起/落箱的场景侧动作（搬运、落箱动画）从这里直接驱动。
  */
 object BreathApp {
-    var state by mutableStateOf(BreathGameState())
+    var state by mutableStateOf(SortState())
         private set
 
     /** Stage 里的空间音频；planar 容器下为 null，音效退回 [audio]。 */
@@ -21,19 +20,31 @@ object BreathApp {
 
     val audio = AudioBus()
 
-    /** 由 [com.spatialfab.app.content.BreathSpace] 在场景挂上后调用。 */
+    var scene: SortScene? = null
+        private set
+
+    /** Stage 销毁时置 null，避免残留引用持有已销毁的实体。 */
+    fun bindScene(target: SortScene?) {
+        scene = target
+        target?.let { update(state.copy(total = it.relicCount())) }
+    }
+
+    /** 场景实际挂上的遗物数可能与清单失配（GLB 节点缺失、水晶失败），以场景为准。 */
+    fun syncTotal(count: Int) {
+        if (state.total != count) update(state.copy(total = count))
+    }
+
     fun bindSpatial(bus: SpatialAudioBus) {
         bus.muted = state.muted
         spatial = bus
     }
 
-    /** Stage 销毁时调用：释放素材，并把状态退回平面音效。 */
     fun unbindSpatial() {
         spatial?.release()
         spatial = null
     }
 
-    fun update(next: BreathGameState) {
+    private fun update(next: SortState) {
         val before = state
         state = next
         audio.muted = next.muted
@@ -42,11 +53,15 @@ object BreathApp {
     }
 
     fun tick(dt: Float) {
-        update(state.tick(dt))
+        update(state.tickSort(dt))
     }
 
     fun start() {
-        update(state.start())
+        // 房间 GLB 还没挂上时遗物数为 0：先不进回合，避免 0/0 空转（模拟器上解析要几十秒）
+        if ((scene?.relicCount() ?: 0) == 0) return
+        val fresh = state.startSort()
+        update(fresh)
+        scene?.reset()
         spatial?.startPad()
         if (spatial?.playRoundStart() != true) audio.playRoundStart()
     }
@@ -55,47 +70,76 @@ object BreathApp {
         update(state.toggleMute())
     }
 
-    /** 点亮指定下标的星；重复点亮或已结束返回 false。 */
-    fun lightStar(index: Int, source: String): Boolean {
-        val next = state.lightStar(index)
-        if (next.litStars == state.litStars) return false
-        // 空间音频按星定位，没起来时退回平面提示音
-        if (spatial?.playStarChime(index) != true) audio.playStarChime()
-        EventLog.starHit(index = index, lit = next.litStars, source = source)
-        update(next.consumeLastLit())
+    /** 拿起一件遗物。场景侧的搬运在 [SortScene.onCarried] 里跟随射线/锚点。 */
+    fun pick(index: Int, source: String): Boolean {
+        val next = state.pick(index)
+        if (next.carried == state.carried && next.phase == state.phase) return false
+        update(next)
+        val entity = scene?.relicEntity(index)
+        if (spatial?.playPick(entity) != true) audio.playPick()
+        EventLog.itemPicked(index = index, name = scene?.relicName(index) ?: "?", source = source)
         return true
     }
 
-    /** 一次「确认」：Idle=开始，Playing=点亮下一颗，Ended=再来一轮。 */
+    /** 自动模式用：拿起第一件还没装箱的遗物。 */
+    fun pickFirstUnsorted(source: String): Boolean {
+        for (i in 0 until state.total) {
+            if (!state.sortedSet.contains(i) && state.carried == null) return pick(i, source)
+        }
+        return false
+    }
+
+    /** 把手里的遗物放进某个分类箱。 */
+    fun sortInto(box: Int, source: String): Boolean {
+        val item = state.carried ?: return false
+        val next = state.sortInto(box)
+        if (next.lastSorted == state.lastSorted) return false
+        update(next)
+        if (spatial?.playSort(box) != true) audio.playSort()
+        EventLog.itemSorted(
+            index = item,
+            name = scene?.relicName(item) ?: "?",
+            box = SortBox.values()[box].label,
+            sorted = next.sortedCount,
+            total = next.total,
+            source = source,
+        )
+        scene?.dropInto(item, box)
+        return true
+    }
+
+    /** HUD / 测试入口的一次「确认」：空手=拿下一件，手里有=放进轮换的箱子。 */
     fun confirm(source: String) {
         when (state.phase) {
             Phase.Idle, Phase.Ended -> start()
-            Phase.Playing ->
-                if (!lightStar(state.litStars, source)) {
-                    EventLog.inputAnomaly("confirm in Playing did not light a star")
+            Phase.Sorting ->
+                if (state.carried == null) {
+                    if (!pickFirstUnsorted(source)) {
+                        EventLog.inputAnomaly("confirm in Sorting found no unsorted relic")
+                    }
+                } else {
+                    sortInto(state.sortedCount % SortBox.values().size, source)
                 }
         }
     }
 
-    private fun logTransition(before: BreathGameState, after: BreathGameState) {
+    private fun logTransition(before: SortState, after: SortState) {
         if (before.phase == after.phase) return
         when {
+            after.phase == Phase.Sorting && before.phase == Phase.Idle ->
+                EventLog.sortStart(after.total)
+            after.phase == Phase.Sorting && before.phase == Phase.Ended ->
+                EventLog.sortReplay(after.total)
             after.phase == Phase.Ended -> {
-                EventLog.roundEnd(
-                    lit = after.litStars,
-                    reason = if (after.litStars >= BreathGameState.TOTAL_STARS) "all_stars_lit" else "timeout",
+                EventLog.sortEnd(
+                    sorted = after.sortedCount,
+                    total = after.total,
+                    elapsedSec = after.elapsed.toInt(),
                 )
+                scene?.startEnding()
                 spatial?.stopPad()
                 if (spatial?.playRoundEnd() != true) audio.playRoundEnd()
             }
-            after.phase == Phase.Playing && before.phase == Phase.Idle ->
-                EventLog.roundStart(seconds = after.secondsLeft)
-            after.phase == Phase.Playing && before.phase == Phase.Ended ->
-                EventLog.replay(
-                    litBefore = before.litStars,
-                    litAfter = after.litStars,
-                    secondsAfter = after.secondsLeft,
-                )
             else -> {}
         }
     }

@@ -80,7 +80,8 @@ def arp(seconds, peak):
 
 
 os.makedirs(OUT_DIR, exist_ok=True)
-write_wav("star_chime.wav", tone(660.0, 990.0, 0.28, 0.90))
+write_wav("item_pick.wav", tone(440.0, 660.0, 0.16, 0.80))
+write_wav("item_sort.wav", tone(700.0, 392.0, 0.22, 0.85))
 write_wav("round_start.wav", tone(330.0, 440.0, 0.45, 0.60, decay=3.0))
 write_wav("round_end.wav", arp(0.9, 0.55))
 write_wav("breath_pad.wav", breath_pad(cycle_seconds=BREATH_PERIOD_SECONDS, cycles=2))

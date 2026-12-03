@@ -1,0 +1,397 @@
+package com.spatialfab.app.game
+
+import android.os.SystemClock
+import com.pico.spatial.core.ecs.CollisionComponent
+import com.pico.spatial.core.ecs.DirectionalLightComponent
+import com.pico.spatial.core.ecs.Entity
+import com.pico.spatial.core.ecs.EnvironmentLightingSettingsComponent
+import com.pico.spatial.core.ecs.ModelComponent
+import com.pico.spatial.core.ecs.ModelFormat
+import com.pico.spatial.core.ecs.PointLightComponent
+import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.ecs.resource.MeshResource
+import com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial
+import com.pico.spatial.core.ecs.resource.PhysicsMaterialResource
+import com.pico.spatial.core.ecs.resource.ShapeResource
+import com.pico.spatial.core.math.Color4
+import com.pico.spatial.core.math.Vector3
+import kotlin.math.min
+
+const val ROOM_MODEL_PATH = "models/room.glb"
+val ROOM_POSITION = Vector3(0f, 0f, 0f)
+const val ROOM_SCALE = 1f
+
+/** V2Fun 生成的三颗水晶，作为可拾取遗物放进房间（任务书：生成资产须参与玩法）。 */
+val CRYSTAL_MODEL_PATHS = listOf("models/crystal_0.glb", "models/crystal_1.glb", "models/crystal_2.glb")
+
+/** 分类箱尺寸与摆放：矮矮蹲在桌前，射线瞄桌子上的遗物时不会挡在中间。 */
+private const val BOX_SIZE = 0.44f
+private val BOX_CENTERS =
+    listOf(Vector3(-0.93f, 0.24f, -1.45f), Vector3(-0.31f, 0.24f, -1.45f), Vector3(0.31f, 0.24f, -1.45f), Vector3(0.93f, 0.24f, -1.45f))
+private val BOX_COLORS =
+    listOf(Color4(1f, 0.82f, 0.35f, 1f), Color4(0.35f, 0.80f, 1f, 1f), Color4(0.45f, 0.90f, 0.50f, 1f), Color4(0.55f, 0.58f, 0.62f, 1f))
+
+/**
+ * 遗物清单：room.glb 里的 item:* 节点（世界坐标与《清空》网页版一致）。
+ *
+ * `move` 不为 null 的三件原本关在衣柜里（木盒嵌套），搬到玩家面前的地毯上；
+ * wooden-box / cloth-tiger 是柜内嵌套的重网格（各 50 万面），留作静物不进清单。
+ * 半径是拾取碰撞球（比可见网格略大，小件也能瞄中）。
+ */
+private data class RelicDef(
+    val name: String,
+    val display: String,
+    val radius: Float,
+    val move: Vector3? = null,
+)
+
+private val RELIC_DEFS = listOf(
+    RelicDef("shirt-his", "他的衬衫", 0.16f),
+    RelicDef("uniform-small", "他的制服", 0.14f),
+    RelicDef("suitcase", "手提箱", 0.20f),
+    RelicDef("sewing-kit", "针线盒", 0.10f),
+    RelicDef("mug-award", "奖杯马克杯", 0.06f),
+    RelicDef("book-tang", "旧课本", 0.06f),
+    RelicDef("glasses-read", "老花镜", 0.06f),
+    RelicDef("glass-water", "玻璃杯", 0.06f),
+    RelicDef("pillbox", "药盒", 0.06f),
+    RelicDef("radio", "半导体收音机", 0.13f),
+    RelicDef("note-today", "今日便签", 0.06f),
+    RelicDef("chair-cover", "椅套", 0.15f),
+    RelicDef("photo-desk", "桌上的相框", 0.06f),
+    RelicDef("cup-tea", "茶杯", 0.06f),
+    RelicDef("shoes-his", "他的鞋", 0.09f),
+    RelicDef("tin-box", "铁皮盒", 0.10f),
+    RelicDef("pliers", "老虎钳", 0.06f),
+    RelicDef("quilt", "折叠棉被", 0.14f),
+    RelicDef("pillow-her", "她的枕头", 0.11f),
+    RelicDef("album", "相册", 0.10f),
+    RelicDef("medal", "奖章", 0.06f),
+    RelicDef("lamp-oil", "煤油灯", 0.07f),
+    RelicDef("shoes-hers", "她的鞋", 0.09f),
+    RelicDef("bowl", "搪瓷碗", 0.06f),
+    RelicDef("certificate", "墙上的奖状", 0.14f),
+    RelicDef("wall-clock", "挂钟", 0.13f),
+    RelicDef("tickets", "车票根", 0.06f, move = Vector3(-0.95f, 0.02f, -0.80f)),
+    RelicDef("hair-lock", "一缕头发", 0.06f, move = Vector3(-0.70f, 0.04f, -0.85f)),
+    RelicDef("note-unfinished", "未寄出的信", 0.06f, move = Vector3(-0.45f, 0.08f, -0.78f)),
+)
+
+private val CRYSTAL_DEFS = listOf(
+    Triple("水晶摆件 · 一", Vector3(-0.15f, 0.17f, -0.82f), 0.12f),
+    Triple("水晶摆件 · 二", Vector3(0.15f, 0.17f, -0.88f), 0.12f),
+    Triple("水晶摆件 · 三", Vector3(0.45f, 0.17f, -0.80f), 0.12f),
+)
+
+private class Relic(
+    val entity: Entity,
+    val home: Vector3,
+    val originalScale: Vector3,
+    val carryScale: Float,
+)
+
+/** 落箱动画：从手里的位置飘进箱子，落地后隐藏。 */
+private class DropAnim(
+    val entity: Entity,
+    val from: Vector3,
+    val to: Vector3,
+    var t: Float = 0f,
+)
+
+/**
+ * 《清空 · MR》舞台：房间 GLB + 32 件可拾取遗物 + 4 个分类箱。
+ *
+ * 射线只会命中挂了 CollisionComponent 的实体（遗物碰撞球、分类箱），
+ * 家具和墙没有碰撞，天然不挡瞄准。
+ * 玩家站在房间原点（桌面墙在 -Z 正前方），走动砍掉，全部遗物在一臂射线内。
+ */
+class SortScene {
+    val root: Entity = Entity().apply { setName("SortRoot") }
+
+    private val relics = arrayOfNulls<Relic>(RELIC_DEFS.size + CRYSTAL_DEFS.size)
+    private val colliderToRelic = HashMap<Entity, Int>()
+    private val boxEntities = mutableListOf<Entity>()
+    private val boxToIndex = HashMap<Entity, Int>()
+
+    private var carried: Relic? = null
+    private var carriedIndex = -1
+    private var dropAnim: DropAnim? = null
+
+    // 结尾「关灯」：环境亮度降到 0.35，两盏点光与太阳光按时间轴关掉
+    private var env: EnvironmentLightingSettingsComponent? = null
+    private var sun: Entity? = null
+    private var lampNear: Entity? = null
+    private var lampFar: Entity? = null
+    private var endingT = -1f
+
+    // 环境光太强会把低饱和贴图冲成灰白；1.4 让木色/墙纸色回来
+    private val envScaleHome = 1.4f
+
+    fun relicCount(): Int = relics.count { it != null }
+
+    fun relicName(index: Int): String =
+        when {
+            index < RELIC_DEFS.size -> RELIC_DEFS[index].display
+            index - RELIC_DEFS.size < CRYSTAL_DEFS.size -> CRYSTAL_DEFS[index - RELIC_DEFS.size].first
+            else -> "?"
+        }
+
+    fun relicEntity(index: Int): Entity? = relics.getOrNull(index)?.entity
+
+    fun relicIndexAt(entity: Entity): Int = colliderToRelic[entity] ?: -1
+
+    fun boxIndexAt(entity: Entity): Int = boxToIndex[entity] ?: -1
+
+    fun boxEntity(index: Int): Entity? = boxEntities.getOrNull(index)
+
+    /**
+     * 后台线程解 GLB（22.4MB 的房间约 4 秒，绝不能放在渲染线程上）。
+     * 返回 null 表示失败，调用方在 update 回调里用 [attachRoom] 挂进场景。
+     */
+    fun loadModel(context: android.content.Context, assetPath: String): Entity? =
+        try {
+            val startedAt = SystemClock.elapsedRealtime()
+            val model = context.assets.open(assetPath).use { Entity.load(it, ModelFormat.GLTF) }
+            EventLog.modelLoaded(assetPath, SystemClock.elapsedRealtime() - startedAt)
+            model
+        } catch (t: Throwable) {
+            EventLog.modelFailed(assetPath, t.toString())
+            null
+        }
+
+    /** 把房间挂上舞台并建好灯光；遗物在房间子树里就地找出来挂碰撞。 */
+    fun attachRoom(model: Entity) {
+        val holder = Entity().apply {
+            setName("Model_room")
+            components.set(
+                TransformComponent().apply {
+                    position = ROOM_POSITION
+                    scaleVector = Vector3(ROOM_SCALE, ROOM_SCALE, ROOM_SCALE)
+                }
+            )
+        }
+        holder.addChild(model)
+        root.addChild(holder)
+
+        env = EnvironmentLightingSettingsComponent(envScaleHome).also { root.components.set(it) }
+        sun = Entity().apply {
+            setName("SunLight")
+            components.set(DirectionalLightComponent(Color4(1f, 1f, 1f, 1f), 1.5f))
+        }.also { root.addChild(it) }
+        // 房间 GLB 是带贴图的 PBR，不吃光就整屋漆黑；空间运行时按物理光度走，点光要给到几百
+        listOf(
+            Vector3(0f, 2.8f, -0.8f) to 350f,
+            Vector3(0f, 1.8f, 0.4f) to 120f,
+        ).forEachIndexed { i, (at, intensity) ->
+            val lamp = Entity().apply {
+                setName("RoomLamp_$i")
+                components.set(TransformComponent().apply { position = at })
+                components.set(PointLightComponent(Color4(1f, 0.88f, 0.72f, 1f), intensity, 14f))
+            }
+            root.addChild(lamp)
+            if (i == 0) lampFar = lamp else lampNear = lamp
+        }
+
+        attachRelics(holder)
+        spawnBoxes()
+        val touched = IntArray(1)
+        countMaterials(holder, touched)
+        EventLog.modelMaterials("room", touched[0])
+    }
+
+    private fun attachRelics(roomHolder: Entity) {
+        RELIC_DEFS.forEachIndexed { i, def ->
+            val entity = findNamed(roomHolder, "item:${def.name}")
+            if (entity == null) {
+                EventLog.itemMissing(def.name)
+                return@forEachIndexed
+            }
+            val tc = entity.components.get<TransformComponent>()
+            if (tc == null) {
+                EventLog.itemMissing(def.name)
+                return@forEachIndexed
+            }
+            // 柜子里够不着的三件搬到面前地毯上；convertPositionFrom 负责父链换算
+            def.move?.let { target ->
+                entity.getParent()?.let { parent -> tc.position = parent.convertPositionFrom(target, null) }
+            }
+            val home = tc.position
+            val originalScale = tc.scaleVector
+            entity.components.set(
+                CollisionComponent(
+                    listOf(ShapeResource.createStaticMesh(MeshResource.createSphere(def.radius))),
+                    PhysicsMaterialResource(),
+                )
+            )
+            relics[i] = Relic(entity, home, originalScale, carryScaleFor(def.radius * 2f))
+            colliderToRelic[entity] = i
+        }
+    }
+
+    /** 水晶是独立 GLB：载入后挂到 root 下指定位置，当作遗物参与玩法。 */
+    fun attachCrystal(model: Entity, slot: Int) {
+        val index = RELIC_DEFS.size + slot
+        if (index >= relics.size || relics[index] != null) {
+            model.destroy(true)
+            return
+        }
+        val (display, at, radius) = CRYSTAL_DEFS[slot]
+        model.setName("Crystal_$slot")
+        model.components.get<TransformComponent>()?.apply {
+            position = at
+            scaleVector = Vector3(1f, 1f, 1f)
+        }
+        root.addChild(model)
+        val scale = Vector3(1f, 1f, 1f)
+        relics[index] = Relic(model, at, scale, 1f)
+        colliderToRelic[model] = index
+        EventLog.modelMaterials(display, materialCount(model))
+    }
+
+    private fun spawnBoxes() {
+        SortBox.values().forEachIndexed { i, box ->
+            val mesh = MeshResource.createBox(Vector3(BOX_SIZE, BOX_SIZE, BOX_SIZE), 0.02f)
+            val mat = PhysicallyBasedMaterial.create().apply {
+                setBaseColor(BOX_COLORS[i])
+                setEmissiveColor(BOX_COLORS[i] * 0.25f)
+                setRoughness(0.5f)
+                setMetallic(0f)
+            }
+            val entity = Entity().apply {
+                setName("SortBox_${box.name}")
+                components.set(
+                    TransformComponent().apply { position = BOX_CENTERS[i] }
+                )
+                components.set(ModelComponent(mesh, mat))
+                components.set(
+                    CollisionComponent(
+                        listOf(ShapeResource.createStaticMesh(MeshResource.createSphere(0.28f))),
+                        PhysicsMaterialResource(),
+                    )
+                )
+            }
+            root.addChild(entity)
+            boxEntities.add(entity)
+            boxToIndex[entity] = i
+        }
+    }
+
+    /** 空间音频的收音源：把环境声挂在 root 上由调用方设置。 */
+    fun audioRoot(): Entity = root
+
+    // ---- 拿起 / 落箱 ----
+
+    fun onCarried(index: Int) {
+        val relic = relics.getOrNull(index) ?: return
+        carried = relic
+        carriedIndex = index
+        relic.entity.components.get<TransformComponent>()?.let {
+            val s = relic.carryScale
+            it.scaleVector = Vector3(relic.originalScale.x * s, relic.originalScale.y * s, relic.originalScale.z * s)
+        }
+    }
+
+    /** 每帧把手里的遗物拉到射线锚点（没有位姿时退回胸前固定点）。 */
+    fun updateCarry(anchor: Vector3) {
+        val relic = carried ?: return
+        relic.entity.getParent()?.let { parent ->
+            relic.entity.components.get<TransformComponent>()?.position = parent.convertPositionFrom(anchor, null)
+        }
+    }
+
+    fun dropInto(index: Int, box: Int) {
+        if (index != carriedIndex) return
+        val relic = carried ?: return
+        val boxCenter = BOX_CENTERS.getOrNull(box) ?: return
+        val current = relic.entity.components.get<TransformComponent>()?.position ?: return
+        val localTarget = relic.entity.getParent()
+            ?.convertPositionFrom(boxCenter, null) ?: boxCenter
+        dropAnim = DropAnim(relic.entity, current, localTarget)
+    }
+
+    /** 落箱与结尾动画推进；dt 秒。 */
+    fun tickAnims(dt: Float) {
+        dropAnim?.let { anim ->
+            anim.t += dt / DROP_SECONDS
+            if (anim.t >= 1f) {
+                anim.entity.components.get<TransformComponent>()?.position = anim.to
+                anim.entity.enabled = false
+                dropAnim = null
+                carried = null
+                carriedIndex = -1
+            } else {
+                val k = anim.t
+                anim.entity.components.get<TransformComponent>()?.position = Vector3(
+                    anim.from.x + (anim.to.x - anim.from.x) * k,
+                    anim.from.y + (anim.to.y - anim.from.y) * k,
+                    anim.from.z + (anim.to.z - anim.from.z) * k,
+                )
+            }
+        }
+        if (endingT >= 0f) {
+            endingT += dt
+            when {
+                endingT > 2.4f -> {
+                    env?.scale = 0.35f
+                    sun?.enabled = false
+                }
+                endingT > 0.9f -> {
+                    env?.scale = 0.8f
+                    lampFar?.enabled = false
+                }
+                endingT > 0.3f -> lampNear?.enabled = false
+            }
+        }
+    }
+
+    fun startEnding() {
+        endingT = 0f
+    }
+
+    /** 再来一轮：遗物回原位、重新可见，灯全部点亮。 */
+    fun reset() {
+        dropAnim = null
+        carried = null
+        carriedIndex = -1
+        endingT = -1f
+        env?.scale = envScaleHome
+        sun?.enabled = true
+        lampNear?.enabled = true
+        lampFar?.enabled = true
+        relics.forEachIndexed { i, relic ->
+            val entity = relic?.entity ?: return@forEachIndexed
+            entity.enabled = true
+            entity.components.get<TransformComponent>()?.let {
+                it.position = relic.home
+                it.scaleVector = relic.originalScale
+            }
+        }
+    }
+
+    private fun carryScaleFor(maxDim: Float): Float = if (maxDim <= 0f) 1f else min(1f, 0.38f / maxDim)
+
+    private fun findNamed(entity: Entity, name: String): Entity? {
+        if (entity.getName() == name) return entity
+        for (child in entity.getChildren()) findNamed(child, name)?.let { return it }
+        return null
+    }
+
+    private fun countMaterials(entity: Entity, into: IntArray) {
+        into[0] += entity.components.get<ModelComponent>()?.materials?.size ?: 0
+        for (child in entity.getChildren()) countMaterials(child, into)
+    }
+
+    private fun materialCount(entity: Entity): Int {
+        var n = entity.components.get<ModelComponent>()?.materials?.size ?: 0
+        for (child in entity.getChildren()) n += materialCount(child)
+        return n
+    }
+
+    fun destroy() {
+        root.destroy(true)
+    }
+
+    companion object {
+        private const val DROP_SECONDS = 0.4f
+    }
+}
