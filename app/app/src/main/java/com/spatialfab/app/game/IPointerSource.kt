@@ -63,7 +63,7 @@ class ClickPointerSource : IPointerSource {
  *
  * 射线直接用 SDK 算好的 `HandAim`（食指指向射线）而不是自己拿 INDEX_TIP 位置推方向：
  * 前者是系统眼手交互用的同一条射线，命中区域与用户看到的指针一致。
- * 确认动作有两个来源：右手捏合上升沿，或右手柄 trigger 上升沿。
+ * 右手优先，左手兜底；确认动作来源：任一只手捏合上升沿，或任一只手柄 trigger 上升沿。
  */
 class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
     override val label: String = "眼手射线"
@@ -78,14 +78,13 @@ class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
         val handProvider = remember { HandTrackingProvider() }
         val handListener = remember {
             DataListener<HandTrackingData> { data ->
-                val aim = data.rightAim ?: return@DataListener
+                val aim = data.rightAim?.takeIf { it.isReady } ?: data.leftAim?.takeIf { it.isReady } ?: return@DataListener
                 val aimPose = aim.aimPose ?: return@DataListener
-                if (!aim.isReady) return@DataListener
                 val pos = referenceEntity.convertPositionFrom(aimPose.position, null)
                 val rot = referenceEntity.convertRotationFrom(aimPose.rotation, null)
                 state.value = PointerPose(pos, rot.rotateVector(Vector3.BACK), rot)
 
-                val pinching = (data.rightPinch?.pinchValue ?: 0f) >= PINCH_ON
+                val pinching = (data.rightPinch?.pinchValue ?: 0f) >= PINCH_ON || (data.leftPinch?.pinchValue ?: 0f) >= PINCH_ON
                 if (pinching && !pinchHeld) confirmEdge = true
                 pinchHeld = pinching
             }
@@ -93,16 +92,16 @@ class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
         val controllerProvider = remember { ControllerTrackingProvider() }
         val controllerListener = remember {
             DataListener<ControllerTrackingData> { data ->
-                val right = data.right ?: return@DataListener
-                val pos = referenceEntity.convertPositionFrom(right.position, null)
-                val rot = referenceEntity.convertRotationFrom(right.rotation, null)
+                val tracked = data.right ?: data.left ?: return@DataListener
+                val pos = referenceEntity.convertPositionFrom(tracked.position, null)
+                val rot = referenceEntity.convertRotationFrom(tracked.rotation, null)
                 state.value = PointerPose(pos, rot.rotateVector(Vector3.BACK), rot)
             }
         }
         val actionListener = remember {
             object : ControllerTrackingProvider.ControllerActionListener {
                 override fun onControllerAction(action: ControllerActionData) {
-                    val pressed = action.right.triggerPressed
+                    val pressed = action.right.triggerPressed || action.left.triggerPressed
                     if (pressed && !triggerHeld) confirmEdge = true
                     triggerHeld = pressed
                 }
