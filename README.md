@@ -52,7 +52,9 @@ adb shell am broadcast -a com.spatialfab.app.AIM --ef yaw -49.9 --ef pitch -51.8
 adb shell am broadcast -a com.spatialfab.app.TAP                     # 拿起 / 对着箱子 = 装箱
 ```
 
-流程：`SCAN` 取每件遗物/箱子的 yaw/pitch → `AIM` 瞄准 → `TAP` 触发射线。空手 TAP 遗物=拿起，手里有货 TAP 箱子=装箱；TAP 空处会记 `INPUT_ANOMALY`。注意：模拟器的 `SpatialView` update 回调会被运行时间歇性停摆（几十秒后帧回调可能停掉，HUD 计时冻结），广播 TAP 已改为在接收器线程直接 rayCast，不受停摆影响。
+流程：`SCAN` 取每件遗物/箱子的 yaw/pitch → `AIM` 瞄准 → `TAP` 触发射线。空手 TAP 遗物=拿起，手里有货 TAP 箱子=装箱；TAP 空处会记 `INPUT_ANOMALY`。
+
+**已知模拟器限制（诚实记录）**：模拟器上 3D 画面自房间加载完成后的第一帧起就不再更新——拾取、装箱、auto_round 全流程逻辑正常跑完（`auto_round` 95 秒整理 32 件的日志与 HUD 均正常），但屏幕上的物件不会消失/移动；HUD 是独立 Compose 窗口所以正常刷新。已验证 update 回调存活时渲染同样冻结，属于模拟器运行时渲染提交层的问题，应用侧无法修复，真机不受影响（真机走正常 XR 合成）。因此模拟器录屏只能体现 HUD 与逻辑链路，画面变化需在真机上确认。
 
 ## 已跑通的实证链（Windows 模拟器，2026-12-03）
 

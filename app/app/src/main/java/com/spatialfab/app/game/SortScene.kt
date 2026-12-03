@@ -308,6 +308,8 @@ class SortScene {
         }
         root.addChild(proxy)
         relics[index] = Relic(model, at, scale, 1f, proxy)
+        // model 自身的碰撞体还在（根级实体可被 rayCast 命中），两条都要映射
+        colliderToRelic[model] = index
         colliderToRelic[proxy] = index
         EventLog.modelMaterials(display, materialCount(model))
     }
@@ -373,6 +375,20 @@ class SortScene {
         val localTarget = relic.entity.getParent()
             ?.convertPositionFrom(boxCenter, null) ?: boxCenter
         dropAnim = DropAnim(relic.entity, current, localTarget)
+    }
+
+    /**
+     * 广播线程直接结算落箱：瞬移到箱心并隐藏。
+     * 模拟器的 update 帧回调会被运行时停摆，tickAnims 推不进去，
+     * 表现为"HUD 装箱了、画面里遗物还在原地"；广播路径用它跳过动画。
+     */
+    fun settleDropInstant() {
+        val anim = dropAnim ?: return
+        anim.entity.components.get<TransformComponent>()?.position = anim.to
+        anim.entity.enabled = false
+        dropAnim = null
+        carried = null
+        carriedIndex = -1
     }
 
     /** 落箱与结尾动画推进；dt 秒。 */

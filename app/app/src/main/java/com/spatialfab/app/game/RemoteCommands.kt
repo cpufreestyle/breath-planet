@@ -108,13 +108,27 @@ object RayDispatch {
         val hit = hits.results.firstOrNull()
         when {
             hit == null -> EventLog.inputAnomaly("rayCast fired but hit nothing")
-            scene.relicIndexAt(hit.entity) >= 0 ->
+            scene.relicIndexAt(hit.entity) >= 0 -> {
                 BreathApp.pick(scene.relicIndexAt(hit.entity), "ray")
+                // update 停摆时没人把遗物拉到面前，这里手动结算一次跟随
+                VirtualAim.ray?.let { ray ->
+                    val anchor = com.pico.spatial.core.math.Vector3(
+                        ray.position.x + ray.direction.x * 0.5f,
+                        ray.position.y + ray.direction.y * 0.5f,
+                        ray.position.z + ray.direction.z * 0.5f,
+                    )
+                    scene.updateCarry(anchor)
+                }
+            }
             else -> {
                 val box = scene.boxIndexAt(hit.entity)
                 if (box >= 0) {
-                    if (BreathApp.state.carried != null) BreathApp.sortInto(box, "ray")
-                    else EventLog.inputAnomaly("rayCast hit box with empty hand")
+                    if (BreathApp.state.carried != null) {
+                        BreathApp.sortInto(box, "ray")
+                        scene.settleDropInstant()
+                    } else {
+                        EventLog.inputAnomaly("rayCast hit box with empty hand")
+                    }
                 } else {
                     EventLog.inputAnomaly("rayCast hit non-relic entity")
                 }
