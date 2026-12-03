@@ -51,6 +51,8 @@ fun BreathGameScreen(
     onPointerTap: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: () -> Unit = onStart,
+    audioMode: String = "平面音效",
+    immersion: Int? = null,
 ) {
     // HUD 用不透明卡片，避免被 3D 场景干扰；外层不再铺满背景，
     // 这样 3D 场景能从卡片四周露出来。
@@ -61,6 +63,8 @@ fun BreathGameScreen(
         onPointerTap = onPointerTap,
         modifier = modifier,
         onBack = onBack,
+        audioMode = audioMode,
+        immersion = immersion,
     )
 }
 
@@ -71,6 +75,8 @@ private fun Hud(
     onToggleMute: () -> Unit,
     onPointerTap: () -> Unit,
     onBack: () -> Unit,
+    audioMode: String,
+    immersion: Int?,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -108,6 +114,17 @@ private fun Hud(
                     fontSize = 16.sp,
                 )
             }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        // MR 状态：音频走空间链路还是平面回退，以及 Stage 建好的透视比例（系统手势可来回滑）
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+            Text(
+                "$audioMode · " +
+                    (immersion?.let { "透视 ${100 - it}% · 系统手势可调" } ?: "平面窗口"),
+                color = Dim,
+                fontSize = 14.sp,
+            )
         }
         Spacer(Modifier.height(10.dp))
 

@@ -3,6 +3,7 @@ package com.spatialfab.app.content
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import com.pico.spatial.ui.design.PicoTheme
+import com.spatialfab.app.STAGE_IMMERSION_DEFAULT
 import com.spatialfab.app.game.BreathApp
 
 /**
@@ -13,6 +14,7 @@ import com.spatialfab.app.game.BreathApp
 @Composable
 fun HomePage() {
     DisposableEffect(Unit) {
+        // 只回收平面音效；空间音频的生命周期跟着 Stage（BreathSpace）走
         onDispose { BreathApp.audio.release() }
     }
 
@@ -22,6 +24,8 @@ fun HomePage() {
             onStart = { BreathApp.start() },
             onToggleMute = { BreathApp.toggleMute() },
             onPointerTap = { BreathApp.confirm("hud_tap") },
+            audioMode = if (BreathApp.spatial?.ready == true) "空间音频" else "平面音效",
+            immersion = STAGE_IMMERSION_DEFAULT,
         )
     }
 }

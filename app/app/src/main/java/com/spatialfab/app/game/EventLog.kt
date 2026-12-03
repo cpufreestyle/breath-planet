@@ -60,5 +60,11 @@ object EventLog {
         Log.w(TAG, "INPUT_ANOMALY $detail")
     }
 
+    /** 空间音频链路：ready=false 时应用会退回平面音效。 */
+    fun spatialAudio(ready: Boolean, sources: Int, error: String? = null) {
+        val suffix = if (error == null) "" else " error=$error"
+        Log.i(TAG, "SPATIAL_AUDIO ready=$ready sources=$sources$suffix")
+    }
+
     private val litTotal: Int get() = BreathGameState.TOTAL_STARS
 }

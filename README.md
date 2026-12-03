@@ -37,12 +37,17 @@ pico-cli emulator input tap --source eye_hand --x 0.46 --y 0.46
 
 输入是可替换的：`IPointerSource` 抽象了两个实现 — `ClickPointerSource`（planar / 模拟器，默认）与 `RayPointerSource`（FullSpace 手柄射线，真机用）。
 
+音频同样是两级：Stage（FullSpace）里走 `SpatialAudioBus`（`AudioResource.load` + `Entity.playAudio`，
+每颗星一个点声源，声音方位随头部转动变化），planar 容器或空间链路失败时退回 `AudioBus` 的平面提示音。
+透视混合度在 `Main.kt` 的 `Stage(immersion = Immersion(default = 70, min = 0, max = 100))` 里定区间，
+运行时由系统手势来回滑；应用侧改不了（`SpatialContainerManager` 是 internal）。
+
 ## 已打包 / 已启动 / 已完成一轮的实证
 
 - 已打包：`app/app/build/outputs/apk/debug/app-debug.apk`，归档副本 `logs/breath-planet-m2.apk`
 - 已启动：PICO Emulator 6.3.0（`BreathPlanet_AVD`，Android 16，arm64-v8a），前台运行，logcat 无 FATAL / 无 Exception
 - 已完成一轮：截图在 `logs/screenshots/`（idle / playing / ended / replay-reset / muted）
-- 音频：`AudioBus` 用程序生成 PCM（无素材文件），日志 `AudioBus: playing N samples`
+- 音频：`SpatialAudioBus`（空间）+ `AudioBus`（平面回退），素材由 `scripts/gen_audio_assets.py` 程序生成到 `assets/audio/`，日志 `BREATH_SPATIAL_AUDIO` / `AudioBus: playing N samples`
 
 ## 测试
 
@@ -85,6 +90,8 @@ export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 | 回合状态机 | `app/app/src/main/java/com/spatialfab/app/game/BreathGameState.kt` | 纯函数，无 Android 依赖，可直接搬走 |
 | 输入源抽象 | `app/app/src/main/java/com/spatialfab/app/game/IPointerSource.kt` | 点击 / 射线可互换，真机只需换实现 |
 | 程序化音频 | `app/app/src/main/java/com/spatialfab/app/game/AudioBus.kt` | 合成 PCM，不依赖任何音频素材 |
+| 空间音频 | `app/app/src/main/java/com/spatialfab/app/game/SpatialAudioBus.kt` | `AudioResource` + `Entity.playAudio`，点声源/距离衰减/循环底噪垫，失败即回退 |
+| 音频素材生成 | `scripts/gen_audio_assets.py` | 纯 Python 合成 wav，无外部素材来源 |
 | 3D 场景 | `app/app/src/main/java/com/spatialfab/app/game/BreathScene.kt` | 全部几何体程序生成，无需美术资源 |
 | 最小 XR 包 | `minimalxr/` | 「方块→点中→变色」连通性验证，可独立使用 |
 | 排查日志 | `app/app/src/main/java/com/spatialfab/app/game/EventLog.kt` | `BREATH_*` 事件，现场排障用 |

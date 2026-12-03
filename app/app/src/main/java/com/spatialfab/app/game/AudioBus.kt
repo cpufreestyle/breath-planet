@@ -45,6 +45,15 @@ class AudioBus {
         play(buildTone(startHz = 330f, endHz = 440f, seconds = 0.30f, peak = 0.6f))
     }
 
+    /** 回合结算提示音：比开始音更长、更高，和空间版的 round_end 对位。 */
+    fun playRoundEnd() {
+        if (muted) {
+            Log.i("BreathStage", "AudioBus: muted, skip round end")
+            return
+        }
+        play(buildTone(startHz = 523f, endHz = 1047f, seconds = 0.60f, peak = 0.7f))
+    }
+
     private fun play(pcm: ShortArray) {
         stopNow()
         if (pcm.isEmpty()) return

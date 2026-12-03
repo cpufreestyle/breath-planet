@@ -12,6 +12,7 @@ import com.spatialfab.app.game.BreathApp
 import com.spatialfab.app.game.BreathScene
 import com.spatialfab.app.game.EventLog
 import com.spatialfab.app.game.RayPointerSource
+import com.spatialfab.app.game.SpatialAudioBus
 
 private var frameCounter = 0
 
@@ -21,21 +22,36 @@ private var frameCounter = 0
  * HUD 不在这里——它留在 planar `DefaultWindowContainer`，两边通过 [BreathApp] 共享状态。
  * 每 300 帧打一次 `SPACE_TICK`，因为 `HandTrackingProvider` 的数据是异步到达的，
  * 只在 `initial` 里记一次 `poseAvailable` 会永远记成 false。
+ *
+ * 音频也在这里：星星是点声源，所以空间音频必须挂在 Stage 的实体上。
+ * 透视混合度只能在 `Main.kt` 的 `Stage(immersion = ...)` 里定死范围，
+ * 运行时改要 `SpatialContainerManager`，而它是 internal，应用侧调不到。
  */
 @Composable
 fun BreathSpace() {
     val scene = remember { BreathScene(world = true) }
     val pointer = remember { RayPointerSource(scene.root) }
+    val spatialAudio = remember { SpatialAudioBus() }
     pointer.bind()
 
     DisposableEffect(Unit) {
-        onDispose { scene.destroy() }
+        onDispose {
+            if (BreathApp.spatial === spatialAudio) BreathApp.unbindSpatial()
+            scene.destroy()
+        }
     }
 
     SpatialView(
         initial = { content, _ ->
             scene.assemble()
             content.addEntity(scene.root)
+            // 实体进了场景才能挂音频组件
+            val audioError = spatialAudio.attach(scene)
+            if (audioError == null) {
+                BreathApp.bindSpatial(spatialAudio)
+            } else {
+                EventLog.spatialAudio(ready = false, sources = 0, error = audioError)
+            }
             EventLog.xrReady(
                 isSpatial = SpatialBuild.isSpatialPlatform(),
                 entities = 1 + scene.stars.size,
@@ -57,7 +73,8 @@ fun BreathSpace() {
                 Log.i(
                     "BREATH_",
                     "SPACE_TICK frame=$frame poseAvailable=${pose != null} " +
-                        "sceneAttached=${svScene != null} spatial=${SpatialBuild.isSpatialPlatform()}",
+                        "sceneAttached=${svScene != null} spatial=${SpatialBuild.isSpatialPlatform()} " +
+                        "spatialAudio=${spatialAudio.ready} error=${spatialAudio.lastError}",
                 )
             }
             if (pose != null && svScene != null && pointer.consumeConfirm()) {
