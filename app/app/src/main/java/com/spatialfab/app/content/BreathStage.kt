@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -16,17 +15,23 @@ import androidx.compose.ui.unit.dp
 import com.pico.spatial.core.ecs.simulation.CollisionCastHitMode
 import com.pico.spatial.core.ecs.simulation.CollisionGroup
 import com.pico.spatial.core.platform.SpatialBuild
+import androidx.compose.ui.unit.IntSize
+import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.spatialfab.app.game.BreathGameState
 import com.spatialfab.app.game.BreathScene
 import com.spatialfab.app.game.ClickPointerSource
 import com.spatialfab.app.game.IPointerSource
+import com.spatialfab.app.game.RayPointerSource
 import com.spatialfab.app.game.EventLog
 import com.spatialfab.app.game.consumeLastLit
 import com.spatialfab.app.game.lightStar
 import com.spatialfab.app.game.tick
 
+private const val HUD_ID = "breath_hud"
 private var frameCounter = 0
+private var lastRawSample = "none"
 
 /**
  * 呼吸星球舞台：3D 场景 + HUD。
@@ -45,6 +50,7 @@ fun BreathStage(
     onStart: () -> Unit,
     onToggleMute: () -> Unit,
     onTap: () -> Unit,
+    onHudTap: () -> Unit,
     onRayStarHit: (Int) -> Unit,
     pointer: IPointerSource,
 ) {
@@ -57,15 +63,38 @@ fun BreathStage(
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0B1020))) {
         SpatialView(
             modifier = Modifier.fillMaxSize(),
-            initial = { content, _ ->
+            attachments = {
+                AttachmentPanel(HUD_ID, size = IntSize(1400, 900)) {
+                    BreathGameScreen(
+                        state = state,
+                        onStart = onStart,
+                        onToggleMute = onToggleMute,
+                        onPointerTap = onHudTap,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            },
+            initial = { content, attachments ->
                 scene.assemble()
                 content.addEntity(scene.root)
+                // 射线源需要挂在场景里的实体作为坐标参考系
+                (pointer as? RayPointerSource)?.bindScene(scene.root)
+
+                // Stage（Full Space）里 2D Compose 不会自己出现在场景中，
+                // 必须把 AttachmentPanel 生成的实体挂进 3D 场景（官方 stage 模板的做法）。
+                attachments.entity(HUD_ID)?.apply {
+                    components.get<TransformComponent>()?.apply {
+                        position = Vector3(0f, -0.18f, 0.10f)
+                    }
+                    content.addEntity(this)
+                }
                 EventLog.xrReady(
                     isSpatial = SpatialBuild.isSpatialPlatform(),
                     entities = 1 + scene.stars.size,
                     hasScene = scene.root.scene != null,
                     pointerLabel = pointer.label,
                     pointerHasPose = pointer.currentPose() != null,
+                    rawSample = pointer.lastRawSample,
                 )
                 if (!SpatialBuild.isSpatialPlatform()) {
                     EventLog.inputAnomaly("not spatial platform: 3D scene cannot render")
@@ -102,6 +131,11 @@ fun BreathStage(
                     }
                 }
 
+                if (frame % 300 == 0 && pointer.lastRawSample != lastRawSample) {
+                    lastRawSample = pointer.lastRawSample
+                    Log.i("BreathStage", "input sample: ${pointer.lastRawSample}")
+                }
+
                 if (frame % 900 == 0) {
                     Log.i(
                         "BreathStage",
@@ -112,15 +146,7 @@ fun BreathStage(
             },
         )
 
-        // HUD：居中的卡片。注意：不用「整层 clickable」——它会吞掉按钮与开关的点击。
-        // 改为在 HUD 内部提供显式可点区域（标题下方空白带 + 测试入口），
-        // 既保留按钮/开关，也让 Playing 态容易点中。
-        BreathGameScreen(
-            state = state,
-            onStart = onStart,
-            onToggleMute = onToggleMute,
-            onPointerTap = onTap,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp),
-        )
+        // HUD 已通过 AttachmentPanel 挂进 3D 场景（见上面的 initial 块）。
+        // Stage 模式下不能用普通 Compose 覆盖层——2D 内容不会出现在 Full Space 里。
     }
 }

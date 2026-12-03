@@ -1,0 +1,92 @@
+{
+  "tool_name": "interact.query",
+  "tool_status": "SUCCESS",
+  "summary": "interact.query result.",
+  "data": {
+    "version": 4,
+    "package": "com.spatialfab.app",
+    "revision": 2831526,
+    "partial": false,
+    "total": 7,
+    "controls": [
+      {
+        "node": "n_cCnAqhfUBxmJi459Low6OWBa",
+        "name": "有声 · 点击静音",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ],
+        "window": 18
+      },
+      {
+        "node": "n_ve_phSWckRzFAPKkIyxjoEjY",
+        "name": "跟着光球呼吸",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ],
+        "window": 18
+      },
+      {
+        "node": "n_L1H_Uk3rkHRV8bgWJmhWdmiz",
+        "name": "开始",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ],
+        "window": 18
+      },
+      {
+        "node": "n_80A4e1XyxXPZ-eCKHH21942o",
+        "name": "测试入口：点击 = 点亮一颗星",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ],
+        "window": 18
+      }
+    ],
+    "content": [
+      {
+        "node": "n_v80BedbK_fwJkdtyhZjcAkmF",
+        "name": "SpatialView",
+        "role": "SpatialView",
+        "window": 17
+      },
+      {
+        "node": "n_LSzfE4YC3NHFMy6euOitTvyE",
+        "name": "呼吸星球",
+        "role": "TextView",
+        "window": 18
+      },
+      {
+        "node": "n_oqQW7qP1nH1FMcbbW12knk0K",
+        "name": "跟着光球呼吸：变大吸气，变小呼气。\n点亮前方的 6 颗星，完成 60 秒的放松。",
+        "role": "TextView",
+        "window": 18
+      }
+    ]
+  },
+  "errors": [],
+  "resources": [],
+  "meta": {
+    "format": "json",
+    "truncated": false
+  }
+}

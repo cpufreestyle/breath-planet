@@ -27,11 +27,12 @@ object EventLog {
         hasScene: Boolean,
         pointerLabel: String,
         pointerHasPose: Boolean,
+        rawSample: String = "n/a",
     ) {
         Log.i(
             TAG,
             "XR_READY spatial=$isSpatial entities=$entities sceneAttached=$hasScene " +
-                "input=$pointerLabel poseAvailable=$pointerHasPose",
+                "input=$pointerLabel poseAvailable=$pointerHasPose raw=[$rawSample]",
         )
     }
 

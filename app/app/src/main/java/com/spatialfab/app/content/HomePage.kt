@@ -10,6 +10,7 @@ import com.pico.spatial.ui.design.PicoTheme
 import com.spatialfab.app.game.AudioBus
 import com.spatialfab.app.game.BreathGameState
 import com.spatialfab.app.game.ClickPointerSource
+import com.spatialfab.app.game.RayPointerSource
 import com.spatialfab.app.game.EventLog
 import com.spatialfab.app.game.IPointerSource
 import com.spatialfab.app.game.Phase
@@ -26,7 +27,13 @@ import com.spatialfab.app.game.toggleMute as _toggleMute
 @Composable
 fun HomePage() {
     var state by remember { mutableStateOf(BreathGameState()) }
-    val pointer: IPointerSource = remember { ClickPointerSource() }
+
+    // Full Space（DefaultStage）下用手柄/手势射线；同时保留 HUD 点击作为兜底，
+    // 这样即使射线不可用（例如某个真机姿态异常），依然能玩完整一轮。
+    val rayPointer = remember { RayPointerSource() }
+    val clickPointer = remember { ClickPointerSource() }
+    rayPointer.bind()
+    val pointer: IPointerSource = rayPointer
     val audio = remember { AudioBus() }
 
     // 静音开关与音频总线保持同步
@@ -108,6 +115,7 @@ fun HomePage() {
                 state = with(state) { this._toggleMute() }
             },
             onTap = onTap,
+            onHudTap = { clickPointer.onClick(); onTap() },
             onRayStarHit = onRayStarHit,
             pointer = pointer,
         )

@@ -52,6 +52,36 @@ PICO Unity SDK 硬性要求 Unity 6.x，按约定未升级。
 因此它用与主 Demo **完全相同的工具链**（JDK 17 / AGP 8.13.2 / Spatial SDK 6.3.4 / arm64-v8a）。
 它能区分「部署 / XR 初始化 / 输入链路」问题，但区分不了 Unity 专有的初始化问题。
 
+## Full Space Stage 改造（2026-12-03 最新）
+
+**问题**：planar（WindowContainer）下 `ControllerTrackingProvider` / `HandTrackingProvider`
+标注 `@RequiredFullSpace`，拿不到手柄 pose（`XR_READY poseAvailable=false`），
+真机上无法用控制器点星。
+
+**修复**：默认容器从 `DefaultWindowContainer` 改为 `DefaultStage`，
+manifest 用 `pico.spatial.stage.id=BreathPlanetStage` + `pico.spatial.stage.style=1`（Mixed）。
+
+**注意**：Stage（Full Space）里 2D Compose 不会自动出现在场景中，
+必须按官方 stage 模板的做法，把 `AttachmentPanel` 生成的实体
+`content.addEntity()` 挂进 3D 场景，否则 HUD 不可见。
+
+**模拟器实测**（`containerType=stage` 确认进入 Full Space）：
+
+```
+BREATH_ XR_READY spatial=true entities=7 sceneAttached=true input=射线 poseAvailable=false raw=[none]
+BREATH_ ROUND_START seconds=60
+BREATH_ STAR_HIT index=0..5 lit=1/6→6/6 source=hud_tap
+BREATH_ ROUND_END lit=6 reason=all_stars_lit
+BREATH_ REPLAY litBefore=6 litAfter=0 secondsLeft=60 clean=true
+BREATH_ ROUND_END lit=0 reason=timeout
+```
+
+驱动方式：`pico-cli interact act --package com.spatialfab.app --text "开始" --action click`
+（`poseAvailable=false raw=[none]` 是因为模拟器无虚拟手柄数据源；真机接手柄后此项应为 true。）
+
+HUD 节点列表（`pico-cli interact query`）：开始 / 有声·点击静音 / 跟着光球呼吸 / 测试入口，
+全部可点（见 `docs/evidence/interact-nodes.json`）。
+
 ## 已验证 / 未验证
 
 已验证（PICO Emulator 6.3.0，2026-12-03 一次连续会话的 logcat 实据）：

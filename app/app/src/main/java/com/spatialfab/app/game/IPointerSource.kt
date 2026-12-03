@@ -32,6 +32,8 @@ interface IPointerSource {
     fun consumeConfirm(): Boolean
     /** 供 UI 显示当前输入模式。 */
     val label: String
+    /** 诊断：最近一次原始输入样本（用于现场排障）。 */
+    val lastRawSample: String
 }
 
 /**
@@ -42,6 +44,7 @@ interface IPointerSource {
  */
 class ClickPointerSource : IPointerSource {
     override val label: String = "点击"
+    override val lastRawSample: String = "n/a (tap)"
 
     private var confirmed = false
 
@@ -63,8 +66,25 @@ class ClickPointerSource : IPointerSource {
  * FullSpace 手柄 / 手势射线源（真机用）。
  * 按官方 sample_raycast.md 的 getPointer() 结构实现。
  */
-class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
+/**
+ * FullSpace 下的手柄 / 手势射线源。
+ *
+ * `referenceEntity` 必须是**已经挂进场景**的实体（例如 SpatialView 的 root）：
+ * `convertPositionFrom(pos, null)` 是把世界坐标转成该实体所在 SpatialContainer 的空间，
+ * 游离实体没有容器，转换得不到正确结果。
+ */
+class RayPointerSource : IPointerSource {
     override val label: String = "射线"
+
+    /**
+     * 参考实体：在场景装配后由 [bindScene] 注入。
+     * 必须挂进场景，`convertPositionFrom` 才有正确的目标空间。
+     */
+    var referenceEntity: Entity? = null
+
+    fun bindScene(entity: Entity) {
+        referenceEntity = entity
+    }
 
     private val state = mutableStateOf<PointerPose?>(null)
     private var triggerHeld = false
@@ -77,8 +97,10 @@ class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
             DataListener<HandTrackingData> { data ->
                 val right = data.right ?: return@DataListener
                 val tip = right[HandJoint.Index.INDEX_TIP]
-                val pos = referenceEntity.convertPositionFrom(tip.position, null)
-                val rot = referenceEntity.convertRotationFrom(tip.rotation, null)
+                lastRawSample = "hand tip=${tip.position}"
+                val ref = referenceEntity ?: return@DataListener
+                val pos = ref.convertPositionFrom(tip.position, null)
+                val rot = ref.convertRotationFrom(tip.rotation, null)
                 state.value = PointerPose(pos, rot.rotateVector(Vector3.BACK), rot)
             }
         }
@@ -86,8 +108,10 @@ class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
         val controllerListener = remember {
             DataListener<ControllerTrackingData> { data ->
                 val right = data.right ?: return@DataListener
-                val pos = referenceEntity.convertPositionFrom(right.position, null)
-                val rot = referenceEntity.convertRotationFrom(right.rotation, null)
+                lastRawSample = "controller pos=${right.position}"
+                val ref = referenceEntity ?: return@DataListener
+                val pos = ref.convertPositionFrom(right.position, null)
+                val rot = ref.convertRotationFrom(right.rotation, null)
                 state.value = PointerPose(pos, rot.rotateVector(Vector3.BACK), rot)
             }
         }
@@ -115,6 +139,13 @@ class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
             }
         }
     }
+
+    /**
+     * 诊断信息：区分「没收到任何手柄/手势数据」与「收到数据但坐标转换失败」。
+     * 真机排障时这两个问题的处置完全不同。
+     */
+    override var lastRawSample: String = "none"
+        private set
 
     override fun currentPose(): PointerPose? = state.value
 
