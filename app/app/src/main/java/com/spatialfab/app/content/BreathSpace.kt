@@ -1,0 +1,86 @@
+package com.spatialfab.app.content
+
+import android.util.Log
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import com.pico.spatial.core.ecs.simulation.CollisionCastHitMode
+import com.pico.spatial.core.ecs.simulation.CollisionGroup
+import com.pico.spatial.core.platform.SpatialBuild
+import com.pico.spatial.ui.foundation.content.SpatialView
+import com.spatialfab.app.game.BreathApp
+import com.spatialfab.app.game.BreathScene
+import com.spatialfab.app.game.EventLog
+import com.spatialfab.app.game.RayPointerSource
+
+private var frameCounter = 0
+
+/**
+ * Stage（FullSpace）里的 3D 舞台：呼吸球 + 6 颗星，世界米制坐标，眼手射线拾取。
+ *
+ * HUD 不在这里——它留在 planar `DefaultWindowContainer`，两边通过 [BreathApp] 共享状态。
+ * 每 300 帧打一次 `SPACE_TICK`，因为 `HandTrackingProvider` 的数据是异步到达的，
+ * 只在 `initial` 里记一次 `poseAvailable` 会永远记成 false。
+ */
+@Composable
+fun BreathSpace() {
+    val scene = remember { BreathScene(world = true) }
+    val pointer = remember { RayPointerSource(scene.root) }
+    pointer.bind()
+
+    DisposableEffect(Unit) {
+        onDispose { scene.destroy() }
+    }
+
+    SpatialView(
+        initial = { content, _ ->
+            scene.assemble()
+            content.addEntity(scene.root)
+            EventLog.xrReady(
+                isSpatial = SpatialBuild.isSpatialPlatform(),
+                entities = 1 + scene.stars.size,
+                hasScene = scene.root.scene != null,
+                pointerLabel = pointer.label,
+                pointerHasPose = pointer.currentPose() != null,
+            )
+        },
+        update = { _, _ ->
+            val frame = frameCounter++
+            BreathApp.tick(1f / 60f)
+            val state = BreathApp.state
+            scene.updateBreath(state.breathPhase)
+            scene.refreshStars(state.lightedSet)
+
+            val svScene = scene.root.scene
+            val pose = pointer.currentPose()
+            if (frame % 300 == 0) {
+                Log.i(
+                    "BREATH_",
+                    "SPACE_TICK frame=$frame poseAvailable=${pose != null} " +
+                        "sceneAttached=${svScene != null} spatial=${SpatialBuild.isSpatialPlatform()}",
+                )
+            }
+            if (pose != null && svScene != null && pointer.consumeConfirm()) {
+                val hits = svScene.rayCast(
+                    pose.position,
+                    pose.direction,
+                    5f,
+                    CollisionCastHitMode.NEAREST,
+                    CollisionGroup(CollisionGroup.COLLISION_GROUP_DEFAULT),
+                    scene.root,
+                )
+                val hit = hits.results.firstOrNull()
+                if (hit == null) {
+                    EventLog.inputAnomaly("rayCast fired but hit nothing")
+                } else {
+                    val idx = scene.starIndexOf(hit.entity)
+                    if (idx >= 0) {
+                        BreathApp.lightStar(idx, "ray")
+                    } else {
+                        EventLog.inputAnomaly("rayCast hit non-star entity")
+                    }
+                }
+            }
+        },
+    )
+}

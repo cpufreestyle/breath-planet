@@ -25,7 +25,19 @@ private val STAR_POSITIONS = listOf(
     Vector3(0.22f, 0.10f, 0.02f),
 )
 
+// Stage（FullSpace）下用世界米制：模拟器 HMD 在原点、朝向 -Z、视场角 80°x80°，
+// 所以 1.1m 处横向 ±0.52、纵向 -0.08..0.28 全部落在不扭头可见的范围内。
+private val STAR_POSITIONS_WORLD = listOf(
+    Vector3(-0.42f, 0.28f, -1.10f),
+    Vector3(-0.52f, 0.10f, -1.10f),
+    Vector3(-0.42f, -0.08f, -1.10f),
+    Vector3(0.42f, 0.28f, -1.10f),
+    Vector3(0.52f, 0.10f, -1.10f),
+    Vector3(0.42f, -0.08f, -1.10f),
+)
+
 private const val STAR_RADIUS = 0.022f
+private const val STAR_RADIUS_WORLD = 0.055f
 
 /** 点亮的星星颜色（暖金）与未点亮（冷灰蓝）。 */
 val ORB_COLOR = Color4(0.35f, 0.80f, 1.0f, 1.0f)
@@ -38,8 +50,11 @@ val STAR_DIM_COLOR = Color4(0.30f, 0.34f, 0.45f, 1.0f)
  * 全部用 `MeshResource.create*` 程序生成，不下载任何素材（任务书 M1 要求）。
  * 星星都带 `CollisionComponent`，让 `scene.rayCast` 能打中。
  */
-class BreathScene {
+class BreathScene(private val world: Boolean = false) {
     val root: Entity = Entity().apply { setName("BreathRoot") }
+
+    private val starPositions = if (world) STAR_POSITIONS_WORLD else STAR_POSITIONS
+    private val starRadius = if (world) STAR_RADIUS_WORLD else STAR_RADIUS
 
     /**
      * 呼吸球本体，半径随 breathPhase 变化。
@@ -49,6 +64,7 @@ class BreathScene {
      */
     val orb: Entity = Entity().apply {
         setName("BreathOrb")
+        components.set(TransformComponent())
         components.set(
             ModelComponent(
                 MeshResource.createSphere(1f),
@@ -58,11 +74,11 @@ class BreathScene {
     }
 
     /** 6 颗星，下标即任务里的 0..5。 */
-    val stars: List<Entity> = STAR_POSITIONS.mapIndexed { i, p ->
+    val stars: List<Entity> = starPositions.mapIndexed { i, p ->
         Entity().apply {
             setName("Star_$i")
             components.set(TransformComponent().apply { position = p })
-            val mesh = MeshResource.createSphere(STAR_RADIUS)
+            val mesh = MeshResource.createSphere(starRadius)
             components.set(
                 ModelComponent(
                     mesh,
@@ -90,12 +106,13 @@ class BreathScene {
     /** 按呼吸相位更新球体半径；球永远在玩家正前方。 */
     fun updateBreath(phase: Float) {
         val r = breathRadius(phase)
-        // 单位球 mesh × scale；视图量级 0.055~0.085，约等于视窗高度的 5%~9%，
-        // 坐姿下不需要扭头就能看全，也不至于压住 HUD 文字。
-        val viewScale = r * 0.20f
+        // Stage 下 breathRadius 就是米制半径（0.18~0.30m，约一只沙滩球）；
+        // planar 视图量级只有 ±0.3，需要再乘 0.20 才不撑满画面。
+        val scale = if (world) r else r * 0.20f
+        val position = if (world) Vector3(0f, 0.16f, -1.25f) else Vector3(0f, 0.20f, 0.10f)
         orb.components.get<TransformComponent>()?.let {
-            it.scaleVector = Vector3(viewScale, viewScale, viewScale)
-            it.position = Vector3(0f, 0.20f, 0.10f)
+            it.scaleVector = Vector3(scale, scale, scale)
+            it.position = position
         }
     }
 

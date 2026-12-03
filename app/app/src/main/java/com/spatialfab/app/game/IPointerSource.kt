@@ -11,7 +11,6 @@ import com.pico.spatial.tracking.DataProvider.DataListener
 import com.pico.spatial.tracking.controller.ControllerActionData
 import com.pico.spatial.tracking.controller.ControllerTrackingData
 import com.pico.spatial.tracking.controller.ControllerTrackingProvider
-import com.pico.spatial.tracking.hand.HandJoint
 import com.pico.spatial.tracking.hand.HandTrackingData
 import com.pico.spatial.tracking.hand.HandTrackingProvider
 
@@ -60,14 +59,18 @@ class ClickPointerSource : IPointerSource {
 }
 
 /**
- * FullSpace 手柄 / 手势射线源（真机用）。
- * 按官方 sample_raycast.md 的 getPointer() 结构实现。
+ * FullSpace 手柄 / 手势射线源（真机与模拟器 Stage 用）。
+ *
+ * 射线直接用 SDK 算好的 `HandAim`（食指指向射线）而不是自己拿 INDEX_TIP 位置推方向：
+ * 前者是系统眼手交互用的同一条射线，命中区域与用户看到的指针一致。
+ * 确认动作有两个来源：右手捏合上升沿，或右手柄 trigger 上升沿。
  */
 class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
-    override val label: String = "射线"
+    override val label: String = "眼手射线"
 
     private val state = mutableStateOf<PointerPose?>(null)
     private var triggerHeld = false
+    private var pinchHeld = false
     private var confirmEdge = false
 
     @Composable
@@ -75,11 +78,16 @@ class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
         val handProvider = remember { HandTrackingProvider() }
         val handListener = remember {
             DataListener<HandTrackingData> { data ->
-                val right = data.right ?: return@DataListener
-                val tip = right[HandJoint.Index.INDEX_TIP]
-                val pos = referenceEntity.convertPositionFrom(tip.position, null)
-                val rot = referenceEntity.convertRotationFrom(tip.rotation, null)
+                val aim = data.rightAim ?: return@DataListener
+                val aimPose = aim.aimPose ?: return@DataListener
+                if (!aim.isReady) return@DataListener
+                val pos = referenceEntity.convertPositionFrom(aimPose.position, null)
+                val rot = referenceEntity.convertRotationFrom(aimPose.rotation, null)
                 state.value = PointerPose(pos, rot.rotateVector(Vector3.BACK), rot)
+
+                val pinching = (data.rightPinch?.pinchValue ?: 0f) >= PINCH_ON
+                if (pinching && !pinchHeld) confirmEdge = true
+                pinchHeld = pinching
             }
         }
         val controllerProvider = remember { ControllerTrackingProvider() }
@@ -122,5 +130,10 @@ class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
         val v = confirmEdge
         confirmEdge = false
         return v
+    }
+
+    companion object {
+        /** pinchValue 0..1，超过这个比例算一次捏合按下。 */
+        private const val PINCH_ON = 0.6f
     }
 }
