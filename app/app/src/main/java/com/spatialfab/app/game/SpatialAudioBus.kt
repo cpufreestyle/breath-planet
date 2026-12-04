@@ -169,7 +169,12 @@ class SpatialAudioBus {
         val c = roomTone ?: return
         if (total <= 0) return
         val ratio = (sorted.toFloat() / total).coerceIn(0f, 1f)
-        runCatching { c.setVolume(ROOM_TONE_BASE * (1f - 0.85f * ratio)) }
+        val volume = ROOM_TONE_BASE * (1f - 0.85f * ratio)
+        runCatching { c.setVolume(volume) }
+        // 每 8 件打一次：现场/日志都能看出底噪在随进度退场
+        if (sorted % 8 == 0 || sorted == total) {
+            Log.i(TAG, "ROOM_TONE sorted=$sorted/$total vol=$volume")
+        }
     }
 
     /** 拿起遗物：声音从那件遗物的位置发出；实体拿不到（场景未挂上）就退回 false。 */
