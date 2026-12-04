@@ -56,6 +56,10 @@ class SpatialAudioBus {
     private var padAsset: AudioResource? = null
     private var pad: AudioPlayerController? = null
 
+    /** 房间底噪：老屋的低频嗡鸣与窗缝气流，表现"这个房间本身"。 */
+    private var roomToneAsset: AudioResource? = null
+    private var roomTone: AudioPlayerController? = null
+
     /** 一次装箱会瞬时起多个音，超过上限的先关掉。 */
     private val transient = ArrayDeque<AudioPlayerController>()
 
@@ -73,6 +77,7 @@ class SpatialAudioBus {
             startSfx = load("round_start", loop = false, context)
             endSfx = load("round_end", loop = false, context)
             padAsset = load("breath_pad", loop = true, context)
+            roomToneAsset = load("room_tone", loop = true, context)
 
             target.root.components.set(
                 AmbientAudioComponent(1f, AmbientOrientationMode.POSITION_AND_ORIENTATION)
@@ -125,6 +130,46 @@ class SpatialAudioBus {
         pad = null
         runCatching { controller.stop() }
         runCatching { controller.close() }
+    }
+
+    /**
+     * 起房间底噪（进房间就有，不属于回合）。
+     *
+     * 与 [startPad] 的分工：pad 是回合内的"呼吸"节拍，roomTone 是空间本身的底。
+     * 两者叠在一起时 roomTone 要让位——所以这里给的基准音量偏低。
+     */
+    fun startRoomTone(): Boolean {
+        if (!ready || muted) return false
+        val root = scene?.root ?: return false
+        val asset = roomToneAsset ?: return false
+        if (roomTone != null) return true
+        return try {
+            val controller = root.playAudio(asset) ?: return false
+            controller.setLoop(true)
+            controller.setVolume(ROOM_TONE_BASE)
+            roomTone = controller
+            EventLog.spatialPlay(
+                name = "room_tone(loop)",
+                playing = controller.isPlaying(),
+                durationMs = runCatching { controller.getDuration() / 1000 }.getOrDefault(0L),
+            )
+            true
+        } catch (t: Throwable) {
+            Log.w(TAG, "startRoomTone failed: ${t.javaClass.simpleName}: ${t.message}")
+            false
+        }
+    }
+
+    /**
+     * 随装箱进度压低底噪：屋子越整理越安静，最后几乎只剩自己的呼吸。
+     *
+     * 和灯光用同一条 ratio（灯光变暗的同一节奏），声音与光一起"退场"。
+     */
+    fun setRoomToneLevel(sorted: Int, total: Int) {
+        val c = roomTone ?: return
+        if (total <= 0) return
+        val ratio = (sorted.toFloat() / total).coerceIn(0f, 1f)
+        runCatching { c.setVolume(ROOM_TONE_BASE * (1f - 0.85f * ratio)) }
     }
 
     /** 拿起遗物：声音从那件遗物的位置发出；实体拿不到（场景未挂上）就退回 false。 */
@@ -234,13 +279,18 @@ class SpatialAudioBus {
         runCatching { pad?.stop() }
         runCatching { pad?.close() }
         pad = null
+        runCatching { roomTone?.stop() }
+        runCatching { roomTone?.close() }
+        roomTone = null
         while (transient.isNotEmpty()) runCatching { transient.removeFirst().close() }
-        listOfNotNull(pickAsset, sortAsset, startSfx, endSfx, padAsset).forEach { runCatching { it.close() } }
+        listOfNotNull(pickAsset, sortAsset, startSfx, endSfx, padAsset, roomToneAsset)
+            .forEach { runCatching { it.close() } }
         pickAsset = null
         sortAsset = null
         startSfx = null
         endSfx = null
         padAsset = null
+        roomToneAsset = null
         scene = null
     }
 
@@ -251,5 +301,8 @@ class SpatialAudioBus {
 
         // 素材统一 48kHz / 16bit / 单声道 WAV：采样率不是 16kHz 的整数倍（例如 44.1kHz）会被空间运行时拒掉。
         private const val AUDIO_EXT = "wav"
+
+        /** 房间底噪基准音量：素材本身已压到 -18dBFS，这里再让位给回合音效。 */
+        private const val ROOM_TONE_BASE = 0.55f
     }
 }

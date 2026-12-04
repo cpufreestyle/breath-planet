@@ -181,6 +181,8 @@ fun BreathSpace() {
             val audioError = spatialAudio.attach(scene, context)
             if (audioError == null) {
                 BreathApp.bindSpatial(spatialAudio)
+                // 房间底噪：进房间就有，随装箱进度一起变弱
+                spatialAudio.startRoomTone()
             } else {
                 EventLog.spatialAudio(ready = false, sources = 0, error = audioError)
             }

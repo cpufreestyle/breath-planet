@@ -119,6 +119,8 @@ object BreathApp {
         scene?.dropInto(item, box)
         // 空间随进度变暗：让 32 次装箱每一次都有环境反馈，而不是只在结尾突变
         scene?.applyProgress(next.sortedCount, next.total)
+        // 底噪同步退场：屋子越空越安静，声音和光走同一个节奏
+        spatial?.setRoomToneLevel(next.sortedCount, next.total)
         return true
     }
 
