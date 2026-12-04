@@ -46,12 +46,17 @@ PICO Space Program 2026 参赛项目，**PICO Spatial 空间应用赛道**
 |---|---|
 | 构建 + 单测 | `assembleDebug` 成功；**27/27 单测全绿**（AudioBus 4 / RoomAnchor 7 / SortGame 9 / RoomShell 6 / Example 1） |
 | 装进 PICO Emulator 6.3.0 并运行 | 无 FATAL |
-| **XR 位姿可用** | `XR_READY spatial=true sceneAttached=true poseAvailable=true` ← 旧版一直是 false |
+| **XR 位姿可用** | `SPACE_TICK ... poseAvailable=true`（**606/609 条 tick**）← 旧版一直是 false。注意 `XR_READY` 只打一次，可能是 `false`，判据要用 tick |
 | HUD 挂载 | `HUD_MOUNT id=breath_hud state=attached pos=0,1.35,-1.2` |
 | 空间音频 | `SPATIAL_AUDIO ready=true sources=4 via=file`，`SPATIAL_PLAY room_tone(loop) playing=true` |
 | **自动一轮跑完 32/32** | `ITEM_PICKED` → `ITEM_SORTED` → `SORT_END sorted=32/32 elapsedSec=101` |
 | 环境随进度变暗 | `env=0.748 → 0.35`，`ROOM_TONE sorted=32/32 vol=0.082` |
 | 模型加载 | `MODEL_LOADED crystal_0/1/2 elapsedMs=2970/898/2568` |
+| 壳体透光参数 | `SHELL_APPLIED nodes=44 materials=36 hidden=8 alpha=0.28`（节点数应为 44） |
+| **多窗口** | HUD 点「▣ 遗物手账」→ `WINDOW_OPEN id=breath_album`，手账列出 32 件及去向 |
+| **静音开关** | 「有声 · 点击静音」→「已静音 · 点击恢复」（`pico-cli interact` 实测翻转） |
+| 连续两轮 | 两次冷启动均 `sorted=32/32`，0 次 `FATAL EXCEPTION` |
+| 帧率（仅参考） | SPR FPS 16–66，`GPU 0%`，模拟器软件渲染，**不代表真机** |
 
 ### 未验证 ⚠️（只能真机做）
 
@@ -188,6 +193,10 @@ APK 内已确认含 `lib/arm64-v8a/libgodotopenxrvendors.so`（PICO vendor 扩�
    `jni/*/libgodotopenxrvendors.so`。**不要再手动把 `.so` 复制到 `addons/` 下**，
    否则同一个 so 会被加载两次。
 
+> **不要删 `plugin.gdextension` 里的平台库条目**（`windows.*` / `linux.*` / `android.*`）。
+> `android_aar_plugin = true` 已经让 Godot 在 Android 导出时跳过这个文件，
+> 条目留着不影响 APK，但删掉会让 **Windows / Linux 桌面的编辑器加载不了插件**。
+
 **Godot 版特有的两个必改点**
 
 1. **必须设 `get_viewport().use_xr = true`**，否则 OpenXR 每帧刷
@@ -317,3 +326,57 @@ adb shell am broadcast -a com.spatialfab.app.SHELL --ef alpha 0.2
 - 主分支 `main`，远端 `https://github.com/cpufreestyle/breath-planet`
 - 仓库 **PUBLIC**，MIT 许可（大赛「开源可二次开发」加分项）
 - APK 不在 git 里（各 30MB+，超 GitHub 限制），在 `device-test/` 本地目录
+
+## 九、呼吸 × 清空：怎么合（设计结论）
+
+### 现状：其实没在一起玩
+
+主线切到《清空》后，「呼吸」只剩下一层音垫：
+
+| 「呼吸」还剩什么 | 现状 |
+|---|---|
+| `breath_pad.wav` 循环 | ✅ 整理期间真的在播（`SpatialAudioBus.startPad()`，`BreathApp.start()` 调起，`Ended` 时 `stopPad()`） |
+| 「吸气 / 呼气」文字 | ❌ 已从界面删除 |
+| 呼吸球变大变小 | ❌ 随 `BreathGameState.kt` 一起删除 |
+| 6 颗星 / 60 秒回合 | ❌ 已删除 |
+| `star_chime` / `round_start` / `round_end` | ⚠️ 还在 APK 里，基本没被用 |
+
+代码里还留着 `BreathApp` / `BreathSpace` / `BreathGameScreen` 这些名字，只是命名残留，不是玩法。
+
+### 设计结论：呼吸做节拍，不做第二套玩法
+
+两者是同一个动作的两面 —— **清空是「把东西放下」，呼吸是「把自己放下」**。
+并成两个并列模式会互相抢戏，所以呼吸应该成为清空的**节拍层**，而不是另一个入口。
+
+### 三个可选方案
+
+**方案 A · 呼吸当节拍器**（当晚唯一安全，约 30 分钟）
+
+- 4 秒一周期（吸 2s / 呼 2s），房间环境光与墙透明度随呼吸轻微起伏
+- 每放下一件遗物，呼吸慢一档（4.0s → 4.4s → 4.8s…），32 件时接近静止
+- 不碰 `SortGame` 状态机，自动一轮不受影响
+- 复用：`SHELL` alpha 广播通道、`breath_pad` 播放速率
+- 落地位置：新增纯函数 `BreathPace`（可单测），在 `BreathApp.tick()` 里驱动场景
+
+**方案 B · 呼吸当仪式**（赛前做，最贴题）
+
+- 进门：3 个呼吸周期（12 秒）光圈起伏 +「吸气 / 呼气」，然后才进整理
+- 整理中：**不强制跟拍**（守住原约束「不做屏息、不强制跟拍」）
+- 装完、灯全灭后：2 个呼吸周期「告别」，再出结算卡
+- 代价：要在 `SortGame` 外包一层 `Idle → IntroBreath → Sorting → OutroBreath → Ended`，
+  auto round 与 27 个单测需重新验
+
+**方案 C · 呼吸当动作**（最大胆，测试前不要碰）
+
+- 拿起遗物后，只有「呼气」阶段放进箱子才算放下，吸气阶段放会被轻轻弹回
+- 最贴「放下」的隐喻，但违背「不做屏息 / 不强制跟拍」，且改的是核心交互
+
+### 推荐顺序
+
+1. 先按现有包完成真机 5 项验收（画面 / 透光 / 跟手 / 射线 / 声音方位）
+2. 回来做**方案 B**（「呼吸 + 清空」真正的合体形态）
+3. 时间紧就只做**方案 A**（节拍层，改动小、可单独回滚）
+
+> ⚠️ **不要在真机测试前一晚改玩法**：`device-test/BreathPlanet-MR-device.apk`
+> （`405c14d9…`）已跑过两轮 32/32 + 27/27 单测 + 静音 + 多窗口，是已知可用版本；
+> 动代码会让哈希失效，还得重验一遍。
