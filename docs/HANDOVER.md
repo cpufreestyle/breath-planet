@@ -1,63 +1,97 @@
-# 交接文档 · Breath Planet
+# 交接文档 · 清空 · MR（原 Breath Planet）
 
-> 更新：2026-12-03 · 仓库：https://github.com/cpufreestyle/breath-planet
+> 更新：2026-12-04 21:00 · 仓库：https://github.com/cpufreestyle/breath-planet
 > 面向：换到 Windows 电脑后继续开发 / 现场真机测试的人
+
+## 零、先读这段（2026-12-04 重大变更）
+
+**项目已从「呼吸星球」切换为「清空 · MR」**，这是 PR #1 合并后的主线，不是支线。
+
+| | 呼吸星球（旧） | 清空 · MR（当前 main） |
+|---|---|---|
+| 玩法 | 60 秒呼吸 + 点 6 颗星 | 32 件遗物分类装箱（留下/捐赠/回收/丢弃） |
+| 状态机 | `BreathGameState.kt`（已删除） | `SortGame.kt` |
+| 场景 | `BreathScene.kt`（已删除） | `SortScene.kt` + `room.glb` |
+| 容器 | Stage 单容器 | 三态：planar HUD + Stage + 体积窗手账 |
+
+**明天真机测试用的是「清空 · MR」**。如果看到任何文档还在讲呼吸星球/点星，那是旧文档，以本文件为准。
+
+**明天要装的包（唯一正确的一个）**
+
+```
+device-test/BreathPlanet-MR-device.apk
+45.6 MB · SHA256 405c14d9b35dcd6098d120e9a4062ab51d8bf8267e4913c69a591a092ecef7ed
+源版本 ef51f86（main，2026-12-04 18:25）
+```
+
+> ⚠️ `device-test/BreathPlanet.apk`（32.9MB，12-03 17:01）和 `device-test/MinimalXR.apk`
+> 都是**呼吸星球时代的旧包**，明天不要用。`BreathPlanetXR-*.apk` 是 Godot 跨平台支线，也不是明天的包。
+
+**真机验收清单以 `docs/DEVICE-CHECKLIST.md` 为准**（Windows 侧 12-04 11:10 出品，已按清空·MR 写好）。
 
 ## 一、项目是什么
 
-**呼吸星球**：60 秒空间呼吸放松回合。玩家正前方有一个发光球体，
-球变大=吸气、变小=呼气；6 颗星分列左中右，点亮星=得分。60 秒后结算，可重玩。
+「清空 · MR」：玩家站在自己家客厅，面前浮着一位故人住过的旧房间。
+墙是半透明的，真实房间从墙后透进来。注视拿起 32 件遗物，分进四只箱子。
+每放一件，屋子暗一分；32 件放完，灯全灭。
 
-PICO Space Program 2026 参赛项目，走 **Spatial 空间应用创作赛道**
+PICO Space Program 2026 参赛项目，**PICO Spatial 空间应用赛道**
 （Kotlin + PICO Spatial SDK 6.3.4 + Jetpack Compose）。
 
-## 二、当前状态（请先读这段）
+## 二、当前状态（2026-12-04 21:00 实测）
 
 ### 已验证 ✅
 
 | 项 | 证据 |
 |---|---|
-| 主 Demo APK 构建 | `app/app/build/outputs/apk/debug/app-debug.apk`，34.5MB，arm64-v8a |
-| 装进 PICO Emulator 6.3.0 并前台运行 | logcat 无 FATAL / 无 Exception |
-| 跑通完整两轮 | `ROUND_START` → `STAR_HIT×6` → `ROUND_END all_stars_lit` → `REPLAY clean=true` → `ROUND_END timeout` |
-| 重玩归零 | 截图：剩余 57/22 秒、0/6、进度条全空 |
-| 不互动也结算 | 单测 `sixty_seconds_of_ticking_reaches_ended_without_touching_stars` |
-| 静音开关 | `AudioBus.muted=true/false` + 音效 `playing N samples` |
-| 空间音频 | `SPATIAL_AUDIO ready=true sources=6 via=file`，`SPATIAL_PLAY star_chime.wav playing=true` |
-| 眼手射线 | 改用 SDK 的 `rightAim.aimPose`（与系统准星同一条射线）+ `pinchValue` 上升沿 |
-| 单元测试 | 19/19 通过 |
-| Full Space Stage | `containerType=stage`，HUD 用 `AttachmentPanel` 挂进 3D 场景 |
+| 构建 + 单测 | `assembleDebug` 成功；**27/27 单测全绿**（AudioBus 4 / RoomAnchor 7 / SortGame 9 / RoomShell 6 / Example 1） |
+| 装进 PICO Emulator 6.3.0 并运行 | 无 FATAL |
+| **XR 位姿可用** | `XR_READY spatial=true sceneAttached=true poseAvailable=true` ← 旧版一直是 false |
+| HUD 挂载 | `HUD_MOUNT id=breath_hud state=attached pos=0,1.35,-1.2` |
+| 空间音频 | `SPATIAL_AUDIO ready=true sources=4 via=file`，`SPATIAL_PLAY room_tone(loop) playing=true` |
+| **自动一轮跑完 32/32** | `ITEM_PICKED` → `ITEM_SORTED` → `SORT_END sorted=32/32 elapsedSec=101` |
+| 环境随进度变暗 | `env=0.748 → 0.35`，`ROOM_TONE sorted=32/32 vol=0.082` |
+| 模型加载 | `MODEL_LOADED crystal_0/1/2 elapsedMs=2970/898/2568` |
 
-### 未验证 ⚠️（真机相关，只能在现场做）
+### 未验证 ⚠️（只能真机做）
 
-1. **真机控制器/手势射线**。模拟器没有虚拟手柄数据源（`raw=[none]`），
-   代码路径已就绪但**没有在真机上跑过**。这是两小时现场的核心。
-2. **真机坐姿舒适度 / 文字可读性 / 音效是否吓人**。
-3. **真机空间音频的空间化效果**（模拟器只验证了「真的在播」）。
+1. **房间 3D 在真机上是否正常显示**。模拟器上画面冻结在首帧（已确认是模拟器 SPR 侧问题，
+   官方示例级最小复现同样冻帧，不是业务代码）。
+2. **壳体透光是否真的透出真房间**（本作品「为什么必须是 MR」的立身之本）。
+3. **拿起/放下遗物是否跟手**、放进箱子是否消失（模拟器上不动）。
+4. **手柄射线精度**（模拟器只有固定映射，不能代表真机手感）。
+5. 坐姿舒适度、文字可读性、空间音频方位感。
 
 ### 明确没做 ⛔
 
-大模型、联网、登录、排行榜、手势追踪、体感/呼吸检测、健康数据采集。
-真机手部触碰留到第二版。
+大模型、联网、登录、排行榜、手势追踪（第二版）、体感/呼吸检测、健康数据采集。
 
 ## 三、仓库结构
 
-```
-app/                     ← 主 Demo（Kotlin，PICO Spatial SDK）
+```text
+app/                     ← 主 Demo（Kotlin，PICO Spatial SDK 6.3.4）
   app/src/main/java/com/spatialfab/app/
-    game/BreathGameState.kt    ← 纯函数回合状态机（核心，改规则只动这里）
-    game/BreathScene.kt        ← 程序生成呼吸球 + 6 颗星
-    game/IPointerSource.kt     ← 输入源抽象（点击 / 眼手射线可换）
-    game/AudioBus.kt           ← 平面音频（Android framework，零素材）
-    game/SpatialAudioBus.kt    ← 空间音频（SDK AudioResource，失败自动降级）
-    game/EventLog.kt           ← 统一日志（BREATH_* 事件）
-    content/BreathStage.kt     ← SpatialView + HUD + 射线拾取
-    content/BreathGameScreen.kt← 三态 HUD
-minimalxr/               ← 最小 XR 连通性包（独立 applicationId）
-  → 方块 → 射线点中 → 变色。用来区分「项目问题」vs「部署/XR/输入问题」
-godot/                   ← OpenXR 版（进行中，见第五节）
-device-test/             ← 现场测试包：两只 APK + 验收表 + 抓日志脚本
-docs/                    ← M0/M1/M2 报告、证据截图
+    game/SortGame.kt          ← 纯函数状态机（32 件遗物分类，核心规则只动这里）
+    game/SortScene.kt         ← 3D 装箱场景（room.glb + 遗物 + 四只箱）
+    game/BreathApp.kt         ← 跨容器共享状态单例（三棵 Compose 树读写同一份）
+    game/IPointerSource.kt    ← 输入源抽象（眼手射线 / 手柄 trigger）
+    game/AudioBus.kt          ← 平面音频（失败降级用）
+    game/SpatialAudioBus.kt   ← 空间音频（SDK AudioResource，失败自动降级）
+    game/RoomShell.kt         ← 壳体透光改造（材质改 TRANSPARENT + 隐藏平面装饰）
+    game/RoomShellNodes.kt    ← 44 个壳体节点表
+    game/RoomAnchor.kt        ← 地面锚定（把房间落到真实地板）
+    game/EventLog.kt          ← 统一日志（BREATH_* 事件）
+    content/HomePage.kt       ← planar HUD
+    content/RelicAlbum.kt     ← 遗物手账（体积窗，3D 玻璃箱）
+    content/BreathSpace.kt    ← Stage（Full Space）容器
+  app/src/main/assets/
+    models/room.glb           ← 8.6MB，减面 88% 后的房间
+    models/crystal_*.glb      ← 遗物模型
+    audio/*.wav               ← room_tone / item_pick / item_sort 等
+godot/                   ← OpenXR 跨平台支线（PICO + Quest 3，非主线）
+device-test/             ← 现场测试包
+docs/DEVICE-CHECKLIST.md ← ★ 真机验收清单（以此为准）
+docs/HANDOVER.md         ← 本文件
 scripts/                 ← 音频生成、Windows 构建/模拟器脚本
 ```
 
@@ -76,7 +110,6 @@ scripts/                 ← 音频生成、Windows 构建/模拟器脚本
 ### 4.2 构建主 Demo
 
 ```powershell
-# 编辑 scripts/build-win.ps1 顶部的 JAVA_HOME / ANDROID_HOME，再执行：
 powershell -ExecutionPolicy Bypass -File scripts\build-win.ps1 -Install -Launch
 ```
 
@@ -87,18 +120,19 @@ cd app
 $env:JAVA_HOME = "C:\Program Files\Microsoft\jdk-17.0.18.8-hotspot"
 $env:ANDROID_HOME = "D:\android-sdk"
 .\gradlew.bat :app:assembleDebug
-.\gradlew.bat :app:testDebugUnitTest
+.\gradlew.bat :app:testDebugUnitTest    # 期望 27/27 全绿
 ```
 
-产物：`app\build\outputs\apk\debug\app-debug.apk`
+产物：`app\build\outputs\apk\debug\app-debug.apk`（约 45.6MB）
 
-### 4.3 Windows 模拟器（两个大坑，脚本已处理）
+### 4.3 Windows 模拟器（三个坑，脚本已处理）
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\emulator-win.ps1
 ```
 
 脚本解决的坑：
+
 - **两份 adb 抢 5037 端口** → 设备一直 offline。脚本强制用模拟器自带的那份 adb。
 - **Vulkan ICD 枚举不到** → guest 拿不到硬件 Vulkan，`com.pico.spatial.runtime`
   报 `Failed to find required compute queue families` 直接 abort。脚本用
@@ -106,82 +140,139 @@ powershell -ExecutionPolicy Bypass -File scripts\emulator-win.ps1
 - **`hardware-qemu.ini.lock` 是目录** → `rm -f` 删不掉，emulator 无日志退出。脚本用
   `Remove-Item -Recurse -Force` 清。
 
-### 4.4 Godot / OpenXR 版（进行中）
+> 模拟器已知限制：3D 舞台画面会冻结在首帧（SPR 持续 skip blit）。
+> **已用官方示例级最小复现确认是模拟器侧问题，不是业务代码**。
+> 因此模拟器只能验证日志链路与自动一轮，画面效果必须真机看。
+
+### 4.4 Godot / OpenXR 版（已导出并在模拟器跑通交互）✅
 
 本机已装 **Godot 4.7.1**（自带 OpenXR 核心，不用升级），OpenXR vendors 扩展用
 `4.3.1-stable`（要求 `compatibility_minimum = 4.4`，4.7.1 满足）。
 
 ```bash
 # 1) OpenXR 扩展（已装在 godot/addons/godotopenxrvendors/）
-#    https://github.com/GodotVR/godot_openxr_vendors/releases/download/4.3.1-stable/godotopenxrvendorsaddon.zip
 # 2) 导出模板（约 1GB），装到：
 #    ~/Library/Application Support/Godot/export_templates/4.7.1.stable/
-# 3) 打开工程
-/Applications/Godot.app/Contents/MacOS/Godot --path godot
+# 3) 导出（两个预设）
+/Applications/Godot.app/Contents/MacOS/Godot --headless --path godot \
+  --export-debug "Android PICO OS 6" ../device-test/BreathPlanetXR-pico.apk
+/Applications/Godot.app/Contents/MacOS/Godot --headless --path godot \
+  --export-debug "Android Quest 3" ../device-test/BreathPlanetXR-quest.apk
 ```
 
-**当前进度**：`godot/scripts/breath_game_state.gd` 已把回合状态机 1:1 移植过来
-（与 Kotlin 版语义一致，改规则两边都要改）；`godot/scripts/breath_planet.gd`
-已写好 3D 球 + 6 星 + 眼手射线 + 空间 HUD；`godot/project.godot` 已配好
-Mobile renderer + `openxr/enabled=true`。**还没有导出 APK，也没有在设备上跑过。**
+**模拟器实测（PICO Emulator 6.3.0，emulator-5554）**
 
-## 五、现场两小时测试（最重要）
+```text
+OpenXR: Created instance for OpenXR 1.1.54
+OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   122.0.65537
+BREATH_ XR_READY runtime=OpenXR use_xr=true
+BREATH_ CONE hit star=-1 angle=6.8deg   ->  BREATH_ ROUND_START seconds=60
+BREATH_ CONE hit star=1  angle=3.3deg   ->  BREATH_ STAR_HIT index=1 lit=1/6 source=xr_cone
+```
 
-完整验收表：`device-test/CHECKLIST.md` · 已知问题：`device-test/KNOWN-ISSUES.md`
+APK 内已确认含 `lib/arm64-v8a/libgodotopenxrvendors.so`（PICO vendor 扩展）
+与 `libopenxr_loader.so`。**PICO 与 Quest 两个包都是标准 OpenXR，不依赖任何厂商专有 SDK。**
+
+**导出卡过的三个坑（已解决，别再踩）**
+
+1. **「未在项目中安装 Android 构建模板」** —— 根因是 `export_presets.cfg` 里写了
+   `gradle_build/gradle_build_directory`。Godot 源码
+   `ExportTemplateManager::get_android_build_directory()` 一旦该值非空，就去
+   `<该值>/build/` 找模板、`<该值>/` 找 `.build_version`，与 `res://android/build` 对不上。
+   **解法**：删掉这个覆盖项，回到默认 `res://android` 布局。
+2. **vendor `.so` 没进 APK** —— OpenXR vendors 是「编辑器插件」，靠导出预设里的
+   `xr_features/enable_pico_plugin=true` 才会注入对应 AAR（PICO 预设只开 pico，
+   Quest 预设只开 khronos/meta，不能同时开）。
+3. **重复注册 `Attempt to register extension class ... already registered`** ——
+   AAR 里已自带 `assets/addons/godotopenxrvendors/plugin.gdextension` 和
+   `jni/*/libgodotopenxrvendors.so`。**不要再手动把 `.so` 复制到 `addons/` 下**，
+   否则同一个 so 会被加载两次。
+
+**Godot 版特有的两个必改点**
+
+1. **必须设 `get_viewport().use_xr = true`**，否则 OpenXR 每帧刷
+   `No viewport was marked with use_xr, there is no rendered output!`（811 条/次）。
+2. **`XRController3D` 在 4.7 没有 `get_tracking_status()` / `has_tracking_data()`**，
+   追踪状态要用基类 `XRNode3D.get_has_tracking_data()`。
+
+**容错拾取（cone pick）**：纯射线拾取对手柄精度太敏感（模拟器上点第一颗星会差 0.1 米）。
+已加锥形最近拾取：射线未命中时，在 `CONE_PICK_ANGLE_DEG = 12°` 锥角内选夹角最小的目标；
+回合未开始时「开始」按钮优先。**这个容错对真机同样有价值**（手抖一点也能点中）。
+
+## 五、明天真机测试（2026-12-05 10:00，PICO Space Pro / OS 6）
+
+**权威清单：`docs/DEVICE-CHECKLIST.md`**（Windows 侧出品，已按清空·MR 写好）。
+本节只补三件它没覆盖的事。
 
 ### 带什么
 
-- `device-test/BreathPlanet.apk`（主 Demo，已在模拟器跑完两轮）
-- `device-test/MinimalXR.apk`（最小 XR 包，用来区分问题归属）
-- 一根**确认能传数据**的备用 USB 线
-- 已经配好 ADB 的电脑
+| 文件 | 用途 |
+|---|---|
+| `device-test/BreathPlanet-MR-device.apk` | **唯一要装的包**，45.6MB |
+| 备用 USB 数据线 | 传输不稳时换线 |
+| 配好 adb 的电脑 | 装包 + 抓日志 |
 
-### 提前确认借来的头显
+**不要带/装**：`device-test/BreathPlanet.apk`、`MinimalXR.apk`（呼吸星球旧包）、
+`BreathPlanetXR-*.apk`（Godot 支线）。
 
-- 允许装第三方包吗？
-- 能开开发者选项 / USB 调试吗？
-- 能录屏吗？（PICO 系统录屏 / 手机拍头显都行）
-
-### 现场抓日志
+### 装包与启动
 
 ```bash
-adb devices -l                      # 必须显示 device，不是 unauthorized
-adb logcat -c
-adb logcat -v threadtime | grep -E "BREATH_|MINXR" | tee device.log
+adb devices -l                       # 必须是 device，不是 unauthorized
+adb install -r device-test/BreathPlanet-MR-device.apk
 ```
 
-如果头显连上了 PICO CLI，有个更稳的驱动方式（比坐标注入可靠）：
+**推荐先跑自动一轮**（不用手玩，直接能录屏）：
 
 ```bash
-pico-cli interact query --package com.spatialfab.app      # 列出可点控件
-pico-cli interact act --package com.spatialfab.app --text "开始" --action click
+adb shell am start -n com.spatialfab.app/.platform.LaunchActivity \
+  --ez breath_auto_stage true --ez breath_auto_round true
 ```
 
-### 一到场先看这一行
+自动一轮约 95–120 秒跑完 32 件。日志看到
+`STAGE_AUTO_ROUND reason=round` 说明是舞台内那份在跑（HUD 看不见也能跑完）。
 
-```
-BREATH_ XR_READY ... input=眼手射线 poseAvailable=false raw=[...]
+手动玩：`adb shell am start -n com.spatialfab.app/.platform.LaunchActivity`
+
+### 一到场先看三行
+
+```bash
+adb logcat -v threadtime | grep BREATH_
 ```
 
-| raw | 含义 | 怎么办 |
+| 日志 | 通过标准 | 不通过怎么办 |
 |---|---|---|
-| `raw=[none]` | 手柄/手势数据完全没到 | 查手柄配对、电量、是否连上 |
-| `raw=[controller pos=...]` 但 `poseAvailable=false` | 数据到了但坐标转换失败 | 记录下来，回来改 `IPointerSource.kt` |
-| `raw=[...]` 且 `poseAvailable=true` | 射线链路通 | 可以开始测左右手射线 |
+| `XR_READY spatial=true ... poseAvailable=true` | **`poseAvailable=true`** | `false` 就记下 `raw=[...]` 内容，回来改 `IPointerSource.kt` |
+| `HUD_MOUNT id=breath_hud state=attached` | `attached` | `missing` 就用自动模式录屏，别在 HUD 上耗 |
+| `SHELL_APPLIED nodes=44 materials=36 hidden=8 alpha=0.28` | 节点数 **44** | 少于 44 = 透光没生效，记下来 |
 
-### 时间分配
+> 模拟器上 `poseAvailable` 已实测为 `true`，这是比呼吸星球版明显的进步。
+
+### 现场可调项（不用重打包）
+
+```bash
+# 壳体透明度，0.15~0.35 之间试，觉得太透就调大
+adb shell am broadcast -a com.spatialfab.app.SHELL --ef alpha 0.2
+```
+
+### 时间分配（按 DEVICE-CHECKLIST 的验收项走）
 
 | 时间 | 做什么 | 过关标准 |
 |---|---|---|
-| 0–15 min | 连线、授权、装包、冷启动 | `adb devices` 显示 device；从头显能打开 Demo |
-| 15–35 min | 坐着跑完整两轮 | 第一轮点星；第二轮不点星也结算；重玩后全归零；左右手各试一次射线 |
-| 35–60 min | 测模拟器替代不了的体验 | 正前方文字不用探身就能读；左右星不用扭头；球体变化不刺眼、音效不吓人 |
-| 60–90 min | 只修黑屏/点不了开始/结算卡死/UI 看不清 | 改完重打包冷启动复测；修不稳就退回已验证版本 |
-| 90–120 min | 停止改动，录屏留证据 | 录一条「开始→点星→结算→重玩」；存日志、APK 版本、头显系统版本、未解决问题 |
+| 0–15 min | 连线、装包、冷启动、看三行日志 | `poseAvailable=true`，HUD `attached`，`SHELL_APPLIED nodes=44` |
+| 15–45 min | 自动一轮完整跑完 + 录屏 | `SORT_END sorted=32/32`，灯逐盏熄灭，`env` 降到 0.35 |
+| 45–80 min | 手动玩：拿起→装箱→手账玻璃箱 | 物件跟手、放进箱子消失、手账标了去向、多窗口共存 |
+| 80–100 min | 测模拟器替代不了的：透光、空间音频方位、瞄准难度 | 透过墙能看到真房间；声音从箱子方向来 |
+| 100–120 min | 停止改动，录屏留证据 | 一段完整录屏 + `breath-device.log` + 头显系统版本 |
 
 **最重要的取舍：第一次成功跑完就先录一条。** 别等「全部修完」。
-前 30 分钟主流程没跑起来 → 切最小包排查；主流程能跑 → 剩余时间优先验证坐姿舒适度和重玩，
-不要现场加玩法。
+
+### 已知风险（不是 bug，不用报）
+
+- Full Space 下平面悬浮窗可能不显示，HUD 会出现在场景内（视线前上方面板）——设计内兜底。
+- 手账窗可能在视野侧面，需要转头找。
+- 首次加载房间模型要十几秒，HUD 会提示"稍候再开始"。
+- 小件（奖章、车票根）本就难瞄，连续瞄不中就先换大件验证主流程。
 
 ## 六、踩过的坑（别再踩）
 
@@ -203,12 +294,23 @@ BREATH_ XR_READY ... input=眼手射线 poseAvailable=false raw=[...]
 
 ## 七、待办
 
-- [ ] Godot/OpenXR 版导出 APK，在 PICO 模拟器上验证 OpenXR 链路
-- [ ] Godot 版导出 Quest 3 包（换 Meta XR runtime，导出配置只改 vendor）
-- [ ] 真机手柄射线验证（现场）
-- [ ] PR #1（`hhhh124hhhh`）**建议不合并**：它把项目换成了另一个游戏「清空 · MR」，
-      删掉了 `BreathGameState.kt` 和它的测试，作者自己写了「运行时未验证」。
-      其中可取的部分已单独移植进来：`aimPose` 射线、`SpatialAudioBus`、Windows 脚本。
+- [ ] **明天 10:00 真机测试（PICO Space Pro / OS 6）** —— 按 `docs/DEVICE-CHECKLIST.md` 逐项勾
+- [ ] 真机确认 `poseAvailable=true`、`HUD_MOUNT state=attached`、`SHELL_APPLIED nodes=44`
+- [ ] 真机录屏：自动一轮 32/32 + 手动拿起装箱 + 手账玻璃箱
+- [ ] 透光是否真的透出真房间（本作品「为什么必须是 MR」的立身之本）
+- [ ] 把现场问题回填到 `docs/DEVICE-CHECKLIST.md` / 新建 `docs/DEVICE-FINDINGS.md`
+
+### 已完成
+
+- [x] **PR #1 已合并**（`hhhh124hhhh`，12-03），项目主线切换为「清空 · MR」
+- [x] 主线构建 + **27/27 单测全绿**
+- [x] 模拟器自动一轮跑完 `SORT_END sorted=32/32 elapsedSec=101`
+- [x] 模拟器确认 `poseAvailable=true`（旧呼吸星球版一直是 false）
+- [x] Godot/OpenXR 双平台支线出包（PICO + Quest 3，**仅支线，不是明天要测的包**）
+
+> ⚠️ **Git 分支提醒**：`main` 现在包含 Windows 侧整条 MR 主线。
+> 本机 `device-test/BreathPlanet.apk` 与 `MinimalXR.apk` 是 12-03 呼吸星球时代的旧产物，
+> 已被 `device-test/BreathPlanet-MR-device.apk` 取代。
 
 ## 八、Git 说明
 
