@@ -16,7 +16,8 @@ import os
 import wave
 
 SR = 48000
-# 与 BreathGameState.BREATH_PERIOD 保持一致：底噪垫的一个吸-呼周期
+# 与 BreathMetronome.BASE_PERIOD_SEC 保持一致：底噪垫的一个吸-呼周期。
+# 放慢靠播放速率，不改这份素材。
 BREATH_PERIOD_SECONDS = 4.0
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "app", "src", "main", "assets", "audio")
 

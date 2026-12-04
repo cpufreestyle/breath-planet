@@ -80,11 +80,22 @@ class RoomShell {
 
     /**
      * 只改透明度，不重新扫描——真机上用广播实时调，一秒见效，不用重打包。
+     * 写下来的是呼吸起伏的基准，节拍每帧在它上下浮动，不会把基准冲掉。
      */
     fun setAlpha(value: Float) {
         alpha = clamp(value)
         for (m in transparentMaterials) applyTransparent(m)
         EventLog.shellAlpha(alpha)
+    }
+
+    /**
+     * 呼吸节拍用：在 [alpha] 基准上加一个小偏移，不改基准、不打日志。
+     * 呼气落点传 0，墙回到广播设定的透明度。
+     */
+    fun pulseAroundBase(delta: Float) {
+        if (transparentMaterials.isEmpty()) return
+        val v = clamp(alpha + delta)
+        for (m in transparentMaterials) setOpacity(m, v)
     }
 
     /** 恢复不透明（真机上做 A/B 对照用）。 */

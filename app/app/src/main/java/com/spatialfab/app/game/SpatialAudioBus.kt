@@ -55,6 +55,7 @@ class SpatialAudioBus {
     private var endSfx: AudioResource? = null
     private var padAsset: AudioResource? = null
     private var pad: AudioPlayerController? = null
+    private var padSpeed = 1f
 
     /** 房间底噪：老屋的低频嗡鸣与窗缝气流，表现"这个房间本身"。 */
     private var roomToneAsset: AudioResource? = null
@@ -112,6 +113,7 @@ class SpatialAudioBus {
             val controller = root.playAudio(asset) ?: return false
             controller.setLoop(true)
             pad = controller
+            padSpeed = 1f
             EventLog.spatialPlay(
                 name = "breath_pad(loop)",
                 playing = controller.isPlaying(),
@@ -128,8 +130,22 @@ class SpatialAudioBus {
     fun stopPad() {
         val controller = pad ?: return
         pad = null
+        padSpeed = 1f
         runCatching { controller.stop() }
         runCatching { controller.close() }
+    }
+
+    /**
+     * 把 breath_pad 的播放速率对齐当前呼吸周期。
+     * 素材按 4 秒一呼一吸写的，速率 = 4 / 当前周期；32 件时约 0.24，接近静止。
+     */
+    fun setPadSpeed(speed: Float) {
+        val controller = pad ?: return
+        val clamped = speed.coerceIn(0.05f, 4f)
+        if (kotlin.math.abs(clamped - padSpeed) < 0.001f) return
+        val ok = runCatching { controller.setPlaybackSpeed(clamped) }.getOrDefault(false)
+        if (ok) padSpeed = clamped
+        Log.i(TAG, "BREATH_PAD speed=$clamped ok=$ok")
     }
 
     /**
