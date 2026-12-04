@@ -4,6 +4,10 @@
 **日期**：2026-12-04
 **优先级**：阻塞（无法在模拟器上验证任何 3D 交互，参赛作品无法录制演示画面）
 
+> **已提交**：PICO Developer Support 工单 **#14404**
+> `https://picodevsupport.freshdesk.com/zh-CN/support/tickets/14404`
+> 状态：处理中或待处理（2026-12-04 提交）
+
 ---
 
 ## 一句话
