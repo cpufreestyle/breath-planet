@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,6 +63,12 @@ fun BreathSpace() {
     var pendingCrystals by remember { mutableStateOf<List<Pair<Int, Entity>>?>(null) }
     // update 回调在模拟器上每秒被调上千次而不是跟随 vsync，计时必须用真实时钟
     val lastFrame = remember { longArrayOf(0L) }
+    // 官方 SpatialView 约定：update 只在「内部 Compose state 变化」时被调用，
+    // 不是每帧回调。我们在 update 里只改 ECS（TransformComponent / enabled），
+    // 不改 Compose state → 场景稳定后 SDK 就不再调用 update，动画和手持跟随停摆。
+    // 按官方样例（每次 update 写 currentTime / roll）做心跳：写 Compose state
+    // 让 update 自己维持下一次调用。这是「逐帧动画」的正确驱动方式。
+    var framePulse by remember { mutableFloatStateOf(0f) }
     pointer.bind()
 
     // GLB 解码在 IO 线程独立于帧管线：即使模拟器上 Stage 帧回调冻结，加载也能完成，
@@ -146,6 +153,9 @@ fun BreathSpace() {
             )
         },
         update = { _, _ ->
+            // 心跳：写 Compose state，让 SDK 在下一次重组时再次调用 update。
+            // 没有它，稳定的场景不会再触发 update（官方 add-3d-content 文档的约定）。
+            framePulse += 1f
             pendingRoom?.let {
                 scene.attachRoom(it)
                 BreathApp.syncTotal(scene.relicCount())
