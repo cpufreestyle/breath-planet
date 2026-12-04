@@ -18,3 +18,4 @@ logs/screenshots-debug/
 device-test/*.apk
 logs/evidence-tmp.png
 app/app/src/main/assets/models/*.orig
+scripts/_probe_*.py
