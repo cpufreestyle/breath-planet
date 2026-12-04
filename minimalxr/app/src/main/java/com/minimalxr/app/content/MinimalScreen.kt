@@ -74,7 +74,6 @@ fun MinimalScreen(pointer: MinimalPointer) {
             initial = { content, attachments ->
                 scene.assemble()
                 content.addEntity(scene.root)
-                pointer.bindScene(scene.root)
                 xrOk = SpatialBuild.isSpatialPlatform()
 
                 // Stage（Full Space）里 2D Compose 不会自动出现在场景中，
@@ -97,7 +96,8 @@ fun MinimalScreen(pointer: MinimalPointer) {
                 if (pointer.lastRawSample != lastRaw) lastRaw = pointer.lastRawSample
 
                 val svScene = scene.root.scene
-                val pose = pointer.currentPose()
+                // 转换在这里做：scene.root 一定是活的
+                val pose = pointer.convertPose(scene.root)
                 if (pose != null && svScene != null && pointer.consumeConfirm()) {
                     val results = svScene.rayCast(
                         pose.position,

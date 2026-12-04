@@ -26,12 +26,8 @@ data class MinimalPose(val position: Vector3, val direction: Vector3, val rotati
 class MinimalPointer {
     val label: String = "ray_or_click"
 
-    /** 参考实体：场景装配后由 [bindScene] 注入，必须已挂进场景。 */
-    private var referenceEntity: Entity? = null
-
-    fun bindScene(entity: Entity) {
-        referenceEntity = entity
-    }
+    /** SDK 给的原始世界坐标，转换推迟到使用点做（见 [convertPose]）。 */
+    private val rawState = mutableStateOf<MinimalPose?>(null)
 
     /** 诊断：最近一次原始输入样本，区分「无数据」与「坐标转换失败」。 */
     var lastRawSample: String = "none"
@@ -49,10 +45,7 @@ class MinimalPointer {
                 val right = data.right ?: return@DataListener
                 val tip = right[HandJoint.Index.INDEX_TIP]
                 lastRawSample = "hand tip=${tip.position}"
-                val ref = referenceEntity ?: return@DataListener
-                val pos = ref.convertPositionFrom(tip.position, null)
-                val rot = ref.convertRotationFrom(tip.rotation, null)
-                state.value = MinimalPose(pos, rot.rotateVector(Vector3.BACK), rot)
+                rawState.value = MinimalPose(tip.position, Vector3.BACK, tip.rotation)
             }
         }
         val controllerProvider = remember { ControllerTrackingProvider() }
@@ -60,10 +53,7 @@ class MinimalPointer {
             DataListener<ControllerTrackingData> { data ->
                 val right = data.right ?: return@DataListener
                 lastRawSample = "controller pos=${right.position}"
-                val ref = referenceEntity ?: return@DataListener
-                val pos = ref.convertPositionFrom(right.position, null)
-                val rot = ref.convertRotationFrom(right.rotation, null)
-                state.value = MinimalPose(pos, rot.rotateVector(Vector3.BACK), rot)
+                rawState.value = MinimalPose(right.position, Vector3.BACK, right.rotation)
             }
         }
         val actionListener = remember {
@@ -92,6 +82,14 @@ class MinimalPointer {
     }
 
     fun currentPose(): MinimalPose? = state.value
+
+    /** 用当下仍然活着的场景实体把原始射线坐标转到场景空间。 */
+    fun convertPose(reference: Entity): MinimalPose? {
+        val raw = rawState.value ?: return null
+        val pos = reference.convertPositionFrom(raw.position, null)
+        val rot = reference.convertRotationFrom(raw.rotation, null)
+        return MinimalPose(pos, rot.rotateVector(Vector3.BACK), rot)
+    }
 
     fun consumeConfirm(): Boolean {
         val v = confirmEdge
