@@ -2,7 +2,17 @@
 
 把《清空》的核心玩法搬进 PICO MR 的垂直切片：注视遗物 → 拿起 → 放入 **留下 / 捐赠 / 回收 / 丢弃** 四只箱子 → 32 件全部装箱 → 灯光变暗收尾。
 
-比赛用 demo 范围（有意砍掉）：手账叙事、双手 IK、走动（玩家钉在房间原点）、40 件全量（用 32 件）。
+比赛用 demo 范围（有意砍掉）：双手 IK、走动（玩家钉在房间原点）、40 件全量（用 32 件）。手账叙事以**遗物手账体积窗**的形式保留（见下）。
+
+## 三态容器（对应官方「多窗口是基本要求」）
+
+| 容器 | 内容 | 入口 |
+|---|---|---|
+| `DefaultWindowContainer`（planar） | HUD：开始 / 静音 / 瞄准盘 / 结算 | 应用启动 |
+| `WindowContainer(form = Form.Volumetric)` | **遗物手账**：32 件遗物逐条列出，已装箱的显示去向（留下 / 捐赠 / 回收 / 丢弃），四箱计数实时同步 | HUD「▣ 遗物手账」按钮，或 `am broadcast -a com.spatialfab.app.ALBUM` |
+| `Stage`（Full Space） | 3D 房间 + 32 件遗物 + 四箱，装箱玩法 | HUD「打开空间舞台」或 `STAGE` 广播 |
+
+三棵树共享进程级单例 `BreathApp`；时钟只在 Stage 里推进，手账只读不 tick——避免多窗口各自跑一份导致「世界时间翻倍」。手账是独立 Activity，模拟器上 Stage 3D 帧冻结时它**照常打开、照常刷新**（HUD 的装箱进度会实时反映到手账里）。
 
 ## 构建（Windows）
 
@@ -40,6 +50,7 @@ adb shell am broadcast -a com.spatialfab.app.STAGE   # 打开 3D 舞台（老房
 adb shell am broadcast -a com.spatialfab.app.START   # 开始一轮
 adb shell am broadcast -a com.spatialfab.app.STEP    # 拿起一件 / 再发一条 = 装箱一件
 adb shell am broadcast -a com.spatialfab.app.MUTE    # 切静音
+adb shell am broadcast -a com.spatialfab.app.ALBUM   # 打开遗物手账体积窗（多窗口）
 ```
 
 `STEP` 交替执行「拿起 → 装箱」，日志 `ITEM_PICKED/ITEM_SORTED source=remote_step`；真机上有手柄射线，直接注视点选即可，不需要广播。

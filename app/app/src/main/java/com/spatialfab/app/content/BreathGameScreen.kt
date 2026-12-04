@@ -52,6 +52,7 @@ fun BreathGameScreen(
     stageAlive: Boolean = false,
     stageResult: String? = null,
     onEnterSpace: () -> Unit = {},
+    onOpenAlbum: () -> Unit = {},
 ) {
     Hud(
         state = state,
@@ -65,6 +66,7 @@ fun BreathGameScreen(
         stageAlive = stageAlive,
         stageResult = stageResult,
         onEnterSpace = onEnterSpace,
+        onOpenAlbum = onOpenAlbum,
     )
 }
 
@@ -80,6 +82,7 @@ private fun Hud(
     stageAlive: Boolean,
     stageResult: String?,
     onEnterSpace: () -> Unit,
+    onOpenAlbum: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -146,6 +149,18 @@ private fun Hud(
                     fontSize = 16.sp,
                 )
             }
+        }
+        // 第三态窗口入口：遗物手账（体积箱，可与 HUD / Stage 并存）
+        Spacer(Modifier.height(8.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .background(Color(0xFF3A2F1C), RoundedCornerShape(12.dp))
+                .clickable { onOpenAlbum() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("▣ 遗物手账（多窗口 · 3D 玻璃箱）", color = Gold, fontSize = 16.sp)
         }
         Spacer(Modifier.height(10.dp))
 

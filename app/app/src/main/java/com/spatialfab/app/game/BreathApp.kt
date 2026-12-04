@@ -14,6 +14,16 @@ object BreathApp {
     var state by mutableStateOf(SortState())
         private set
 
+    /**
+     * 每件遗物的去向：下标 → [SortBox.ordinal]。
+     *
+     * 故意放在进程级单例而不是 [SortState]：手账体积窗是独立 Activity，
+     * 只读这份真相源即可列出「他的衬衫 → 留下」，不需要另一个容器里的场景对象。
+     * 纯函数状态机保持原样，9 个单测不受影响。
+     */
+    private var placementMap by mutableStateOf<Map<Int, Int>>(emptyMap())
+    val placements: Map<Int, Int> get() = placementMap
+
     /** Stage 里的空间音频；planar 容器下为 null，音效退回 [audio]。 */
     var spatial by mutableStateOf<SpatialAudioBus?>(null)
         private set
@@ -61,6 +71,7 @@ object BreathApp {
         if ((scene?.relicCount() ?: 0) == 0) return
         val fresh = state.startSort()
         update(fresh)
+        placementMap = emptyMap()
         scene?.reset()
         spatial?.startPad()
         if (spatial?.playRoundStart() != true) audio.playRoundStart()
@@ -95,6 +106,7 @@ object BreathApp {
         val next = state.sortInto(box)
         if (next.lastSorted == state.lastSorted) return false
         update(next)
+        placementMap = placementMap + (item to box)
         if (spatial?.playSort(box) != true) audio.playSort()
         EventLog.itemSorted(
             index = item,

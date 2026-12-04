@@ -1,15 +1,25 @@
 package com.spatialfab.app
 
+import androidx.compose.ui.unit.dp
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.foundation.dsl.DefaultWindowContainer
+import com.pico.spatial.ui.foundation.dsl.Form
 import com.pico.spatial.ui.foundation.dsl.Immersion
 import com.pico.spatial.ui.foundation.dsl.SpatialAppScope
 import com.pico.spatial.ui.foundation.dsl.Stage
+import com.pico.spatial.ui.foundation.dsl.WindowContainer
+import com.pico.spatial.ui.foundation.dsl.WindowContainerSize
+import com.pico.spatial.ui.foundation.dsl.WorldScale
+import com.pico.spatial.ui.platform.resize.ContainerResizeType
 import com.spatialfab.app.content.BreathSpace
 import com.spatialfab.app.content.HomePage
+import com.spatialfab.app.content.RelicAlbum
 
 /** Stage id，跨容器通信和现场排查都用它；与 manifest 的 pico.spatial.stage.id 一致。 */
 const val STAGE_BREATH_ID = "BreathPlanetStage"
+
+/** 遗物手账体积窗 id；与 HUD 按钮 / ALBUM 广播共用。 */
+const val ALBUM_WINDOW_ID = "breath_album"
 
 /** 透视↔沉浸混合度：100 全虚拟、0 全透视。默认留 30% 透视，房间浮在真实环境里。 */
 const val STAGE_IMMERSION_DEFAULT = 70
@@ -17,23 +27,35 @@ const val STAGE_IMMERSION_MIN = 0
 const val STAGE_IMMERSION_MAX = 100
 
 /**
- * 双容器：
+ * 三态容器（对应官方评分「这是一款真正的空间应用，多窗口是基本要求」）：
  *  - planar `DefaultWindowContainer` 放 HUD。模拟器上它还是帧管线起搏器——
  *    SPR 冻结会停掉 Stage 的帧回调，planar 窗口活着两棵树的 update 就能继续。
- *  - `Stage`（Full Space）放 3D 场景。真机结论：planar 容器是 Shared Space，
+ *  - `WindowContainer(form = Form.Volumetric)` 放遗物手账：可摆在桌角的 3D 玻璃箱，
+ *    只读进程级 [com.spatialfab.app.game.BreathApp] 单例，Stage 冻帧时它照常刷新。
+ *  - `Stage`（Full Space）放 3D 装箱场景。planar 容器是 Shared Space，
  *    `@RequiredFullSpace` 的手柄/手势追踪拿不到位姿，只有 Stage 下射线可用。
+ *
+ * 三棵树共享同一份状态；时钟只在 Stage 里推进（BreathApp.tick），
+ * 手账容器只读不 tick，避免多窗口各自跑一份导致「世界时间翻倍」。
  *
  * 注意不能用 `DefaultStage` 代替 `Stage`：DefaultStage 是"默认容器"注册，
  * 与 DefaultWindowContainer 互斥（启动即 IllegalStateException）。
- *
- * HUD 有两份（planar + 场景内 AttachmentPanel）：模拟器靠 planar（AttachmentPanel
- * 随 SPR 冻结），真机若 planar 窗口在 Full Space 不显示则靠场景内那份。
- * 两份都走 [com.spatialfab.app.game.BreathApp] 单例，操作同源不冲突。
  */
 fun mainApp(scope: SpatialAppScope) =
     with(scope) {
         DefaultWindowContainer {
             PicoTheme { HomePage() }
+        }
+
+        WindowContainer(
+            id = ALBUM_WINDOW_ID,
+            form = Form.Volumetric,
+            defaultSize = WindowContainerSize(width = 1100.dp, height = 1300.dp, depth = 260.dp),
+            resizeType = ContainerResizeType.ContentSize,
+            worldScale = WorldScale.Dynamic,
+            enableMaterialBackground = false,
+        ) {
+            PicoTheme { RelicAlbum() }
         }
 
         Stage(

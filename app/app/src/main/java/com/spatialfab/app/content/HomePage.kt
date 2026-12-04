@@ -1,13 +1,21 @@
 package com.spatialfab.app.content
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.pico.spatial.ui.design.PicoTheme
+import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
+import com.spatialfab.app.ALBUM_WINDOW_ID
 import com.spatialfab.app.game.BreathApp
+import com.spatialfab.app.game.EventLog
+import com.spatialfab.app.game.RemoteCommands
 import com.spatialfab.app.game.RayDispatch
 import com.spatialfab.app.game.SpatialStage
 import com.spatialfab.app.game.VirtualAim
@@ -37,6 +45,13 @@ private const val AUTO_ROUND_STEP_MS = 1500L
 fun HomePage() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val navigator = LocalSpatialNavigator.current
+    // 多窗口入口：打开遗物手账体积窗（独立 Activity，只读 BreathApp 单例）
+    val openAlbum = {
+        navigator.openWindowContainer(id = ALBUM_WINDOW_ID, tag = null, bundle = null)
+        EventLog.windowOpened(ALBUM_WINDOW_ID)
+        Unit
+    }
     // Stage 不随应用自动打开（DSL 只是登记）：自动化入口 / HUD 按钮显式 open
     LaunchedEffect(Unit) {
         val intent = (context as? Activity)?.intent
@@ -66,6 +81,20 @@ fun HomePage() {
             }
         }
     }
+    // adb 遥控打开手账：navigator 是 CompositionLocal，只能在这里读
+    DisposableEffect(context, openAlbum) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context, intent: Intent) {
+                if (intent.action == RemoteCommands.ACTION_ALBUM) openAlbum()
+            }
+        }
+        context.registerReceiver(
+            receiver,
+            IntentFilter(RemoteCommands.ACTION_ALBUM),
+            Context.RECEIVER_EXPORTED,
+        )
+        onDispose { context.unregisterReceiver(receiver) }
+    }
     DisposableEffect(Unit) {
         // 只回收平面音效；空间音频的生命周期跟着 Stage（BreathSpace）走
         onDispose { BreathApp.audio.release() }
@@ -91,6 +120,7 @@ fun HomePage() {
             stageAlive = SpatialStage.alive,
             stageResult = SpatialStage.lastResult,
             onEnterSpace = { scope.launch { SpatialStage.open(context) } },
+            onOpenAlbum = openAlbum,
         )
     }
 }

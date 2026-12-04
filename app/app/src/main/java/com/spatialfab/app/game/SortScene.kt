@@ -84,6 +84,16 @@ private val CRYSTAL_DEFS = listOf(
     Triple("水晶摆件 · 三", Vector3(0.45f, 0.17f, -0.80f), 0.12f),
 )
 
+/**
+ * 遗物名录（29 件 GLB 遗物 + 3 颗水晶 = 32），顺序即 [SortState.sortedSet] 的下标。
+ * 提到顶层是为了让「遗物手账」体积窗在没有 Stage / scene 时也能列出全部遗物——
+ * 每个 WindowContainer 是独立 Activity，不能假设另一个容器的场景对象存在。
+ */
+val RELIC_NAMES: List<String> =
+    (RELIC_DEFS.map { it.display } + CRYSTAL_DEFS.map { it.first }).also {
+        check(it.size == SortState.TOTAL_RELICS) { "遗物名录与 TOTAL_RELICS 不一致" }
+    }
+
 private class Relic(
     val entity: Entity,
     val home: Vector3,

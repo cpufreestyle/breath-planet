@@ -89,6 +89,11 @@ object EventLog {
         Log.i(TAG, "STAGE_OPEN $result")
     }
 
+    /** 打开第二/第三态窗口（遗物手账体积窗）——多窗口链路的现场证据。 */
+    fun windowOpened(id: String) {
+        Log.i(TAG, "WINDOW_OPEN id=$id")
+    }
+
     /** GLB 载入成功：耗时是现场最关心的数，同步载入会直接卡住首帧。 */
     fun modelLoaded(path: String, elapsedMs: Long) {
         Log.i(TAG, "MODEL_LOADED path=$path elapsedMs=$elapsedMs")

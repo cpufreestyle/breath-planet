@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
  * am broadcast -a com.spatialfab.app.AIM --ef yaw -5 --ef pitch -10
  * am broadcast -a com.spatialfab.app.TAP                       # 对准的东西拿起/装箱
  * am broadcast -a com.spatialfab.app.LIGHT --ef boost 2        # 灯光整体调亮 N 倍
+ * am broadcast -a com.spatialfab.app.ALBUM                     # 打开遗物手账体积窗（多窗口）
  */
 object RemoteCommands {
     const val ACTION_STAGE = "com.spatialfab.app.STAGE"
@@ -36,6 +37,7 @@ object RemoteCommands {
     const val ACTION_AIM = "com.spatialfab.app.AIM"
     const val ACTION_TAP = "com.spatialfab.app.TAP"
     const val ACTION_LIGHT = "com.spatialfab.app.LIGHT"
+    const val ACTION_ALBUM = "com.spatialfab.app.ALBUM"
 
     private val mainScope = CoroutineScope(Dispatchers.Main.immediate)
 
