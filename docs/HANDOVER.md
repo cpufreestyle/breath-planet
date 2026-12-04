@@ -1,6 +1,6 @@
 # 交接文档 · 清空 · MR（原 Breath Planet）
 
-> 更新：2026-12-04 21:00 · 仓库：https://github.com/cpufreestyle/breath-planet
+> 更新：2026-12-05 07:40 · 仓库：https://github.com/cpufreestyle/breath-planet
 > 面向：换到 Windows 电脑后继续开发 / 现场真机测试的人
 
 ## 零、先读这段（2026-12-04 重大变更）
@@ -16,12 +16,12 @@
 
 **明天真机测试用的是「清空 · MR」**。如果看到任何文档还在讲呼吸星球/点星，那是旧文档，以本文件为准。
 
-**明天要装的包（唯一正确的一个）**
+**今天要装的包（唯一正确的一个）**
 
 ```
 device-test/BreathPlanet-MR-device.apk
-45.6 MB · SHA256 405c14d9b35dcd6098d120e9a4062ab51d8bf8267e4913c69a591a092ecef7ed
-源版本 ef51f86（main，2026-12-04 18:25）
+45.6 MB · SHA256 d0dbae6b412b4b50ae0298ad54cc0417da74bd83d2a6bdd2f9d89abb9358e2b7
+源版本 b8baa4d（main，2026-12-05 07:30，含 PR #2 呼吸节拍）
 ```
 
 > ⚠️ `device-test/BreathPlanet.apk`（32.9MB，12-03 17:01）和 `device-test/MinimalXR.apk`
@@ -57,6 +57,7 @@ PICO Space Program 2026 参赛项目，**PICO Spatial 空间应用赛道**
 | **静音开关** | 「有声 · 点击静音」→「已静音 · 点击恢复」（`pico-cli interact` 实测翻转） |
 | 连续两轮 | 两次冷启动均 `sorted=32/32`，0 次 `FATAL EXCEPTION` |
 | 帧率（仅参考） | SPR FPS 16–66，`GPU 0%`，模拟器软件渲染，**不代表真机** |
+| **呼吸节拍（PR #2）** | `BREATH_METRO sorted=0 period=4.00 speed=1.000` → `sorted=31 period=16.40 speed=0.244`，`BREATH_PAD speed=… ok=true` |
 
 ### 未验证 ⚠️（只能真机做）
 
@@ -377,6 +378,8 @@ adb shell am broadcast -a com.spatialfab.app.SHELL --ef alpha 0.2
 2. 回来做**方案 B**（「呼吸 + 清空」真正的合体形态）
 3. 时间紧就只做**方案 A**（节拍层，改动小、可单独回滚）
 
-> ⚠️ **不要在真机测试前一晚改玩法**：`device-test/BreathPlanet-MR-device.apk`
-> （`405c14d9…`）已跑过两轮 32/32 + 27/27 单测 + 静音 + 多窗口，是已知可用版本；
-> 动代码会让哈希失效，还得重验一遍。
+> ✅ **方案 A 已由 PR #2 落地并合并**（`b8baa4d`）：`BreathMetronome.kt`，
+> 4 秒一呼一吸、每放下一件慢 0.4 秒，环境光 / 墙透明度 / `breath_pad` 播放速率同步放慢。
+> 模拟器实测 `BREATH_METRO period 4.00 → 16.40`、`BREATH_PAD speed ok=true`，
+> 32/32 单测（含 `BreathMetronomeTest` 5 个）+ 连续两轮 32/32 通过。
+> 旧包保留为 `device-test/BreathPlanet-MR-device-prev.apk`（`405c14d9…`）可随时回滚。

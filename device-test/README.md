@@ -1,13 +1,14 @@
 # 现场测试包 · PICO Space Pro（PICO OS 6）
 
-> **更新时间：2026-12-04 21:00**
+> **更新时间：2026-12-05 07:40**
 > **本目录只有 1 个包是明天要装的 —— 见下表第一行。**
 
 ## 装哪个包
 
 | 文件 | 大小 | 用不用 | 说明 |
 |---|---|---|---|
-| **`BreathPlanet-MR-device.apk`** | **45.6 MB** | ✅ **明天装这个** | 清空 · MR 主线，源版本 `ef51f86` |
+| **`BreathPlanet-MR-device.apk`** | **45.6 MB** | ✅ **装这个** | 清空 · MR 主线 + 呼吸节拍（PR #2），源版本 `b8baa4d` |
+| `BreathPlanet-MR-device-prev.apk` | 45.6 MB | ⬜ 回滚 | 节拍之前的已验证版本（`405c14d9…`），新版出问题就退回它 |
 | `BreathPlanet.apk` | 32.9 MB | ❌ 不要 | 呼吸星球时代旧包（12-03 17:01），玩法已废弃 |
 | `MinimalXR.apk` | 30.6 MB | ❌ 不要 | 呼吸星球时代的最小包 |
 | `BreathPlanetXR-pico.apk` | 65.6 MB | ⬜ 备选 | Godot/OpenXR 支线，不是主线 |
@@ -15,7 +16,7 @@
 
 ```bash
 # SHA256（校验用）
-405c14d9b35dcd6098d120e9a4062ab51d8bf8267e4913c69a591a092ecef7ed  BreathPlanet-MR-device.apk
+d0dbae6b412b4b50ae0298ad54cc0417da74bd83d2a6bdd2f9d89abb9358e2b7  BreathPlanet-MR-device.apk
 ```
 
 包名：`com.spatialfab.app`　入口：`com.spatialfab.app.platform.LaunchActivity`
