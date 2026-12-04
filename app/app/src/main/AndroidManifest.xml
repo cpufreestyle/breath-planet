@@ -2,6 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+        <!-- PICO 空间权限：IPointerSource 用 HandTrackingProvider 拿手部射线，
+             必须在清单声明；首次调用时系统会自动弹授权框，不需要 ActivityResult。
+             漏声明的话真机上拿不到位姿 → 无法拾取。 -->
+        <uses-permission android:name="com.pico.permission.HAND_TRACKING" />
+
         <application
         android:name=".platform.SpatialApplication"
         android:dataExtractionRules="@xml/data_extraction_rules"
