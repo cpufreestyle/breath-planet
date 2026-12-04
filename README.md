@@ -120,6 +120,36 @@ cd app && JAVA_HOME="..." ./gradlew :app:testDebugUnitTest
 | 排查日志 | `app/app/src/main/java/com/spatialfab/app/game/EventLog.kt` | `BREATH_*` 事件 |
 | 模拟器启动 | `scripts/emulator-win.ps1` | Vulkan ICD 修复 + 免注册表启动 |
 
+## 真机部署（PICO Space Pro · PICO OS 6）
+
+**只支持 Space Pro（OS 6）**。本项目用 PICO Spatial SDK（Kotlin），`minSdk 35`，
+在 PICO 4 Ultra（OS 5）上装不上。
+
+| 步骤 | 说明 |
+|---|---|
+| 安装 | `adb install -r app-debug.apk`，或头显内下载 ⚠️ 需允许未知来源 |
+| **首次启动** | 会弹**手部追踪**授权，**必须允许**——否则射线拿不到位姿、无法拾取 |
+| 一键自动验收 | `am start -n com.spatialfab.app/.platform.LaunchActivity --ez breath_auto_stage true --ez breath_auto_round true` |
+
+### 自动一轮有两条入口（保命线）
+
+planar 容器的 `HomePage` 一份、Stage 容器内的 `BreathSpace` 一份，共用进程级闸门
+`AutoRoundGate`，只有先到的那份执行。**即使真机 Full Space 下平面窗整层不加载、HUD 全黑，
+只要 3D 舞台起来就能自动跑完一轮并录屏**（已验证：`SORT_END sorted=32/32 elapsedSec=98`）。
+
+### 上手先看两条日志
+
+```bash
+adb logcat -v threadtime | grep BREATH_
+```
+
+| 日志 | 判读 |
+|---|---|
+| `HUD_MOUNT id=breath_hud state=attached` | HUD 实体已挂进 3D 场景；`state=missing` 说明 AttachmentPanel 没生成实体，HUD 会是黑的 → 直接走自动模式 |
+| `XR_READY ... raw=[none]` | 手柄/手势数据没到，查配对电量；`raw` 有值但 `poseAvailable=false` 是坐标转换失败；`poseAvailable=true` 射线通 |
+
+完整现场验收表见 [`docs/DEVICE-CHECKLIST.md`](docs/DEVICE-CHECKLIST.md)。
+
 ## 已知问题 / 未验证（如实记录）
 
 1. **真机手柄/手势射线路径（`RayPointerSource`）已实现但未在真机验证**——模拟器没有位姿源，自动化全靠固定锚点。
@@ -128,6 +158,7 @@ cd app && JAVA_HOME="..." ./gradlew :app:testDebugUnitTest
 4. update 回调是突发模式，dt 一度按 100ms/帧截断导致用时严重缩水（显示 14s、实际 ~100s）；已改为纯真实时钟不设上限，最终轮 elapsedSec=96 vs 墙钟 98s。
 5. 房间 GLB 里不是所有小物件都挂在 `item:*` 命名节点下（如木盒、布老虎），当前 29+3 件可拾；不能走动，钉在房间原点。
 6. 房间解析要 ~25 秒（模拟器 CPU），HUD 有「加载中」提示，回合开始有 0 件门槛兜底。
+7. **模拟器 `adb shell screencap` 抓的是 VST 摄像头视角，不渲染虚拟层**——截图里看不到 3D 内容与 HUD 本该叠加的层。因此**不能拿截图变化与否判断 3D 是否渲染**（本项目曾误用此法得出冻帧结论，已更正）。判断渲染请看 `pico-cli interact query` 或模拟器 Test Server 的 UI 通道。
 
 ## 许可
 

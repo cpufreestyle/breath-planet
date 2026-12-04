@@ -95,3 +95,25 @@ SPR-Backend: ======blitTexture: empty external image, skip blit src tex: 0x55161
 本机 NVIDIA 为联想 OEM 精简包（无 `nvoglvk64.dll`），`HKLM\SOFTWARE\Khronos\Vulkan\Drivers` 为空。若官方判断是 OEM 驱动问题，请告知需要哪一项具体能力（如某个 Vulkan extension / ICD 注册项），我方可配合验证。
 
 我方并不要求官方立即修复，只需要一个明确结论：**这是环境限制还是待修复的 bug**。因为参赛提交（PICO Space Program，12/19 截止）需要提前判断是否要改走真机路线。
+
+---
+
+# 追加更正（工单提交后补充，请一并阅读）
+
+> 以下内容请作为 **#14404 的更正说明** 追加到工单。
+
+关于原报告中「最小复现」一节，我校正一处**方法性错误**：
+
+**原表述**：间隔 3 秒的两张 `adb shell screencap` 截图 MD5 完全相同，逐像素差异 0，据此判断 3D 图层冻结。
+
+**更正**：该证据**无效**。PICO Emulator 的 `screencap` 抓取的是 **VST 摄像头视角，不渲染虚拟层**，因此截图本身就不包含 SpatialView 的 3D 内容；两张图相同只能说明模拟环境是静止的，不能推出 3D 图层冻结。
+
+**修正后仍然成立的观察**：
+
+1. `update` 回调持续执行、ECS 组件（`TransformComponent` / `entity.enabled` / 灯光）每帧都被正确写入——日志可证（`MINIMAL_ TICK frame` 0 → 1140+，位置值逐帧变化）。
+2. `SPR-Backend: ======blitTexture: empty external image, skip blit src tex` 持续约每 0.3 秒一条——这是引擎侧日志，不受截图方法影响。
+3. 2D Compose 容器（planar / Volumetric）功能完全正常。
+
+**结论调整**：问题的客观证据收敛为「ECS 每帧更新 + SPR 反复 skip blit」这两条日志事实；「屏幕上是否冻结」在模拟器上缺少可靠观测手段，我方将以真机结果作为最终判据。
+
+需要我方补充的材料（如 `pico-cli interact query` 输出、Test Server UI 截图）请告知，可立即提供。
