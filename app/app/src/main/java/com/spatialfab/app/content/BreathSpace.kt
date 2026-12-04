@@ -34,6 +34,7 @@ import com.spatialfab.app.game.SpatialAudioBus
 import com.spatialfab.app.game.SpatialStage
 import com.spatialfab.app.game.VirtualAim
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -90,15 +91,18 @@ fun BreathSpace() {
 
     // GLB 解码在 IO 线程独立于帧管线：即使模拟器上 Stage 帧回调冻结，加载也能完成，
     // 帧恢复后 update 里直接挂载。合并时误删过这段，房间/遗物会永远不出现。
+    //
+    // 房间与三颗水晶并行解码：串行时是 91.7 + 6.5 + 4.7 + 4.4 ≈ 107s，
+    // 并行后总耗时约等于最慢的那一个（房间），省掉后面三段的串行等待。
     LaunchedEffect(Unit) {
-        val loaded = withContext(Dispatchers.IO) {
-            scene.loadModel(context, ROOM_MODEL_PATH) to
-                CRYSTAL_MODEL_PATHS.mapIndexedNotNull { slot, path ->
-                    scene.loadModel(context, path)?.let { slot to it }
-                }
+        val roomJob = async(Dispatchers.IO) { scene.loadModel(context, ROOM_MODEL_PATH) }
+        val crystalJob = async(Dispatchers.IO) {
+            CRYSTAL_MODEL_PATHS.mapIndexedNotNull { slot, path ->
+                scene.loadModel(context, path)?.let { slot to it }
+            }
         }
-        pendingRoom = loaded.first
-        pendingCrystals = loaded.second
+        pendingRoom = roomJob.await()
+        pendingCrystals = crystalJob.await()
     }
 
     DisposableEffect(Unit) {
