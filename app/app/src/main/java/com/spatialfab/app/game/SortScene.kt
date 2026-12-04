@@ -143,6 +143,9 @@ class SortScene {
     // 外部触发器设置的灯光倍率，reset 与结尾动画都保持它
     private var lightBoost = 1f
 
+    // 装箱进度 0..1。呼吸节拍在这条基线上起伏，不另写一套亮度。
+    private var progressRatio = 0f
+
     fun relicCount(): Int = relics.count { it != null }
 
     fun relicName(index: Int): String =
@@ -338,7 +341,7 @@ class SortScene {
         sun?.components?.set(DirectionalLightComponent(Color4(1f, 1f, 1f, 1f), 1.5f * boost))
         lampFar?.components?.set(PointLightComponent(Color4(1f, 0.88f, 0.72f, 1f), 350f * boost, 14f))
         lampNear?.components?.set(PointLightComponent(Color4(1f, 0.88f, 0.72f, 1f), 120f * boost, 14f))
-        env?.scale = envScaleHome * boost
+        env?.scale = envBaseline()
         Log.i("BREATH_", "LIGHT_SET boost=$boost")
     }
 
@@ -354,9 +357,10 @@ class SortScene {
     fun applyProgress(sorted: Int, total: Int) {
         if (total <= 0) return
         val ratio = (sorted.toFloat() / total).coerceIn(0f, 1f)
+        progressRatio = ratio
 
-        // 环境光 1.0 → 0.52
-        env?.scale = envScaleHome * lightBoost * (1f - 0.48f * ratio)
+        // 环境光 1.0 → 0.52。呼吸节拍下一帧会在这条基线上轻轻抬一下。
+        env?.scale = envBaseline()
 
         // 太阳温和衰减，只留一点方向感
         sun?.components?.set(
@@ -379,6 +383,26 @@ class SortScene {
                 PointLightComponent(Color4(1f, 0.88f, 0.72f, 1f), 120f * lightBoost * nearFactor, 14f),
             )
         }
+    }
+
+    /** 进度压暗之后的环境光，呼吸起伏和调光广播都乘在它上面。 */
+    private fun envBaseline(): Float =
+        envScaleHome * lightBoost * (1f - 0.48f * progressRatio)
+
+    /**
+     * 呼吸节拍的一帧。只动环境光和墙透明度，不改灯的熄灭进度，也不碰整理状态。
+     * 结尾关灯开始后让路，避免和 [tickAnims] 的三段收尾抢同一盏环境光。
+     */
+    fun applyBreath(envLift: Float, alphaLift: Float) {
+        if (endingT >= 0f) return
+        env?.scale = envBaseline() * (1f + envLift)
+        shell.pulseAroundBase(alphaLift)
+    }
+
+    /** 回合结束：墙回到基准透明度。结尾动画已经接管环境光时不去改它。 */
+    fun releaseBreath() {
+        shell.pulseAroundBase(0f)
+        if (endingT < 0f) env?.scale = envBaseline()
     }
 
     private fun attachRelics(roomHolder: Entity) {

@@ -33,6 +33,9 @@ object BreathApp {
     var scene: SortScene? = null
         private set
 
+    /** 呼吸节拍。只在回合进行时推进，不写入 [SortState]。 */
+    private val breath = BreathMetronome()
+
     /** Stage 销毁时置 null，避免残留引用持有已销毁的实体。 */
     fun bindScene(target: SortScene?) {
         scene = target
@@ -64,6 +67,7 @@ object BreathApp {
 
     fun tick(dt: Float) {
         update(state.tickSort(dt))
+        driveBreath(dt)
     }
 
     fun start() {
@@ -73,6 +77,7 @@ object BreathApp {
         update(fresh)
         placementMap = emptyMap()
         scene?.reset()
+        breath.reset()
         spatial?.startPad()
         if (spatial?.playRoundStart() != true) audio.playRoundStart()
     }
@@ -137,6 +142,30 @@ object BreathApp {
                     sortInto(state.sortedCount % SortBox.values().size, source)
                 }
         }
+    }
+
+    /**
+     * 回合中的呼吸。件数来自已经算完的状态，这里只驱动光、墙和 breath_pad 速率。
+     * 不在整理中就回到基准，自动一轮的确认节奏不受影响。
+     */
+    private fun driveBreath(dt: Float) {
+        if (state.phase != Phase.Sorting) {
+            if (breath.active) {
+                breath.reset()
+                scene?.releaseBreath()
+            }
+            return
+        }
+        if (breath.noteSorted(state.sortedCount)) {
+            val speed = breath.playbackSpeed()
+            spatial?.setPadSpeed(speed)
+            EventLog.breathMetro(breath.sorted, breath.periodSec(), speed)
+        }
+        val lift = breath.advance(dt)
+        scene?.applyBreath(
+            envLift = BreathMetronome.envLift(breath.sorted, lift),
+            alphaLift = BreathMetronome.alphaLift(breath.sorted, lift),
+        )
     }
 
     private fun logTransition(before: SortState, after: SortState) {

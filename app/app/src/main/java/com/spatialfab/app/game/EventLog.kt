@@ -141,6 +141,14 @@ object EventLog {
         Log.i(TAG, "SHELL_ALPHA alpha=$alpha")
     }
 
+    /** 呼吸节拍换档：每放下一件慢一档，速率是 breath_pad 相对 4 秒原速的播放速度。 */
+    fun breathMetro(sorted: Int, periodSec: Float, speed: Float) {
+        Log.i(
+            TAG,
+            "BREATH_METRO sorted=$sorted period=${"%.2f".format(periodSec)} speed=${"%.3f".format(speed)}",
+        )
+    }
+
     /** 空间感知（平面扫描）的状态。模拟器上会是 START_FAILED 或一直无地面，属正常。 */
     fun anchorState(action: String, state: String, planes: Int) {
         Log.i(TAG, "ANCHOR_STATE action=$action state=$state planes=$planes")
