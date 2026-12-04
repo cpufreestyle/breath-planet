@@ -27,6 +27,8 @@ import kotlinx.coroutines.launch
  * am broadcast -a com.spatialfab.app.TAP                       # 对准的东西拿起/装箱
  * am broadcast -a com.spatialfab.app.LIGHT --ef boost 2        # 灯光整体调亮 N 倍
  * am broadcast -a com.spatialfab.app.ALBUM                     # 打开遗物手账体积窗（多窗口）
+ * am broadcast -a com.spatialfab.app.SHELL --ef alpha 0.2     # 墙透明度 0..1（1=全不透明）
+ * am broadcast -a com.spatialfab.app.SHELL --ez restore true  # 恢复不透明，做 A/B 对照
  */
 object RemoteCommands {
     const val ACTION_STAGE = "com.spatialfab.app.STAGE"
@@ -38,6 +40,7 @@ object RemoteCommands {
     const val ACTION_TAP = "com.spatialfab.app.TAP"
     const val ACTION_LIGHT = "com.spatialfab.app.LIGHT"
     const val ACTION_ALBUM = "com.spatialfab.app.ALBUM"
+    const val ACTION_SHELL = "com.spatialfab.app.SHELL"
 
     private val mainScope = CoroutineScope(Dispatchers.Main.immediate)
 
@@ -72,6 +75,18 @@ object RemoteCommands {
                         BreathApp.scene?.setLightBoost(boost)
                         Log.i("BREATH_", "REMOTE light boost=$boost scene=${BreathApp.scene != null}")
                     }
+                    ACTION_SHELL -> {
+                        // 墙透明度实时调：真机窗口只有 7 天，现场调比重编译值钱
+                        val scene = BreathApp.scene
+                        if (scene == null) {
+                            Log.i("BREATH_", "REMOTE shell ignored (scene not ready)")
+                        } else if (intent.getBooleanExtra("restore", false)) {
+                            scene.shell.restore()
+                        } else {
+                            val alpha = intent.getFloatExtra("alpha", RoomShell.DEFAULT_ALPHA)
+                            scene.shell.setAlpha(alpha)
+                        }
+                    }
                 }
             }
         }
@@ -84,6 +99,7 @@ object RemoteCommands {
             addAction(ACTION_AIM)
             addAction(ACTION_TAP)
             addAction(ACTION_LIGHT)
+            addAction(ACTION_SHELL)
         }
         context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
     }

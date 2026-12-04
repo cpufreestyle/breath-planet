@@ -125,4 +125,19 @@ object EventLog {
     fun modelMaterials(name: String, materials: Int) {
         Log.i(TAG, "MODEL_MATERIALS name=$name materials=$materials")
     }
+
+    /**
+     * 壳体透光已应用：处理了多少节点 / 材质 / 隐藏节点，当前透明度。
+     *
+     * nodes 明显少于预期（TRANSPARENT 36 + HIDE 8 = 44）说明 GLB 结构变了，
+     * 或者房间模型没挂上——真机上先看这一条。
+     */
+    fun shellApplied(nodes: Int, materials: Int, hidden: Int, alpha: Float) {
+        Log.i(TAG, "SHELL_APPLIED nodes=$nodes materials=$materials hidden=$hidden alpha=$alpha")
+    }
+
+    /** 壳体透明度被实时调整（真机上用广播调参）。 */
+    fun shellAlpha(alpha: Float) {
+        Log.i(TAG, "SHELL_ALPHA alpha=$alpha")
+    }
 }

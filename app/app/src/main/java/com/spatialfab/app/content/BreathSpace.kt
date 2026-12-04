@@ -29,6 +29,7 @@ import com.spatialfab.app.game.EventLog
 import com.spatialfab.app.game.ROOM_MODEL_PATH
 import com.spatialfab.app.game.RayDispatch
 import com.spatialfab.app.game.RayPointerSource
+import com.spatialfab.app.game.RoomShell
 import com.spatialfab.app.game.SortScene
 import com.spatialfab.app.game.SpatialAudioBus
 import com.spatialfab.app.game.SpatialStage
@@ -217,7 +218,9 @@ fun BreathSpace() {
             // 没有它，稳定的场景不会再触发 update（官方 add-3d-content 文档的约定）。
             framePulse += 1f
             pendingRoom?.let {
-                scene.attachRoom(it)
+                // 墙透明度可由启动参数覆盖（--ef breath_shell_alpha 0.2），真机上换 alpha 重启即可对比
+                val alpha = (context as? Activity)?.intent?.getFloatExtra(EXTRA_SHELL_ALPHA, -1f) ?: -1f
+                scene.attachRoom(it, if (alpha >= 0f) alpha else RoomShell.DEFAULT_ALPHA)
                 BreathApp.syncTotal(scene.relicCount())
                 EventLog.itemListed(scene.relicCount())
                 pendingRoom = null

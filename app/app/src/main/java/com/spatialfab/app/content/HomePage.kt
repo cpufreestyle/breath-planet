@@ -31,6 +31,12 @@ const val EXTRA_AUTO_ROUND = "breath_auto_round"
 /** 带上这个 extra 启动 = 房间就绪后把灯光整体调亮 N 倍（--ef breath_light 2），首帧即生效。 */
 const val EXTRA_LIGHT = "breath_light"
 
+/**
+ * 带上这个 extra 启动 = 墙透明度（--ef breath_shell_alpha 0.2，0..1）。
+ * 1 = 完全不透明（原始的"不透明盒子"），0 = 全透明。
+ */
+const val EXTRA_SHELL_ALPHA = "breath_shell_alpha"
+
 /** 带上这个 extra 启动 = 直接打开遗物手账体积窗（多窗口取证用）。 */
 const val EXTRA_OPEN_ALBUM = "breath_open_album"
 

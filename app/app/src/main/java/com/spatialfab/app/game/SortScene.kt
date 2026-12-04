@@ -206,8 +206,20 @@ class SortScene {
             null
         }
 
-    /** 把房间挂上舞台并建好灯光；遗物在房间子树里就地找出来挂碰撞。 */
-    fun attachRoom(model: Entity) {
+    /**
+     * 房间壳体透光器：把墙 / 天花板改成半透明，让真房间从墙后透进来。
+     *
+     * 见 [RoomShell]。透明度可在真机上用广播实时调（`com.spatialfab.app.SHELL`），
+     * 不用重打包——真机窗口只有 7 天，现场调比重编译值钱。
+     */
+    val shell = RoomShell()
+
+    /**
+     * 把房间挂上舞台并建好灯光；遗物在房间子树里就地找出来挂碰撞。
+     *
+     * @param shellAlpha 墙 / 天花板透明度 0..1（1 = 不透明）
+     */
+    fun attachRoom(model: Entity, shellAlpha: Float = RoomShell.DEFAULT_ALPHA) {
         val holder = Entity().apply {
             setName("Model_room")
             components.set(
@@ -241,6 +253,8 @@ class SortScene {
 
         attachRelics(holder)
         spawnBoxes()
+        // 壳体透光：墙 / 天花板改半透明，真房间从墙后透进来（"嵌在现实里的房间"）
+        shell.apply(holder, shellAlpha)
         val touched = IntArray(1)
         countMaterials(holder, touched)
         EventLog.modelMaterials("room", touched[0])

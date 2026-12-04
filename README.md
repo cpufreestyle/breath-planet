@@ -4,6 +4,35 @@
 
 比赛用 demo 范围（有意砍掉）：双手 IK、走动（玩家钉在房间原点）、40 件全量（用 32 件）。手账叙事以**遗物手账体积窗**的形式保留（见下）。
 
+## 「在现实房间里放进去一间别人的房间」
+
+房间 GLB 的墙 / 天花板 / 门窗框原本全是 `OPAQUE`（147 个材质里只有窗玻璃是半透明），
+真机上真实房间只能从三扇小窗看进来，其余全被挡——那和纯 VR 没区别，"为什么必须是 MR"
+这个问题会被评委当场问住。
+
+**改造方式（纯材质，不动资产）**：把壳体节点的材质改成 `BlendingMode.TRANSPARENT` + 可调
+`opacity`，真房间就从墙后透进来；零厚度的窗外景片与墙上的平面挂画直接隐藏（墙透明后它们
+若还在，就是"悬在真实房间里的画"，而这扇旧窗户本该通向的是你家真房间）。地板 / 地毯 /
+窗玻璃 / 墙上的小摆件保持不透明——房间要有实体感，遗物要有立足处。
+
+| 文件 | 作用 |
+|---|---|
+| `game/RoomShell.kt` | 透光逻辑：材质改写、隐藏平面装饰、实时调参 |
+| `game/RoomShellNodes.kt` | 节点分组，**由脚本生成勿手改** |
+| `scripts/glb_shell_groups.py` | 从 `room.glb` 推导分组（`--write` 生成 / `--check` 校验） |
+
+**真机上实时调透明度**（不用重打包）：
+
+```bash
+adb shell am broadcast -a com.spatialfab.app.SHELL --ef alpha 0.2   # 0..1，1=全不透明
+adb shell am broadcast -a com.spatialfab.app.SHELL --ez restore true # 恢复不透明做 A/B 对照
+```
+
+**启动参数**：`--ef breath_shell_alpha 0.2` 覆盖默认透明度（默认 0.28）。
+
+**现场取证**：`adb logcat | grep BREATH_` 看 `SHELL_APPLIED nodes=44 materials=36 hidden=8 alpha=0.28`；
+节点数明显少于 44 说明 GLB 结构变了或房间没挂上。
+
 ## 三态容器（对应官方「多窗口是基本要求」）
 
 | 容器 | 内容 | 入口 |
