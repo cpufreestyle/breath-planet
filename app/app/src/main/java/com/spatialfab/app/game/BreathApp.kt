@@ -117,6 +117,8 @@ object BreathApp {
             source = source,
         )
         scene?.dropInto(item, box)
+        // 空间随进度变暗：让 32 次装箱每一次都有环境反馈，而不是只在结尾突变
+        scene?.applyProgress(next.sortedCount, next.total)
         return true
     }
 

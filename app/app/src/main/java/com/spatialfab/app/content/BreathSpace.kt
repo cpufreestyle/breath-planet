@@ -249,6 +249,7 @@ fun BreathSpace() {
                     "BREATH_",
                     "SPACE_TICK frame=$frame poseAvailable=${pose != null} raySet=${ray != null} phase=${state.phase} " +
                         "carried=${state.carried} sorted=${state.sortedCount}/${state.total} " +
+                        "env=${scene.envScaleNow()} " +
                         "spatialAudio=${spatialAudio.ready} plays=${spatialAudio.plays} " +
                         "error=${spatialAudio.lastError}",
                 )

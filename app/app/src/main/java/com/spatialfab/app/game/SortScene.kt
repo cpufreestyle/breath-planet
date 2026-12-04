@@ -260,6 +260,45 @@ class SortScene {
         Log.i("BREATH_", "LIGHT_SET boost=$boost")
     }
 
+    /**
+     * 按装箱进度渐进调光：让空间在整理过程中持续变化，而不是只在结尾突变。
+     *
+     * 背景：32 次装箱如果环境一动不动，玩家只会看到数字在跳，会觉得
+     * "这个空间是死的"。这里按比例压低环境光与两盏屋灯——装到一半抬头，
+     * 屋子应该明显暗了一截。真正熄灭仍交给 [startEnding] 的收尾三段。
+     *
+     * 全部系数乘在 [lightBoost] 之上，验收用的整体调亮依然成立。
+     */
+    fun applyProgress(sorted: Int, total: Int) {
+        if (total <= 0) return
+        val ratio = (sorted.toFloat() / total).coerceIn(0f, 1f)
+
+        // 环境光 1.0 → 0.52
+        env?.scale = envScaleHome * lightBoost * (1f - 0.48f * ratio)
+
+        // 太阳温和衰减，只留一点方向感
+        sun?.components?.set(
+            DirectionalLightComponent(Color4(1f, 1f, 1f, 1f), 1.5f * lightBoost * (1f - 0.35f * ratio)),
+        )
+
+        // 远处灯：前 16 件线性降到熄灭
+        val farFactor = if (ratio < 0.5f) 1f - ratio / 0.5f else 0f
+        lampFar?.apply {
+            enabled = farFactor > 0.02f
+            components.set(
+                PointLightComponent(Color4(1f, 0.88f, 0.72f, 1f), 350f * lightBoost * farFactor, 14f),
+            )
+        }
+
+        // 近处灯：撑到 75% 才开始衰减，保证中段还看得清手里那件
+        val nearFactor = if (ratio < 0.75f) 1f else 1f - (ratio - 0.75f) / 0.25f * 0.65f
+        lampNear?.apply {
+            components.set(
+                PointLightComponent(Color4(1f, 0.88f, 0.72f, 1f), 120f * lightBoost * nearFactor, 14f),
+            )
+        }
+    }
+
     private fun attachRelics(roomHolder: Entity) {
         RELIC_DEFS.forEachIndexed { i, def ->
             val entity = findNamed(roomHolder, "item:${def.name}")
@@ -370,6 +409,9 @@ class SortScene {
         }
     }
 
+    /** 当前环境光强度（供日志取证：验证渐进调光真的在跟着装箱进度走）。 */
+    fun envScaleNow(): Float = env?.scale ?: -1f
+
     /** 空间音频的收音源：把环境声挂在 root 上由调用方设置。 */
     fun audioRoot(): Entity = root
 
@@ -464,7 +506,8 @@ class SortScene {
         carried = null
         carriedIndex = -1
         endingT = -1f
-        env?.scale = envScaleHome * lightBoost
+        // applyProgress 改过灯的强度，重玩必须一并复位，否则第二轮一开局就是暗的
+        applyProgress(0, relics.size)
         sun?.enabled = true
         lampNear?.enabled = true
         lampFar?.enabled = true
