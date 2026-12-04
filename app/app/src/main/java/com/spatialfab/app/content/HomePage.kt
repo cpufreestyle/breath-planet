@@ -31,6 +31,9 @@ const val EXTRA_AUTO_ROUND = "breath_auto_round"
 /** 带上这个 extra 启动 = 房间就绪后把灯光整体调亮 N 倍（--ef breath_light 2），首帧即生效。 */
 const val EXTRA_LIGHT = "breath_light"
 
+/** 带上这个 extra 启动 = 直接打开遗物手账体积窗（多窗口取证用）。 */
+const val EXTRA_OPEN_ALBUM = "breath_open_album"
+
 /** 自动一轮里每次「拿起 / 装箱」之间的间隔（毫秒）。 */
 private const val AUTO_ROUND_STEP_MS = 1500L
 
@@ -51,6 +54,13 @@ fun HomePage() {
         navigator.openWindowContainer(id = ALBUM_WINDOW_ID, tag = null, bundle = null)
         EventLog.windowOpened(ALBUM_WINDOW_ID)
         Unit
+    }
+    // 自动化取证：启动参数直接打开手账（广播在 FullSpace 下 planar 接收器可能已销毁）
+    LaunchedEffect(Unit) {
+        EventLog.windowOpened("HomePage_composed")
+        if ((context as? Activity)?.intent?.getBooleanExtra(EXTRA_OPEN_ALBUM, false) == true) {
+            openAlbum()
+        }
     }
     // Stage 不随应用自动打开（DSL 只是登记）：自动化入口 / HUD 按钮显式 open
     LaunchedEffect(Unit) {

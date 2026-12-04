@@ -18,6 +18,8 @@ import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.core.platform.SpatialBuild
 import com.pico.spatial.ui.foundation.content.SpatialView
+import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
+import com.spatialfab.app.ALBUM_WINDOW_ID
 import com.spatialfab.app.game.AimRay
 import com.spatialfab.app.game.BreathApp
 import com.spatialfab.app.game.CRYSTAL_MODEL_PATHS
@@ -85,6 +87,15 @@ fun BreathSpace() {
         }
     }
 
+    // FullSpace 下 planar 容器往往不 compose，真正的 HUD 是场景内这份 AttachmentPanel。
+    // 手账入口必须在这里也挂一份，否则按钮看得见但点不动。
+    val albumNavigator = LocalSpatialNavigator.current
+    val openAlbum = {
+        albumNavigator.openWindowContainer(id = ALBUM_WINDOW_ID, tag = null, bundle = null)
+        EventLog.windowOpened(ALBUM_WINDOW_ID)
+        Unit
+    }
+
     SpatialView(
         attachments = {
             AttachmentPanel(HUD_ID, size = IntSize(1400, 900)) {
@@ -103,6 +114,7 @@ fun BreathSpace() {
                     },
                     onAimTurn = { dyaw, dpitch -> VirtualAim.turn(dyaw, dpitch) },
                     audioMode = if (BreathApp.spatial?.ready == true) "空间音频" else "平面音效",
+                    onOpenAlbum = openAlbum,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

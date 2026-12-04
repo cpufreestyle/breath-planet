@@ -30,7 +30,10 @@ JAVA_HOME="C:\Program Files\Microsoft\jdk-17.0.18.8-hotspot" ./gradlew assembleD
 模拟器必须经 `scripts/emulator-win.ps1` 启动（本机无注册表 Vulkan ICD，直接拉起 `emulator.exe` 会在一分钟内自杀；脚本从 DriverStore 取真 ICD 挂给模拟器进程）：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/emulator-win.ps1 -Avd BreathPlanet_AVD
+powershell -ExecutionPolicy Bypass -File scripts/emulator-win.ps1 -Avd Pico
+# Windows 本机 AVD 实际名是 Pico（picoAvdConfig/avd/Pico_avd）；
+# M0 报告里的 BreathPlanet_AVD 是 macOS 那台机器的名字，Windows 上不存在，
+# 用错名字会弹「The data folder for Android Virtual Device ... was not found」。
 adb install -r app/app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n com.spatialfab.app/.platform.LaunchActivity --ez breath_auto_stage true --ez breath_auto_round true
 ```

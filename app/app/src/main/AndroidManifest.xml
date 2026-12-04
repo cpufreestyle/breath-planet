@@ -22,17 +22,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- 注意：不能同时声明 windowcontainer.id 和 stage.id（SDK 校验直接报错）。
-                 Stage 3D 由 DSL 注册 + LaunchActivity openStage 兜底打开，这里只留 planar HUD。
-                 模拟器上 planar 窗口还是帧管线起搏器（SPR 冻结会停掉 Stage 的帧回调） -->
-
-            <!-- planar 容器放 HUD；模拟器上它还是帧管线起搏器（SPR 冻结会停掉 Stage 的帧回调） -->
-            <meta-data android:name="pico.spatial.windowcontainer.id" android:value="BreathHudWindow"/>
-            <meta-data android:name="pico.spatial.windowcontainer.style" android:value="1"/>
-            <meta-data android:name="pico.spatial.windowcontainer.defaultsize" android:value="1080x640"/>
-            <meta-data android:name="pico.spatial.windowcontainer.defaultsize.unit" android:value="dp"/>
-            <!-- 关掉默认的不透明 Material 面板背景，HUD 卡片自带背景 -->
-            <meta-data android:name="pico.spatial.windowcontainer.materialbackground" android:value="0"/>
+            <!-- SDK 校验：windowcontainer.id 与 stage.id 不能同时声明，否则
+                 "Failed to register spatial containers ... IllegalStateException"，
+                 全部容器都注册失败（包括 HUD 和手账）。
+                 只在这里声明 Stage；planar HUD 与遗物手账体积窗都由 Main.kt 的 DSL 注册。 -->
 
             <!-- Full Space 才拿得到手柄/手势射线（真机结论） -->
             <meta-data android:name="pico.spatial.stage.id" android:value="BreathPlanetStage"/>
