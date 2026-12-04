@@ -150,6 +150,33 @@ adb logcat -v threadtime | grep BREATH_
 
 完整现场验收表见 [`docs/DEVICE-CHECKLIST.md`](docs/DEVICE-CHECKLIST.md)。
 
+## 加载性能（房间 GLB）
+
+`room.glb` 原来 **22.3MB / 510,162 三角面**，模拟器上加载要 **91.7 秒**——
+其中 499,864 面属于一个巨型 mesh（柜内静物 `item:wooden-box` / `item:cloth-tiger`，
+玩家不交互、不在 32 件清单里），而真正能交互的 29 件遗物合计只有约 6,800 面。
+
+| | 优化前 | 优化后 |
+|---|---|---|
+| 文件大小 | 22.3 MB | **8.6 MB** |
+| 三角面 | 510,162 | **60,284**（降 88.2%） |
+| room.glb 加载 | 91.7 s | **20.7 s** |
+| 到全部就位（含三颗水晶） | ≈107 s（串行） | **≈20 s**（并行） |
+
+两个手段：
+
+- **减面**（`scripts/glb_optimize.py`）：只对 >50k 面的 mesh 做 COLLAPSE，
+  不 join、不改名、不动层级——代码靠 `item:<name>` 节点名找遗物，必须保住。
+  校验 31 个 `item:` 节点全部保留，`ITEM_LISTED count=32` 照常。
+- **并行解码**（`BreathSpace`）：房间与三颗水晶同时在 IO 线程解，总耗时≈最慢的一个。
+
+顺带修了一个隐蔽问题：原 `room.glb` 的 JSON chunk 用 `0x00` 填充，
+而 GLB 规范要求 `0x20` 空格，导致 Blender / glTF 工具直接报
+`Bad glTF: json error: Extra data` 而无法处理（PICO SDK 宽容所以一直没暴露）。
+`scripts/fix_glb_padding.py` 修掉了。
+
+> 模拟器是 x86 模拟 + 软件渲染，真机（3nm 骁龙至尊）应显著更快，实测待补。
+
 ## 已知问题 / 未验证（如实记录）
 
 1. **真机手柄/手势射线路径（`RayPointerSource`）已实现但未在真机验证**——模拟器没有位姿源，自动化全靠固定锚点。
