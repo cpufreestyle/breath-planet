@@ -1,10 +1,29 @@
 # 清空 · MR（breath-planet）
 
-把《清空》的核心玩法搬进 PICO MR 的垂直切片：注视遗物 → 拿起 → 放入 **留下 / 捐赠 / 回收 / 丢弃** 四只箱子 → 32 件全部装箱 → 灯光变暗收尾。
+> **PICO Space Program 2026 · PICO Spatial 空间应用赛道**
+> 一个人在四十七年前走了，留下一间屋子。你站在自己家的客厅里，
+> 面前浮着他住过的那间旧房间——墙是半透明的，你家的真房间就在墙后透进来。
+> 注视拿起他的三十二件遗物，分进四只箱子：**留下 / 捐赠 / 回收 / 丢弃**。
+> 每放进去一件，屋子就暗一分。三十二件放完，灯全灭。
+
+| | |
+|---|---|
+| 赛道 | **PICO Spatial 空间应用**（Kotlin + PICO Spatial SDK 6.3.4） |
+| 真机包 | [Release v0.3.0-floor-anchor](https://github.com/hhhh124hhhh/breath-planet/releases) |
+| 构建 | `cd app && JAVA_HOME="..." ./gradlew assembleDebug -q` |
+| 许可 | MIT |
+
+> **迭代说明**：《清空》原为网页版 2D 作品，赛期内完成空间化升级（原生空间应用 /
+> 三态容器 / 壳体透光 / 地面锚定 / 性能优化 88%）。详见
+> [`docs/SUBMISSION-CHECKLIST.md`](docs/SUBMISSION-CHECKLIST.md) §三。
 
 比赛用 demo 范围（有意砍掉）：双手 IK、走动（玩家钉在房间原点）、40 件全量（用 32 件）。手账叙事以**遗物手账体积窗**的形式保留（见下）。
 
 ## 「在现实房间里放进去一间别人的房间」
+
+这是本作品的核心命题，也是「为什么必须是 MR 而不是纯 VR」的答案。实现分两步，缺一不可。
+
+### 第一步：让真房间透进来（材质改造）
 
 房间 GLB 的墙 / 天花板 / 门窗框原本全是 `OPAQUE`（147 个材质里只有窗玻璃是半透明），
 真机上真实房间只能从三扇小窗看进来，其余全被挡——那和纯 VR 没区别，"为什么必须是 MR"
@@ -15,23 +34,48 @@
 若还在，就是"悬在真实房间里的画"，而这扇旧窗户本该通向的是你家真房间）。地板 / 地毯 /
 窗玻璃 / 墙上的小摆件保持不透明——房间要有实体感，遗物要有立足处。
 
+### 第二步：让房间落在你的真实地板上（地面锚定）
+
+墙透了之后，房间如果还钉在世界原点（`ROOM_POSITION = (0,0,0)`），那它还是"贴在脸上"
+的盒子，不是"放在你家地板上"的屋子。所以接入 PICO 的语义平面感知：
+
+```
+PlaneTrackingManager.start() + subscribeAnchorUpdate
+  → 取朝上（HORIZONTAL_UPWARD）且语义为 FLOOR / UNKNOWN 的最大平面
+  → 用它的中心高度把房间落到玩家真实地板上
+```
+
+遗物与四只分类箱是房间的子节点，跟着一起落位。房间朝向保持不变（桌面墙在正前方，
+硬转会让人找不到方位）。
+
+> 空间感知**仅真机可用**（官方样例注明），模拟器上安静降级：房间留在原点，不崩不卡。
+> 需要 `com.picovr.permission.SPATIAL_DATA` 权限（见 `AndroidManifest.xml`）。
+
 | 文件 | 作用 |
 |---|---|
 | `game/RoomShell.kt` | 透光逻辑：材质改写、隐藏平面装饰、实时调参 |
 | `game/RoomShellNodes.kt` | 节点分组，**由脚本生成勿手改** |
 | `scripts/glb_shell_groups.py` | 从 `room.glb` 推导分组（`--write` 生成 / `--check` 校验） |
+| `game/RoomAnchor.kt` | 地面锚定：语义平面扫描 → 房间落到真实地板 |
 
-**真机上实时调透明度**（不用重打包）：
+**真机上实时调参**（不用重打包——真机窗口只有 7 天，现场调比重编译值钱）：
 
 ```bash
+# 墙透明度
 adb shell am broadcast -a com.spatialfab.app.SHELL --ef alpha 0.2   # 0..1，1=全不透明
 adb shell am broadcast -a com.spatialfab.app.SHELL --ez restore true # 恢复不透明做 A/B 对照
+
+# 地面锚定
+adb shell am broadcast -a com.spatialfab.app.ANCHOR                 # 打印扫描状态
+adb shell am broadcast -a com.spatialfab.app.ANCHOR --ez rescan true # 重启平面扫描
+adb shell am broadcast -a com.spatialfab.app.ANCHOR --ez reset true  # 放回原点做 A/B 对照
 ```
 
 **启动参数**：`--ef breath_shell_alpha 0.2` 覆盖默认透明度（默认 0.28）。
 
 **现场取证**：`adb logcat | grep BREATH_` 看 `SHELL_APPLIED nodes=44 materials=36 hidden=8 alpha=0.28`；
-节点数明显少于 44 说明 GLB 结构变了或房间没挂上。
+节点数明显少于 44 说明 GLB 结构变了或房间没挂上。锚定看 `ANCHOR_FLOOR` / `ANCHOR_APPLIED`，
+失败看 `ANCHOR_FAILED`。
 
 ## 三态容器（对应官方「多窗口是基本要求」）
 
@@ -52,7 +96,8 @@ cd app
 JAVA_HOME="C:\Program Files\Microsoft\jdk-17.0.18.8-hotspot" ./gradlew assembleDebug -q
 ```
 
-产物：`app/app/build/outputs/apk/debug/app-debug.apk`（约 53MB，arm64-v8a）。
+产物：`app/app/build/outputs/apk/debug/app-debug.apk`（约 77MB，arm64-v8a）。
+Release 里已上传可直接安装的包：[v0.3.0-floor-anchor](https://github.com/hhhh124hhhh/breath-planet/releases/tag/v0.3.0-floor-anchor)。
 
 ## 启动与自动验收
 
@@ -136,7 +181,12 @@ SORT_END sorted=32/32 elapsedSec=96               ← 墙钟 98s，全部装箱�
 cd app && JAVA_HOME="..." ./gradlew :app:testDebugUnitTest
 ```
 
-9 个单测：回合重置、拿起/装箱轮转、持物不可再拿、已装箱不可重拿、32 件收尾、结束拒绝、静音跨轮保留、计时门控、落箱动画消费。
+**26 个单测**（`SortGameTest` 9 + `RoomShellTest` 6 + `RoomAnchorTest` 7 + `AudioBusTest` 4）：
+
+- 回合状态机 9 个：回合重置、拿起/装箱轮转、持物不可再拿、已装箱不可重拿、32 件收尾、结束拒绝、静音跨轮保留、计时门控、落箱动画消费。
+- 壳体分组 6 个：分组互斥、地板/玻璃保持不透明、遗物家具不被波及、alpha 钳制。
+- 地面判定 7 个：朝上地板可用、语义未知但朝上可用、天花板不可用、朝下不可用、桌面不可用、墙面不可用、朝向未知不可用。
+- 空间音频 4 个：通道回退、48kHz 采样率校验、资源释放。
 
 ## 可复用模块
 
@@ -187,7 +237,7 @@ adb logcat -v threadtime | grep BREATH_
 
 | | 优化前 | 优化后 |
 |---|---|---|
-| 文件大小 | 22.3 MB | **8.6 MB** |
+| 文件大小 | 22.3 MB | **8.2 MB** |
 | 三角面 | 510,162 | **60,284**（降 88.2%） |
 | room.glb 加载 | 91.7 s | **20.7 s** |
 | 到全部就位（含三颗水晶） | ≈107 s（串行） | **≈20 s**（并行） |
@@ -209,12 +259,30 @@ adb logcat -v threadtime | grep BREATH_
 ## 已知问题 / 未验证（如实记录）
 
 1. **真机手柄/手势射线路径（`RayPointerSource`）已实现但未在真机验证**——模拟器没有位姿源，自动化全靠固定锚点。
-2. **模拟器无透视源**，背景恒黑；真机上透视可用时房间会叠加在真实环境上。
+2. **壳体透光与地面锚定的视觉效果尚未在真机确认**——模拟器 3D 渲染冻结（见下），只能证明逻辑生效（`SHELL_APPLIED nodes=44` / `ANCHOR_STATE state=STARTED`）。真机上需确认：墙是否真的半透明、透过墙能否看到真房间、房间是否落在真实地板上、alpha 定档（0.15~0.35 现场用广播调）。已写入 `docs/DEVICE-CHECKLIST.md`。
 3. **模拟器渲染帧率突发+长停顿**（SPACE_TICK 实测 1500 帧/88s ≈ 17fps 平均），画面有顿挫；真机硬件更强会好于模拟器。
 4. update 回调是突发模式，dt 一度按 100ms/帧截断导致用时严重缩水（显示 14s、实际 ~100s）；已改为纯真实时钟不设上限，最终轮 elapsedSec=96 vs 墙钟 98s。
 5. 房间 GLB 里不是所有小物件都挂在 `item:*` 命名节点下（如木盒、布老虎），当前 29+3 件可拾；不能走动，钉在房间原点。
 6. 房间解析要 ~25 秒（模拟器 CPU），HUD 有「加载中」提示，回合开始有 0 件门槛兜底。
 7. **模拟器 `adb shell screencap` 抓的是 VST 摄像头视角，不渲染虚拟层**——截图里看不到 3D 内容与 HUD 本该叠加的层。因此**不能拿截图变化与否判断 3D 是否渲染**（本项目曾误用此法得出冻帧结论，已更正）。判断渲染请看 `pico-cli interact query` 或模拟器 Test Server 的 UI 通道。
+8. **演示视频必须用真机素材**——模拟器录不出墙透光与地面锚定的效果，而这两点正是「MR 而非 VR」的唯一视觉证据。录制方案见 [`docs/VIDEO-SCRIPT.md`](docs/VIDEO-SCRIPT.md)。
+
+## 参赛与提交
+
+**赛道**：PICO Spatial 空间应用（Kotlin + PICO Spatial SDK 6.3.4）
+
+| 项 | 内容 |
+|---|---|
+| 仓库 | `https://github.com/hhhh124hhhh/breath-planet`（PUBLIC，MIT） |
+| 真机包 | [Releases](https://github.com/hhhh124hhhh/breath-planet/releases) — `v0.3.0-floor-anchor` |
+| 提交材料清单 | [`docs/SUBMISSION-CHECKLIST.md`](docs/SUBMISSION-CHECKLIST.md) |
+| 演示视频脚本 | [`docs/VIDEO-SCRIPT.md`](docs/VIDEO-SCRIPT.md)（90 秒分镜，可直接照拍） |
+| 真机预约 | [`docs/DEVICE-BOOKING.md`](docs/DEVICE-BOOKING.md) |
+| 真机验收表 | [`docs/DEVICE-CHECKLIST.md`](docs/DEVICE-CHECKLIST.md) |
+
+**迭代说明（提交表单必填）**：《清空》原为网页版 2D 作品，赛期内完成空间化升级——
+原生空间应用（Compose 多窗口 + ECS 3D）／三态容器／壳体材质透光（44 节点）／
+地面锚定（PlaneAnchor）／GLB 减面 88.2%。完整措辞见提交清单 §三。
 
 ## 许可
 
