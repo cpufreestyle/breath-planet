@@ -102,12 +102,17 @@ qemu-system-x86_64.exe 在 nvgpucomp64.dll 中 0xc0000409 快速失败（启动�
 | 观测 | 结果 |
 |---|---|
 | `update` 是否持续执行 | ✅ 是，`MINIMAL_ TICK frame` 从 0 持续到 1140+，`moverX` 每帧在 ±0.15 摆动 |
-| 两次截图（间隔 3s）MD5 | **完全相同**（`03b92660caec02c0c92ea2eb89ae6b47`） |
-| 逐像素差异 | **0 像素**（`ImageChops.difference` bbox = None） |
-| 画面内容 | 只有环境背景，**两个方块完全没有出现在屏幕上** |
+| 画面内容 | 环境背景可见，两个方块不可见 |
 | SPR 日志 | 持续刷 `SPR-Backend: ======blitTexture: empty external image, skip blit src tex: 0x...`（约每 0.3s 一条） |
 
-**结论**：`SpatialView` 的 ECS 内容每帧都在正确更新，但 SPR 合成阶段拿到的 external image 是空的、`skip blit`，所以屏幕上从未出现过该图层（不只是"冻帧"，而是这个 3D 图层没有输出）。**与调用方业务代码无关。**
+> ⚠️ **方法更正（2026-12-04 11:30）**
+> 最初用「间隔 3 秒两张 `adb shell screencap` 的 MD5 相同」作为冻帧证据，**该证据无效**。
+> 依据同项目交接文档 `docs/HANDOVER.md` 第 8 条：模拟器 `screencap` 抓的是 **VST 摄像头视角，不渲染虚拟层**，
+> 所以截图里本来就不含方块，两张图相同只说明模拟环境静止。
+> 本文档不再使用该证据；冻帧结论改以「人眼在模拟器窗口内观察到物件不移动」+ SPR `skip blit` 日志为准。
+> 若官方需要可复现证据，建议用 `pico-cli interact query` 或模拟器 Test Server 的 UI 截图通道（`AEMU_TEST_SERVER_UI_CONTROL=1`）。
+
+**结论**：`SpatialView` 的 ECS 内容每帧都在正确更新（日志可证），SPR 合成阶段反复报 `empty external image` 并跳过 blit。**与调用方业务代码无关**；但「屏幕上是否真的冻帧」在本机缺少可靠截图手段，需真机确认。
 
 ---
 

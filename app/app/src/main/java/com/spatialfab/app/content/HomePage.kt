@@ -70,8 +70,11 @@ fun HomePage() {
         }
         val autoRound = intent?.getBooleanExtra(EXTRA_AUTO_ROUND, false) == true
         val lightBoost = intent?.getFloatExtra(EXTRA_LIGHT, 0f) ?: 0f
+        // 与 BreathSpace 内那份 Stage 自动入口共用一个闸门：
+        // 真机上 planar 与 Stage 哪个能 compose 不确定，只让先到的那份跑。
+        val claimed = AutoRoundGate.claim()
         // 舞台打开后 `input tap` 会被 3D 窗口吃掉，所以整轮验收也只能用 extra 驱动。
-        if (autoRound || lightBoost > 0f) {
+        if (claimed && (autoRound || lightBoost > 0f)) {
             if (!SpatialStage.alive) SpatialStage.open(context)
             delay(3000) // 等 Stage 把 3D 树 compose 出来，空间音频才挂得上
             // 房间 GLB 在模拟器上要几十秒才解析完，等遗物挂上再动手（最多等 3 分钟）
@@ -82,7 +85,7 @@ fun HomePage() {
             }
             if (lightBoost > 0f) BreathApp.scene?.setLightBoost(lightBoost)
         }
-        if (autoRound) {
+        if (claimed && autoRound) {
             BreathApp.start()
             // confirm 交替执行「拿起 → 装箱」，直到最后一件装箱触发结算退出循环
             while (BreathApp.state.isSorting) {

@@ -1,5 +1,6 @@
 package com.spatialfab.app.content
 
+import android.app.Activity
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,10 +34,26 @@ import com.spatialfab.app.game.SpatialAudioBus
 import com.spatialfab.app.game.SpatialStage
 import com.spatialfab.app.game.VirtualAim
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private const val HUD_ID = "breath_hud"
 private var frameCounter = 0
+
+/** Stage 内自动一轮的步进间隔（毫秒）。 */
+private const val STAGE_AUTO_STEP_MS = 1500L
+
+/**
+ * 进程级闸门：自动一轮只允许被启动一次。
+ *
+ * planar 容器（HomePage）和 Stage 容器（BreathSpace）各有一份自动入口，
+ * 真机上哪个能被 compose 是不确定的。两边都抢同一个闸门，就不会出现
+ * 两个循环各发一次 confirm、把「拿起/装箱」节奏打乱。
+ */
+internal object AutoRoundGate {
+    private val claimed = java.util.concurrent.atomic.AtomicBoolean(false)
+    fun claim(): Boolean = claimed.compareAndSet(false, true)
+}
 
 /** 没有位姿时（模拟器/自动化验收），手里的遗物悬停在这个胸前固定点。 */
 private val CARRY_ANCHOR_FALLBACK = Vector3(0f, 1.15f, -0.85f)
@@ -103,6 +120,36 @@ fun BreathSpace() {
         Unit
     }
 
+    // Stage 内自动一轮兜底。
+    //
+    // 为什么需要第二份：真机 Full Space 下 planar 容器可能整层不加载，
+    // HomePage 里那套 extra 驱动的自动逻辑就跟着失效——HUD 又没显示的话，
+    // 现场会彻底卡死、连"3D 到底动没动"都看不到。
+    // 这里挂在 Stage 上：只要 3D 舞台起来了就能自动跑完一轮，能录屏。
+    // 用进程级闸门保证 planar / Stage 两个入口只跑一次，不双倍操作。
+    LaunchedEffect(Unit) {
+        val intent = (context as? Activity)?.intent ?: return@LaunchedEffect
+        val autoRound = intent.getBooleanExtra(EXTRA_AUTO_ROUND, false)
+        val lightBoost = intent.getFloatExtra(EXTRA_LIGHT, 0f)
+        if (!autoRound && lightBoost <= 0f) return@LaunchedEffect
+        if (!AutoRoundGate.claim()) return@LaunchedEffect
+        EventLog.stageAutoRound(if (autoRound) "round" else "light_only")
+        // 房间 GLB 解析完、遗物挂上才动手（模拟器慢，真机快）
+        var waitedMs = 0L
+        while ((BreathApp.scene?.relicCount() ?: 0) == 0 && waitedMs < 180_000) {
+            delay(1000)
+            waitedMs += 1000
+        }
+        if (lightBoost > 0f) BreathApp.scene?.setLightBoost(lightBoost)
+        if (autoRound) {
+            BreathApp.start()
+            while (BreathApp.state.isSorting) {
+                delay(STAGE_AUTO_STEP_MS)
+                BreathApp.confirm("stage_auto")
+            }
+        }
+    }
+
     SpatialView(
         attachments = {
             AttachmentPanel(HUD_ID, size = IntSize(1400, 900)) {
@@ -138,12 +185,19 @@ fun BreathSpace() {
                 EventLog.spatialAudio(ready = false, sources = 0, error = audioError)
             }
             // HUD 面板实体挂进场景（官方 stage 模板的做法），位置在视线前上方，不挡桌面遗物
-            attachments.entity(HUD_ID)?.apply {
+            val hudEntity = attachments.entity(HUD_ID)
+            hudEntity?.apply {
                 components.get<TransformComponent>()?.apply {
                     position = Vector3(0f, 1.35f, -1.2f)
                 }
                 content.addEntity(this)
             }
+            // 现场关键证据：entity=missing 说明 AttachmentPanel 没生成实体，真机上 HUD 会是黑的
+            EventLog.hudMounted(
+                id = HUD_ID,
+                entityFound = hudEntity != null,
+                position = "0,1.35,-1.2",
+            )
             EventLog.xrReady(
                 isSpatial = SpatialBuild.isSpatialPlatform(),
                 entities = scene.relicCount(),

@@ -94,6 +94,24 @@ object EventLog {
         Log.i(TAG, "WINDOW_OPEN id=$id")
     }
 
+    /**
+     * HUD 是否真的挂进 3D 场景。
+     *
+     * 现场最要紧的一条：真机 Full Space 下 planar 窗口可能不显示，
+     * HUD 全靠 AttachmentPanel。这条日志证明挂载代码跑到了、实体加进场景了。
+     * 如果 raw 里 hud=missing，说明 attachments.entity(HUD_ID) 返回 null —— 
+     * AttachmentPanel 没生成对应实体，HUD 在真机上就是黑的。
+     */
+    fun hudMounted(id: String, entityFound: Boolean, position: String) {
+        val state = if (entityFound) "attached" else "missing"
+        Log.i(TAG, "HUD_MOUNT id=$id state=$state pos=$position")
+    }
+
+    /** Stage 内的自动一轮兜底：不依赖 planar 容器的按钮/参数逻辑。 */
+    fun stageAutoRound(reason: String) {
+        Log.i(TAG, "STAGE_AUTO_ROUND reason=$reason")
+    }
+
     /** GLB 载入成功：耗时是现场最关心的数，同步载入会直接卡住首帧。 */
     fun modelLoaded(path: String, elapsedMs: Long) {
         Log.i(TAG, "MODEL_LOADED path=$path elapsedMs=$elapsedMs")

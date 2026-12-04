@@ -34,7 +34,40 @@ adb shell am start -n com.spatialfab.app/.platform.LaunchActivity --ez breath_au
 会自动打开 3D 舞台，等房间模型加载完后自动整理 32 件遗物，约 95 秒跑完。
 适合只想看效果、不想操作的场景。
 
-> ⚠️ 若启动后 30 秒内没有任何自动动作，说明自动入口所在的那层窗口没被激活（真机上 Full Space 可能不加载平面窗）。**直接改用方式 B 手动玩**，一样能验收，而且手感反馈更真实。
+> ✅ **这一版已加保命线**：自动一轮有两份入口——planar HUD 一份、3D 舞台内一份，共用同一个闸门只跑一次。
+> 所以**即使 HUD 完全看不见，只要 3D 舞台起来了，也能自动跑完一轮**，可以录屏。
+> 日志里看到 `STAGE_AUTO_ROUND reason=round` 就说明是舞台内那份在跑。
+
+---
+
+## 2.5 上手先看两行日志（5 分钟出结论）
+
+```bash
+adb logcat -v threadtime | grep BREATH_
+```
+
+**① HUD 活没活**
+
+```
+BREATH_ HUD_MOUNT id=breath_hud state=attached pos=0,1.35,-1.2
+```
+
+| state | 含义 | 怎么办 |
+|---|---|---|
+| `attached` | HUD 实体已挂进 3D 场景 | 应该能看到面板；看不到就是位置/朝向问题，记下来 |
+| `missing` | AttachmentPanel 没生成实体 | HUD 是黑的，直接用自动模式录屏，别在 HUD 上耗 |
+
+**② 手柄数据到没到**
+
+```
+BREATH_ XR_READY ... input=眼手射线 poseAvailable=false raw=[...]
+```
+
+| raw | 含义 | 怎么办 |
+|---|---|---|
+| `raw=[none]` | 手柄/手势数据完全没到 | 查手柄配对、电量、是否连上 |
+| 有数据但 `poseAvailable=false` | 数据到了但坐标转换失败 | 记录下来，回来改 `IPointerSource.kt` |
+| 有数据且 `poseAvailable=true` | 射线链路通 | 直接开测手动玩法 |
 
 **方式 B：手动玩**
 
