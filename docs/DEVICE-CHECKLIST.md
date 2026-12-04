@@ -59,15 +59,24 @@ BREATH_ HUD_MOUNT id=breath_hud state=attached pos=0,1.35,-1.2
 
 **② 手柄数据到没到**
 
+> ⚠️ **2026-12-04 模拟器实测修正**：`XR_READY` 只在启动瞬间打一次，
+> 那一刻可能还没拿到位姿，所以它写 `poseAvailable=false` 是正常的。
+> **要看稳态的 `SPACE_TICK`**（每 300 帧一条）。模拟器实测 606/609 条 tick 是 `true`。
+
 ```
-BREATH_ XR_READY ... input=眼手射线 poseAvailable=false raw=[...]
+BREATH_ : SPACE_TICK frame=300 poseAvailable=true raySet=true phase=Idle ...
 ```
 
-| raw | 含义 | 怎么办 |
+| tick 里的 poseAvailable | 含义 | 怎么办 |
 |---|---|---|
-| `raw=[none]` | 手柄/手势数据完全没到 | 查手柄配对、电量、是否连上 |
-| 有数据但 `poseAvailable=false` | 数据到了但坐标转换失败 | 记录下来，回来改 `IPointerSource.kt` |
-| 有数据且 `poseAvailable=true` | 射线链路通 | 直接开测手动玩法 |
+| `true` | 位姿可用，射线链路通 | 直接开测手动玩法 |
+| `false` 连续几十条 | 数据没到或坐标转换失败 | 记下 `XR_READY` 的 `raw=[...]`，回来改 `IPointerSource.kt` |
+
+看 tick 里这一段的命令：
+
+```bash
+adb logcat -d | grep BREATH_ | grep SPACE_TICK | tail -5
+```
 
 **方式 B：手动玩**
 
@@ -135,3 +144,41 @@ adb shell am start -n com.spatialfab.app/.platform.LaunchActivity
 3. **屏幕/日志有没有报错**（截图或 logcat 片段）
 
 有这三条我就能定位。
+
+---
+
+## 7. 模拟器已自测通过项（2026-12-04 基线）
+
+下面这些在 PICO Emulator 6.3.0 上已由 agent 自动验证通过，真机上只需确认「同样成立」：
+
+| 项 | 模拟器证据 |
+|---|---|
+| 构建 + 单测 | `assembleDebug` 成功；**27/27 单测全绿** |
+| 自动一轮跑完 32/32 | `STAGE_AUTO_ROUND reason=round` → `SORT_END sorted=32/32 elapsedSec=100` |
+| 连续两轮 | 两次冷启动均 `sorted=32/32`，0 次 `FATAL EXCEPTION` |
+| HUD 挂载 | `HUD_MOUNT id=breath_hud state=attached pos=0,1.35,-1.2` |
+| 壳体透光 | `SHELL_APPLIED nodes=44 materials=36 hidden=8 alpha=0.28`（节点数正是 44） |
+| 房间模型 | `MODEL_LOADED path=models/room.glb elapsedMs=7272` |
+| 环境随进度变暗 | `ROOM_TONE sorted=8/32 vol=0.433` → `16/32 vol=0.316` → `24/32 vol=0.199` → `32/32 vol=0.082` |
+| 空间音频 | `SPATIAL_AUDIO ready=true sources=4 via=file`，`room_tone(loop) playing=true` |
+| 位姿可用 | `SPACE_TICK ... poseAvailable=true`（606/609 条） |
+| **多窗口** | 点「▣ 遗物手账」→ `WINDOW_OPEN id=breath_album`，手账窗列出 32 件及去向 |
+| **静音开关** | 「有声 · 点击静音」→ 点击后变「已静音 · 点击恢复」 |
+| 帧率 | SPR FPS 16–66（模拟器软件渲染，`GPU 0%`，**不代表真机**） |
+
+### 模拟器上没验证、必须真机看的
+
+- 3D 画面是否正常（模拟器冻结在首帧，已确认是模拟器 SPR 侧问题）
+- 壳体透光是否真的透出真房间
+- 拿起/放下遗物是否跟手、放箱后是否消失
+- 手柄射线真实瞄准手感
+- 空间音频方位感
+
+### 不装工具也能验静音（pico-cli）
+
+```bash
+pico-cli interact query --package com.spatialfab.app --format json \
+  | jq -r '.data.controls[]?|select(.name|test("静音"))|.name'
+# 点一次后再查，文案应变
+pico-cli interact act --package com.spatialfab.app --text "点击静音" --action click
+```
