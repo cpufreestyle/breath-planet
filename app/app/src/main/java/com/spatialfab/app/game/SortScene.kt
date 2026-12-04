@@ -215,6 +215,17 @@ class SortScene {
     val shell = RoomShell()
 
     /**
+     * 地面锚定器：把房间落到玩家的真实地板上。
+     *
+     * 见 [RoomAnchor]。模拟器上拿不到平面，会安静降级（房间留在原点），
+     * 不影响已有的壳体透光与玩法链路。
+     */
+    val anchor = RoomAnchor()
+
+    /** 房间 GLB 挂载的 holder —— 锚定命中后要移动它。 */
+    private var roomHolder: Entity? = null
+
+    /**
      * 把房间挂上舞台并建好灯光；遗物在房间子树里就地找出来挂碰撞。
      *
      * @param shellAlpha 墙 / 天花板透明度 0..1（1 = 不透明）
@@ -231,6 +242,7 @@ class SortScene {
         }
         holder.addChild(model)
         root.addChild(holder)
+        roomHolder = holder
 
         env = EnvironmentLightingSettingsComponent(envScaleHome).also { root.components.set(it) }
         sun = Entity().apply {
@@ -258,6 +270,62 @@ class SortScene {
         val touched = IntArray(1)
         countMaterials(holder, touched)
         EventLog.modelMaterials("room", touched[0])
+        // 地面锚定：把整个房间落到玩家真实地板上（真机才有平面，模拟器安静降级）
+        startAnchoring()
+    }
+
+    /**
+     * 启动地面扫描，命中后把房间移到真实地板。
+     *
+     * 刻意不在 [attachRoom] 里直接调 [RoomAnchor.start]——平面扫描是异步的，
+     * 回调可能早于/晚于房间挂载，交给 [onFloorLocked] 做幂等处理。
+     */
+    private fun startAnchoring() {
+        anchor.start(
+            onFloor = { placement -> onFloorLocked(placement) },
+            onFail = { reason -> EventLog.anchorFailed(reason) },
+        )
+    }
+
+    /**
+     * 拿到真实地板 → 房间落位。
+     *
+     * 幂等：同一个落位重复回调不会重复移动房间。
+     */
+    private fun onFloorLocked(placement: RoomAnchor.FloorPlacement) {
+        val holder = roomHolder ?: return
+        val applied = anchorApplied
+        if (applied && lastPlacement == placement) return
+        lastPlacement = placement
+        anchorApplied = true
+        anchoredToFloor = true
+        anchor.applyTo(holder, placement, keepOriginalRotation = true)
+    }
+
+    /** 房间是否已经落到真实地板（供广播 / UI 查询）。 */
+    var anchoredToFloor: Boolean = false
+        private set
+
+    private var anchorApplied = false
+    private var lastPlacement: RoomAnchor.FloorPlacement? = null
+
+    /** 手动把房间放回原点（真机上做 A/B 对照用）。 */
+    fun resetAnchor() {
+        val holder = roomHolder ?: return
+        holder.components.get<TransformComponent>()?.let { tc ->
+            tc.position = ROOM_POSITION
+        }
+        anchoredToFloor = false
+        anchorApplied = false
+        lastPlacement = null
+        EventLog.anchorApplied(0f, 0f, 0f, 0f)
+    }
+
+    /** 重启平面扫描（真机上房间没落位时手动触发一次）。 */
+    fun rescanAnchors() {
+        anchorApplied = false
+        lastPlacement = null
+        startAnchoring()
     }
 
     /**

@@ -7,6 +7,12 @@
              漏声明的话真机上拿不到位姿 → 无法拾取。 -->
         <uses-permission android:name="com.pico.permission.HAND_TRACKING" />
 
+        <!-- 空间感知权限：PlaneTrackingManager 扫描真实房间的地面 / 墙面平面，
+             RoomAnchor 靠它把虚拟房间落到你的真实地板上。官方 SpatialMesh 示例
+             的 manifest 里声明了同一条。缺这条 → 模拟器上启动即失败（正常降级），
+             真机上拿不到地面 → 房间留在原点，"嵌进真房间"就立不住。 -->
+        <uses-permission android:name="com.picovr.permission.SPATIAL_DATA" />
+
         <application
         android:name=".platform.SpatialApplication"
         android:dataExtractionRules="@xml/data_extraction_rules"

@@ -140,4 +140,31 @@ object EventLog {
     fun shellAlpha(alpha: Float) {
         Log.i(TAG, "SHELL_ALPHA alpha=$alpha")
     }
+
+    /** 空间感知（平面扫描）的状态。模拟器上会是 START_FAILED 或一直无地面，属正常。 */
+    fun anchorState(action: String, state: String, planes: Int) {
+        Log.i(TAG, "ANCHOR_STATE action=$action state=$state planes=$planes")
+    }
+
+    /** 锁定了真实地板：位置 / 朝向 / 尺寸，以及当前平面总数。 */
+    fun anchorFloor(x: Float, y: Float, z: Float, yaw: Float, size: Float, planes: Int) {
+        Log.i(
+            TAG,
+            "ANCHOR_FLOOR x=${"%.2f".format(x)} y=${"%.2f".format(y)} z=${"%.2f".format(z)} " +
+                "yaw=${"%.1f".format(yaw)} size=${"%.2f".format(size)} planes=$planes",
+        )
+    }
+
+    /** 房间已落到真实地板上。 */
+    fun anchorApplied(x: Float, y: Float, z: Float, yaw: Float) {
+        Log.i(
+            TAG,
+            "ANCHOR_APPLIED x=${"%.2f".format(x)} y=${"%.2f".format(y)} z=${"%.2f".format(z)} yaw=${"%.1f".format(yaw)}",
+        )
+    }
+
+    /** 空间感知失败：模拟器 / 缺权限 / 设备不支持。真机上看到这条要查 manifest 权限。 */
+    fun anchorFailed(reason: String) {
+        Log.w(TAG, "ANCHOR_FAILED reason=$reason")
+    }
 }

@@ -29,6 +29,9 @@ import kotlinx.coroutines.launch
  * am broadcast -a com.spatialfab.app.ALBUM                     # 打开遗物手账体积窗（多窗口）
  * am broadcast -a com.spatialfab.app.SHELL --ef alpha 0.2     # 墙透明度 0..1（1=全不透明）
  * am broadcast -a com.spatialfab.app.SHELL --ez restore true  # 恢复不透明，做 A/B 对照
+ * am broadcast -a com.spatialfab.app.ANCHOR                    # 打印地面锚定状态
+ * am broadcast -a com.spatialfab.app.ANCHOR --ez rescan true  # 重启平面扫描
+ * am broadcast -a com.spatialfab.app.ANCHOR --ez reset true   # 房间放回原点（A/B 对照）
  */
 object RemoteCommands {
     const val ACTION_STAGE = "com.spatialfab.app.STAGE"
@@ -41,6 +44,7 @@ object RemoteCommands {
     const val ACTION_LIGHT = "com.spatialfab.app.LIGHT"
     const val ACTION_ALBUM = "com.spatialfab.app.ALBUM"
     const val ACTION_SHELL = "com.spatialfab.app.SHELL"
+    const val ACTION_ANCHOR = "com.spatialfab.app.ANCHOR"
 
     private val mainScope = CoroutineScope(Dispatchers.Main.immediate)
 
@@ -87,6 +91,27 @@ object RemoteCommands {
                             scene.shell.setAlpha(alpha)
                         }
                     }
+                    ACTION_ANCHOR -> {
+                        // 地面锚定：真机上现场看扫描状态 / 重扫 / 复位，做 A/B 对照
+                        val scene = BreathApp.scene
+                        if (scene == null) {
+                            Log.i("BREATH_", "REMOTE anchor ignored (scene not ready)")
+                        } else if (intent.getBooleanExtra("reset", false)) {
+                            scene.resetAnchor()
+                            Log.i("BREATH_", "REMOTE anchor reset to origin")
+                        } else if (intent.getBooleanExtra("rescan", false)) {
+                            scene.rescanAnchors()
+                            Log.i("BREATH_", "REMOTE anchor rescan requested")
+                        } else {
+                            val f = scene.anchor.floor
+                            Log.i(
+                                "BREATH_",
+                                "REMOTE anchor state=${scene.anchor.trackingState} anchored=${scene.anchoredToFloor} " +
+                                    "floor=${f?.position?.x},${f?.position?.y},${f?.position?.z} " +
+                                    "yaw=${f?.yawDegrees} size=${f?.sizeMeters}",
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -100,6 +125,7 @@ object RemoteCommands {
             addAction(ACTION_TAP)
             addAction(ACTION_LIGHT)
             addAction(ACTION_SHELL)
+            addAction(ACTION_ANCHOR)
         }
         context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
     }
