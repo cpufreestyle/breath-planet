@@ -83,6 +83,30 @@ qemu-system-x86_64.exe 在 nvgpucomp64.dll 中 0xc0000409 快速失败（启动�
 
 ---
 
+## 最小复现（官方文档示例级别，已实测）
+
+为排除自有业务代码的影响，另写了一个只含官方 `add-3d-content` 文档示例写法的复现件
+（`app/src/main/java/com/spatialfab/app/content/MinimalSpatialTest.kt`）：
+
+- 一个 `SpatialView`，`initial` 里 `content.addEntity` 两个方块
+- 左侧方块静止（参照物），右侧方块每帧改 `TransformComponent.position` + `setEulerAngles`
+- 无 GLB、无音频、无状态机、无业务逻辑、无多容器交互
+- 坐标按官方样例量级（±0.15 / z=-0.3），已确认在视野内、未被 cull
+
+**实测结果（2026-12-04，PICO Emulator 6.3.0）**
+
+| 观测 | 结果 |
+|---|---|
+| `update` 是否持续执行 | ✅ 是，`MINIMAL_ TICK frame` 从 0 持续到 1140+，`moverX` 每帧在 ±0.15 摆动 |
+| 两次截图（间隔 3s）MD5 | **完全相同**（`03b92660caec02c0c92ea2eb89ae6b47`） |
+| 逐像素差异 | **0 像素**（`ImageChops.difference` bbox = None） |
+| 画面内容 | 只有环境背景，**两个方块完全没有出现在屏幕上** |
+| SPR 日志 | 持续刷 `SPR-Backend: ======blitTexture: empty external image, skip blit src tex: 0x...`（约每 0.3s 一条） |
+
+**结论**：`SpatialView` 的 ECS 内容每帧都在正确更新，但 SPR 合成阶段拿到的 external image 是空的、`skip blit`，所以屏幕上从未出现过该图层（不只是"冻帧"，而是这个 3D 图层没有输出）。**与调用方业务代码无关。**
+
+---
+
 ## 复现步骤（最小化）
 
 1. 用官方 PICO Emulator 6.3.0 启动 AVD（x86_64）。
@@ -111,6 +135,7 @@ qemu-system-x86_64.exe 在 nvgpucomp64.dll 中 0xc0000409 快速失败（启动�
 
 ## 附件
 
+- `docs/evidence/min-e.png` / `min-f.png` — 最小复现间隔 3s 两张截图，MD5 相同
 - `docs/evidence/win-sort-run3.log` — 32/32 完整装箱日志
 - `docs/evidence/win-freeze-16of32.png` — 冻帧证据（HUD 16/32，桌面遗物未动）
 - `docs/evidence/win-album-window.png` — 2D 体积窗正常渲染的对照证据
