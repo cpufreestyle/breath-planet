@@ -1,19 +1,59 @@
-# 现场测试包 · PICO Space Pro 两小时
+# 现场测试包 · PICO Space Pro（PICO OS 6）
 
-## 目录
+> **更新时间：2026-12-04 21:00**
+> **本目录只有 1 个包是明天要装的 —— 见下表第一行。**
+
+## 装哪个包
+
+| 文件 | 大小 | 用不用 | 说明 |
+|---|---|---|---|
+| **`BreathPlanet-MR-device.apk`** | **45.6 MB** | ✅ **明天装这个** | 清空 · MR 主线，源版本 `ef51f86` |
+| `BreathPlanet.apk` | 32.9 MB | ❌ 不要 | 呼吸星球时代旧包（12-03 17:01），玩法已废弃 |
+| `MinimalXR.apk` | 30.6 MB | ❌ 不要 | 呼吸星球时代的最小包 |
+| `BreathPlanetXR-pico.apk` | 65.6 MB | ⬜ 备选 | Godot/OpenXR 支线，不是主线 |
+| `BreathPlanetXR-quest.apk` | 66.9 MB | ⬜ Quest 3 | Godot/OpenXR 支线，明天用不到 |
+
+```bash
+# SHA256（校验用）
+405c14d9b35dcd6098d120e9a4062ab51d8bf8267e4913c69a591a092ecef7ed  BreathPlanet-MR-device.apk
+```
+
+包名：`com.spatialfab.app`　入口：`com.spatialfab.app.platform.LaunchActivity`
+
+## 明天怎么做
+
+**权威验收清单：`docs/DEVICE-CHECKLIST.md`**（在仓库 docs 目录，不在本目录）。
+
+最省事的跑法 —— 自动一轮，不用手玩，直接能录屏：
+
+```bash
+adb devices -l
+adb install -r BreathPlanet-MR-device.apk
+adb logcat -c
+adb shell am start -n com.spatialfab.app/.platform.LaunchActivity \
+  --ez breath_auto_stage true --ez breath_auto_round true
+adb logcat -v threadtime | grep BREATH_
+```
+
+约 95–120 秒跑完 32 件。日志出现 `SORT_END sorted=32/32` 就是完整跑通。
+
+## 一到场先看三行
+
+| 日志 | 通过标准 |
+|---|---|
+| `XR_READY spatial=true ... poseAvailable=true` | **`poseAvailable=true`**（模拟器已实测通过） |
+| `HUD_MOUNT id=breath_hud state=attached` | `attached` |
+| `SHELL_APPLIED nodes=44 materials=36 hidden=8 alpha=0.28` | 节点数 **44** |
+
+## 目录里的其它文件
 
 | 文件 | 用途 |
 |---|---|
-| `BreathPlanet.apk` | 主 Demo（模拟器已跑通两轮） |
-| `MinimalXR.apk` | 最小 XR 连通性包：看到方块 → 射线点中 → 变色 |
-| `CHECKLIST.md` | 两小时验收表（打印或手机打开） |
-| `device-log.sh` | 一键抓日志 |
-| `KNOWN-ISSUES.md` | 出发前已知问题清单 |
+| `device-log.sh` | 一键抓 `BREATH_*` 日志 |
+| `CHECKLIST.md` / `KNOWN-ISSUES.md` | **旧（呼吸星球时代）**，以 `docs/DEVICE-CHECKLIST.md` 为准 |
+| `release-notes-v0.3.0.md` | v0.3.0 发布说明 |
 
-包名（两只可同时安装，互不覆盖）：
-
-- 主 Demo：`com.spatialfab.app` / 入口 `.platform.LaunchActivity`
-- 最小包：`com.minimalxr.app` / 入口 `.platform.LaunchActivity`
+---
 
 ## 重要前提（务必先读）
 
