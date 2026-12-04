@@ -42,7 +42,8 @@ class AudioBusTest {
     fun muted_bus_does_not_crash_on_play_calls() {
         val bus = newBus().apply { muted = true }
         // 静音下播放调用必须静默返回且不抛异常
-        bus.playStarChime()
+        bus.playPick()
+        bus.playSort()
         bus.playRoundStart()
         assertTrue(bus.muted)
     }

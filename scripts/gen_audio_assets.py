@@ -7,7 +7,7 @@ AudioResource.load(..., LoadType.FROM_ASSETS) 做空间化播放。
 采样率必须是 16kHz 的整数倍（32/48/96kHz）。44.1kHz 不被 Spatial SDK 支持，
 真机上 AudioResource.load 会直接抛 INVALID_ARGS / "Illegal file type"。
 
-用法: python3 scripts/gen_audio_assets.py
+用法: python -X utf8 scripts/gen_audio_assets.py
 """
 
 import array
@@ -18,16 +18,7 @@ import wave
 SR = 48000
 # 与 BreathGameState.BREATH_PERIOD 保持一致：底噪垫的一个吸-呼周期
 BREATH_PERIOD_SECONDS = 4.0
-OUT_DIR = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "..",
-    "app",
-    "app",
-    "src",
-    "main",
-    "assets",
-    "audio",
-)
+OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "app", "src", "main", "assets", "audio")
 
 
 def write_wav(name, samples):
@@ -89,7 +80,8 @@ def arp(seconds, peak):
 
 
 os.makedirs(OUT_DIR, exist_ok=True)
-write_wav("star_chime.wav", tone(660.0, 990.0, 0.18, 0.80))
+write_wav("item_pick.wav", tone(440.0, 660.0, 0.16, 0.80))
+write_wav("item_sort.wav", tone(700.0, 392.0, 0.22, 0.85))
 write_wav("round_start.wav", tone(330.0, 440.0, 0.45, 0.60, decay=3.0))
 write_wav("round_end.wav", arp(0.9, 0.55))
 write_wav("breath_pad.wav", breath_pad(cycle_seconds=BREATH_PERIOD_SECONDS, cycles=2))

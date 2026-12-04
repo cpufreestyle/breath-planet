@@ -17,3 +17,5 @@ logs/screenshots-debug/
 # device-test APKs are distributed separately; keep the folder but not the binaries
 device-test/*.apk
 logs/evidence-tmp.png
+app/app/src/main/assets/models/*.orig
+scripts/_probe_*.py

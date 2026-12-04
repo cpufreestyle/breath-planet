@@ -17,14 +17,11 @@ import com.pico.spatial.core.ecs.resource.AudioResource
 import java.io.File
 
 /**
- * Stage（FullSpace）里的空间音频：点亮星星的提示音从那颗星的实际位置发出，
- * 呼吸底噪垫挂在呼吸球上循环播放。
+ * Stage（FullSpace）里的空间音频：拿起/装箱的声音从遗物和箱子的真实位置发出。
  *
- * 走 SDK 的 `AudioResource.load(...)` + `Entity.playAudio(asset)`，
- * 素材由 `scripts/gen_audio_assets.py` 程序生成后放在 `assets/audio/`。
- *
- * 任何一步失败都只让 [ready] 保持 false，调用方据此退回 [AudioBus] 的平面声，
- * 游戏不会因此没声音。
+ * 走 SDK 的 `AudioResource.load(...)` + `Entity.playAudio(asset)`，素材由
+ * `scripts/gen_audio_assets.py` 程序生成后放在 `assets/audio/`。
+ * 任何一步失败都只让 [ready] 保持 false，调用方据此退回 [AudioBus] 的平面声。
  */
 class SpatialAudioBus {
 
@@ -51,14 +48,19 @@ class SpatialAudioBus {
             if (value) pad?.pause() else pad?.resume()
         }
 
-    private var scene: BreathScene? = null
-    private var chimeAsset: AudioResource? = null
+    private var scene: SortScene? = null
+    private var pickAsset: AudioResource? = null
+    private var sortAsset: AudioResource? = null
     private var startSfx: AudioResource? = null
     private var endSfx: AudioResource? = null
     private var padAsset: AudioResource? = null
     private var pad: AudioPlayerController? = null
 
-    /** 一次回合里会瞬时起多个音，超过上限的先关掉。 */
+    /** 房间底噪：老屋的低频嗡鸣与窗缝气流，表现"这个房间本身"。 */
+    private var roomToneAsset: AudioResource? = null
+    private var roomTone: AudioPlayerController? = null
+
+    /** 一次装箱会瞬时起多个音，超过上限的先关掉。 */
     private val transient = ArrayDeque<AudioPlayerController>()
 
     /**
@@ -67,27 +69,29 @@ class SpatialAudioBus {
      * 必须在 `content.addEntity(scene.root)` 之后调用，否则实体还没进场景。
      * 返回 null 表示成功，否则返回失败原因。
      */
-    fun attach(target: BreathScene, context: Context): String? {
+    fun attach(target: SortScene, context: Context): String? {
         if (ready) return null
         return try {
-            chimeAsset = load("star_chime", loop = false, context)
+            pickAsset = load("item_pick", loop = false, context)
+            sortAsset = load("item_sort", loop = false, context)
             startSfx = load("round_start", loop = false, context)
             endSfx = load("round_end", loop = false, context)
             padAsset = load("breath_pad", loop = true, context)
+            roomToneAsset = load("room_tone", loop = true, context)
 
-            // 呼吸球做环境声源：跟着球的姿态走
-            target.orb.components.set(
-                AmbientAudioComponent(0.8f, AmbientOrientationMode.POSITION_AND_ORIENTATION)
+            target.root.components.set(
+                AmbientAudioComponent(1f, AmbientOrientationMode.POSITION_AND_ORIENTATION)
             )
-            // 6 颗星各做点声源，声音从那颗星的实际位置发出
-            target.stars.forEach { star ->
-                star.components.set(objectAudio())
-            }
+            // 4 个分类箱是点声源，声音从箱子的真实位置发出
+            target.boxEntity(0)?.components?.set(objectAudio())
+            target.boxEntity(1)?.components?.set(objectAudio())
+            target.boxEntity(2)?.components?.set(objectAudio())
+            target.boxEntity(3)?.components?.set(objectAudio())
 
             scene = target
             ready = true
             lastError = null
-            EventLog.spatialAudio(ready = true, sources = target.stars.size, via = loadedVia)
+            EventLog.spatialAudio(ready = true, sources = 4, via = loadedVia)
             null
         } catch (t: Throwable) {
             lastError = "${t.javaClass.simpleName}: ${t.message}"
@@ -100,7 +104,7 @@ class SpatialAudioBus {
     /** 呼吸底噪垫，循环播放。返回是否真的起来（或已经在播）。 */
     fun startPad(): Boolean {
         if (!ready || muted) return false
-        val root = scene?.orb ?: return false
+        val root = scene?.root ?: return false
         val asset = padAsset ?: return false
         val current = pad
         if (current != null) return current.resume()
@@ -128,10 +132,58 @@ class SpatialAudioBus {
         runCatching { controller.close() }
     }
 
-    /** 点亮某颗星：声音从那颗星的位置发出。 */
-    fun playChime(starIndex: Int): Boolean {
-        val star = scene?.stars?.getOrNull(starIndex) ?: return false
-        return playOn(star, chimeAsset)
+    /**
+     * 起房间底噪（进房间就有，不属于回合）。
+     *
+     * 与 [startPad] 的分工：pad 是回合内的"呼吸"节拍，roomTone 是空间本身的底。
+     * 两者叠在一起时 roomTone 要让位——所以这里给的基准音量偏低。
+     */
+    fun startRoomTone(): Boolean {
+        if (!ready || muted) return false
+        val root = scene?.root ?: return false
+        val asset = roomToneAsset ?: return false
+        if (roomTone != null) return true
+        return try {
+            val controller = root.playAudio(asset) ?: return false
+            controller.setLoop(true)
+            controller.setVolume(ROOM_TONE_BASE)
+            roomTone = controller
+            EventLog.spatialPlay(
+                name = "room_tone(loop)",
+                playing = controller.isPlaying(),
+                durationMs = runCatching { controller.getDuration() / 1000 }.getOrDefault(0L),
+            )
+            true
+        } catch (t: Throwable) {
+            Log.w(TAG, "startRoomTone failed: ${t.javaClass.simpleName}: ${t.message}")
+            false
+        }
+    }
+
+    /**
+     * 随装箱进度压低底噪：屋子越整理越安静，最后几乎只剩自己的呼吸。
+     *
+     * 和灯光用同一条 ratio（灯光变暗的同一节奏），声音与光一起"退场"。
+     */
+    fun setRoomToneLevel(sorted: Int, total: Int) {
+        val c = roomTone ?: return
+        if (total <= 0) return
+        val ratio = (sorted.toFloat() / total).coerceIn(0f, 1f)
+        val volume = ROOM_TONE_BASE * (1f - 0.85f * ratio)
+        runCatching { c.setVolume(volume) }
+        // 每 8 件打一次：现场/日志都能看出底噪在随进度退场
+        if (sorted % 8 == 0 || sorted == total) {
+            Log.i(TAG, "ROOM_TONE sorted=$sorted/$total vol=$volume")
+        }
+    }
+
+    /** 拿起遗物：声音从那件遗物的位置发出；实体拿不到（场景未挂上）就退回 false。 */
+    fun playPick(entity: Entity?): Boolean = if (entity == null) false else playOn(entity, pickAsset)
+
+    /** 装入箱子：声音从那个箱子的位置发出。 */
+    fun playSort(boxIndex: Int): Boolean {
+        val box = scene?.boxEntity(boxIndex) ?: return false
+        return playOn(box, sortAsset)
     }
 
     fun playRoundStart(): Boolean {
@@ -194,24 +246,23 @@ class SpatialAudioBus {
     }
 
     /**
-     * 先按文档走 `FROM_ASSETS`；部分 spatial runtime 在 assets 通道上拿不到 fd
-     * （日志 `open asset audio/xxx.wav failed` + `fd: -1`，随后报
+     * 先按文档走 `FROM_ASSETS`；模拟器这版 spatial runtime 在 assets 通道上拿不到 fd
+     * （SPC 打 `open asset audio/star_chime.wav failed` + `fd: -1`，然后报
      * INVALID_ARGS / Illegal file type），所以退回 `load(name, uri, context)`：
      * 素材拷到 cacheDir，由应用进程自己 open 出 fd 再交给服务，绕开 AAssetManager 那条路。
      */
     private fun load(name: String, loop: Boolean, context: Context): AudioResource {
         val config = AudioResourceConfig("", AmbisonicsType.NONE, randomStart = false, loopEnable = loop)
         val resourceName = "$name.$AUDIO_EXT"
-        return try {
+        try {
             val asset =
                 AudioResource.load(resourceName, "audio/$resourceName", LoadType.FROM_ASSETS, config)
             loadedVia = "assets"
-            asset
+            return asset
         } catch (t: Throwable) {
-            val asset =
-                AudioResource.load(resourceName, Uri.fromFile(stageToCache(name, context)), context, config)
+            val asset = AudioResource.load(resourceName, Uri.fromFile(stageToCache(name, context)), context, config)
             loadedVia = "file"
-            asset
+            return asset
         }
     }
 
@@ -233,12 +284,18 @@ class SpatialAudioBus {
         runCatching { pad?.stop() }
         runCatching { pad?.close() }
         pad = null
+        runCatching { roomTone?.stop() }
+        runCatching { roomTone?.close() }
+        roomTone = null
         while (transient.isNotEmpty()) runCatching { transient.removeFirst().close() }
-        listOfNotNull(chimeAsset, startSfx, endSfx, padAsset).forEach { runCatching { it.close() } }
-        chimeAsset = null
+        listOfNotNull(pickAsset, sortAsset, startSfx, endSfx, padAsset, roomToneAsset)
+            .forEach { runCatching { it.close() } }
+        pickAsset = null
+        sortAsset = null
         startSfx = null
         endSfx = null
         padAsset = null
+        roomToneAsset = null
         scene = null
     }
 
@@ -247,8 +304,10 @@ class SpatialAudioBus {
         private const val TRANSIENT_CAP = 8
         private const val PLAY_LOG_BUDGET = 3
 
-        // 素材统一 48kHz / 16bit / 单声道 WAV：采样率不是 16kHz 的整数倍（例如 44.1kHz）
-        // 会被空间运行时拒掉。
+        // 素材统一 48kHz / 16bit / 单声道 WAV：采样率不是 16kHz 的整数倍（例如 44.1kHz）会被空间运行时拒掉。
         private const val AUDIO_EXT = "wav"
+
+        /** 房间底噪基准音量：素材本身已压到 -18dBFS，这里再让位给回合音效。 */
+        private const val ROOM_TONE_BASE = 0.55f
     }
 }

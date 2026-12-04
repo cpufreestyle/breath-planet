@@ -1,6 +1,6 @@
-param(
+﻿param(
     [string]$EmulatorHome = "D:\pico-tools\emulator",
-    [string]$Avd = "BreathPlanet_AVD",
+    [string]$Avd = "Pico",
     [int]$TestServerPort = 20178,
     [ValidateSet("host", "angle_indirect", "swiftshader_indirect")]
     [string]$Gpu = "angle_indirect",
@@ -81,6 +81,22 @@ Remove-Item -Force (Join-Path $avdDir "multiinstance.lock") -ErrorAction Silentl
 
 $emuArgs = @("-avd", $Avd, "-gpu", $Gpu, "-allow-host-audio", "-no-snapshot-save")
 if ($ColdBoot) { $emuArgs += "-no-snapshot" }
+
+# 磁盘预检：冷启动（-no-snapshot）会重建 userdata 盘，写入量上限 = disk.dataPartition.size。
+# 这台机器 D 盘常年紧张，冷启动前先算一次，避免"一启动就写满"。
+$cfgPath = Join-Path $avdDir "config.ini"
+if (Test-Path $cfgPath) {
+    $m = Select-String -Path $cfgPath -Pattern 'disk\.dataPartition\.size\s*=\s*(\d+)' | Select-Object -First 1
+    if ($m) {
+        $needGB = [math]::Round([double]$m.Matches[0].Groups[1].Value / 1GB, 2)
+        $freeGB = [math]::Round((Get-PSDrive D).Free / 1GB, 1)
+        $mode = if ($ColdBoot) { "冷启动（重建 userdata）" } else { "快照启动" }
+        Write-Output "[磁盘] $mode  data 分区上限 ${needGB}GB   D 盘剩余 ${freeGB}GB"
+        if ($ColdBoot -and $freeGB -lt ($needGB + 2)) {
+            Write-Output "[警告] 剩余空间偏紧：冷启动最多再写 ${needGB}GB。可去掉 -ColdBoot 走快照启动，或先压缩 userdata-qemu.img.qcow2。" -ForegroundColor Yellow
+        }
+    }
+}
 
 Start-Process -FilePath (Join-Path $EmulatorHome "emulator.exe") -ArgumentList $emuArgs -WorkingDirectory $EmulatorHome
 

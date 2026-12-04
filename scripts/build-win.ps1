@@ -6,7 +6,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-if (-not $env:JAVA_HOME) { $env:JAVA_HOME = "C:\Program Files\Microsoft\jdk-17.0.18.8-hotspot" }  # JDK 17 必须，否则 Kotlin 报 IllegalArgumentException
+if (-not $env:JAVA_HOME) { $env:JAVA_HOME = "C:\Program Files\Microsoft\jdk-17.0.18.8-hotspot" }
 if (-not $env:ANDROID_HOME) { $env:ANDROID_HOME = "D:\android-sdk" }
 # 必须用模拟器自带的那份 adb：两份 adb 版本不同会互抢 5037 端口，导致设备一直显示 offline
 $adb = if (Test-Path "D:\pico-tools\emulator\system-images\platform-tools\adb.exe") {

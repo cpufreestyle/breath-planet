@@ -1,6 +1,5 @@
 package com.spatialfab.app.game
 
-import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
@@ -15,14 +14,7 @@ import com.pico.spatial.tracking.controller.ControllerTrackingProvider
 import com.pico.spatial.tracking.hand.HandTrackingData
 import com.pico.spatial.tracking.hand.HandTrackingProvider
 
-/**
- * 射线起点与方向。
- *
- * [position]/[rotation] 是 SDK 给的**原始世界坐标**，
- * 坐标转换推迟到使用点做（见 [IPointerSource.convertPose]）——
- * 监听器里长期持有场景 Entity 引用，场景重建后那个引用就失效了，
- * 会在 native 层报 `Entity ... invalid at nativeConvertPositionFrom`。
- */
+/** 射线起点与方向。 */
 data class PointerPose(val position: Vector3, val direction: Vector3, val rotation: Quat)
 
 /**
@@ -39,14 +31,6 @@ interface IPointerSource {
     fun consumeConfirm(): Boolean
     /** 供 UI 显示当前输入模式。 */
     val label: String
-    /** 诊断：最近一次原始输入样本（用于现场排障）。 */
-    val lastRawSample: String
-
-    /**
-     * 用**当下仍然活着的**场景实体把原始射线坐标转到场景空间。
-     * 返回 null 表示没有可用的射线。
-     */
-    fun convertPose(reference: Entity): PointerPose?
 }
 
 /**
@@ -57,9 +41,6 @@ interface IPointerSource {
  */
 class ClickPointerSource : IPointerSource {
     override val label: String = "点击"
-    override val lastRawSample: String = "n/a (tap)"
-
-    override fun convertPose(reference: Entity): PointerPose? = null
 
     private var confirmed = false
 
@@ -78,46 +59,32 @@ class ClickPointerSource : IPointerSource {
 }
 
 /**
- * FullSpace 手柄 / 手势射线源（真机用）。
+ * FullSpace 手柄 / 手势射线源（真机与模拟器 Stage 用）。
  *
- * 射线直接用 SDK 算好的 `HandAim.aimPose`（眼手交互那条射线），
- * 而不是自己拿 INDEX_TIP 的位置反推方向 —— 前者就是系统指针用的同一条射线，
- * 命中区域和用户看到的准星一致。
- *
- * 确认动作两个来源：右手捏合上升沿（pinchValue >= 0.6）或右手柄扳机上升沿。
+ * 射线直接用 SDK 算好的 `HandAim`（食指指向射线）而不是自己拿 INDEX_TIP 位置推方向：
+ * 前者是系统眼手交互用的同一条射线，命中区域与用户看到的指针一致。
+ * 右手优先，左手兜底；确认动作来源：任一只手捏合上升沿，或任一只手柄 trigger 上升沿。
  */
-/**
- * FullSpace 下的手柄 / 手势射线源。
- *
- * `referenceEntity` 必须是**已经挂进场景**的实体（例如 SpatialView 的 root）：
- * `convertPositionFrom(pos, null)` 是把世界坐标转成该实体所在 SpatialContainer 的空间，
- * 游离实体没有容器，转换得不到正确结果。
- */
-class RayPointerSource : IPointerSource {
+class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
     override val label: String = "眼手射线"
-
-    /** SDK 给的原始世界坐标，转换推迟到使用点做。 */
-    private val rawState = mutableStateOf<PointerPose?>(null)
 
     private val state = mutableStateOf<PointerPose?>(null)
     private var triggerHeld = false
     private var pinchHeld = false
     private var confirmEdge = false
-    private var warnedInvalid = false
 
     @Composable
     fun bind() {
         val handProvider = remember { HandTrackingProvider() }
         val handListener = remember {
             DataListener<HandTrackingData> { data ->
-                val aim = data.rightAim ?: return@DataListener
-                if (!aim.isReady) return@DataListener
-                val aimPose = aim.aimPose
-                lastRawSample = "hand aim=${aimPose.position}"
-                rawState.value = PointerPose(aimPose.position, Vector3.BACK, aimPose.rotation)
+                val aim = data.rightAim?.takeIf { it.isReady } ?: data.leftAim?.takeIf { it.isReady } ?: return@DataListener
+                val aimPose = aim.aimPose ?: return@DataListener
+                val pos = referenceEntity.convertPositionFrom(aimPose.position, null)
+                val rot = referenceEntity.convertRotationFrom(aimPose.rotation, null)
+                state.value = PointerPose(pos, rot.rotateVector(Vector3.BACK), rot)
 
-                // 捏合上升沿 = 一次确认
-                val pinching = (data.rightPinch?.pinchValue ?: 0f) >= PINCH_ON
+                val pinching = (data.rightPinch?.pinchValue ?: 0f) >= PINCH_ON || (data.leftPinch?.pinchValue ?: 0f) >= PINCH_ON
                 if (pinching && !pinchHeld) confirmEdge = true
                 pinchHeld = pinching
             }
@@ -125,15 +92,16 @@ class RayPointerSource : IPointerSource {
         val controllerProvider = remember { ControllerTrackingProvider() }
         val controllerListener = remember {
             DataListener<ControllerTrackingData> { data ->
-                val right = data.right ?: return@DataListener
-                lastRawSample = "controller pos=${right.position}"
-                rawState.value = PointerPose(right.position, Vector3.BACK, right.rotation)
+                val tracked = data.right ?: data.left ?: return@DataListener
+                val pos = referenceEntity.convertPositionFrom(tracked.position, null)
+                val rot = referenceEntity.convertRotationFrom(tracked.rotation, null)
+                state.value = PointerPose(pos, rot.rotateVector(Vector3.BACK), rot)
             }
         }
         val actionListener = remember {
             object : ControllerTrackingProvider.ControllerActionListener {
                 override fun onControllerAction(action: ControllerActionData) {
-                    val pressed = action.right.triggerPressed
+                    val pressed = action.right.triggerPressed || action.left.triggerPressed
                     if (pressed && !triggerHeld) confirmEdge = true
                     triggerHeld = pressed
                 }
@@ -155,30 +123,7 @@ class RayPointerSource : IPointerSource {
         }
     }
 
-    /**
-     * 诊断信息：区分「没收到任何手柄/手势数据」与「收到数据但坐标转换失败」。
-     * 真机排障时这两个问题的处置完全不同。
-     */
-    override var lastRawSample: String = "none"
-        private set
-
     override fun currentPose(): PointerPose? = state.value
-
-    override fun convertPose(reference: Entity): PointerPose? {
-        val raw = rawState.value ?: return null
-        // 参考实体可能已随场景重建失效，先挡一道，
-        // 否则 native 层会刷 `Entity ... invalid at nativeConvertPositionFrom`。
-        if (!reference.valid) {
-            if (!warnedInvalid) {
-                warnedInvalid = true
-                Log.w("BREATH_", "INPUT_ANOMALY reference entity invalid, pose dropped")
-            }
-            return null
-        }
-        val pos = reference.convertPositionFrom(raw.position, null)
-        val rot = reference.convertRotationFrom(raw.rotation, null)
-        return PointerPose(pos, rot.rotateVector(Vector3.BACK), rot)
-    }
 
     override fun consumeConfirm(): Boolean {
         val v = confirmEdge
@@ -190,4 +135,57 @@ class RayPointerSource : IPointerSource {
         /** pinchValue 0..1，超过这个比例算一次捏合按下。 */
         private const val PINCH_ON = 0.6f
     }
+}
+
+/** 只需要起点与方向的射线查询；[VirtualAim] 用它绕开 Quat 构造。 */
+data class AimRay(val position: Vector3, val direction: Vector3)
+
+/**
+ * 模拟器"虚拟头显"：Windows 侧没有 pico-cli 注入真实眼手位姿，
+ * 广播 AIM（yaw/pitch 度）等效转头、TAP 等效捏合，走与真机完全相同的 rayCast 链路。
+ */
+object VirtualAim {
+    const val EYE_HEIGHT = 1.6f
+
+    @Volatile
+    var ray: AimRay? = null
+        private set
+
+    /** 当前朝向（度），HUD 方向按钮在此基础上增减。 */
+    private var yawDeg = 0.0
+    private var pitchDeg = -20.0
+
+    private val tapPending = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    init {
+        rebuild()
+    }
+
+    fun aim(yaw: Double, pitch: Double) {
+        yawDeg = yaw
+        pitchDeg = pitch
+        rebuild()
+    }
+
+    /** HUD 方向按钮：增量转头（度），pitch 限制在 ±85 防止翻转。 */
+    fun turn(dyaw: Double, dpitch: Double) {
+        aim(yawDeg + dyaw, (pitchDeg + dpitch).coerceIn(-85.0, 85.0))
+    }
+
+    private fun rebuild() {
+        val yaw = Math.toRadians(yawDeg)
+        val pitch = Math.toRadians(pitchDeg)
+        ray = AimRay(
+            Vector3(0f, EYE_HEIGHT, 0f),
+            Vector3(
+                (Math.sin(yaw) * Math.cos(pitch)).toFloat(),
+                Math.sin(pitch).toFloat(),
+                (-Math.cos(yaw) * Math.cos(pitch)).toFloat(),
+            ),
+        )
+    }
+
+    fun requestTap() = tapPending.set(true)
+
+    fun consumeTap(): Boolean = tapPending.getAndSet(false)
 }

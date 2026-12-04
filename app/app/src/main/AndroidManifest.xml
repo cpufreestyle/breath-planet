@@ -2,6 +2,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+        <!-- PICO 空间权限：IPointerSource 用 HandTrackingProvider 拿手部射线，
+             必须在清单声明；首次调用时系统会自动弹授权框，不需要 ActivityResult。
+             漏声明的话真机上拿不到位姿 → 无法拾取。 -->
+        <uses-permission android:name="com.pico.permission.HAND_TRACKING" />
+
+        <!-- 空间感知权限：PlaneTrackingManager 扫描真实房间的地面 / 墙面平面，
+             RoomAnchor 靠它把虚拟房间落到你的真实地板上。官方 SpatialMesh 示例
+             的 manifest 里声明了同一条。缺这条 → 模拟器上启动即失败（正常降级），
+             真机上拿不到地面 → 房间留在原点，"嵌进真房间"就立不住。 -->
+        <uses-permission android:name="com.picovr.permission.SPATIAL_DATA" />
+
         <application
         android:name=".platform.SpatialApplication"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -22,9 +33,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Planar DefaultWindowContainer Configuration -->
+            <!-- SDK 校验：windowcontainer.id 与 stage.id 不能同时声明，否则
+                 "Failed to register spatial containers ... IllegalStateException"，
+                 全部容器都注册失败（包括 HUD 和手账）。
+                 只在这里声明 Stage；planar HUD 与遗物手账体积窗都由 Main.kt 的 DSL 注册。 -->
 
-            <!-- 默认容器改为 Full Space Stage：只有 Full Space 才拿得到手柄/手势射线 -->
+            <!-- Full Space 才拿得到手柄/手势射线（真机结论） -->
             <meta-data android:name="pico.spatial.stage.id" android:value="BreathPlanetStage"/>
             <!-- Stage style: 0=Automatic 1=Mixed(VST 混合) 2=Progressive 3=Full -->
             <meta-data android:name="pico.spatial.stage.style" android:value="1"/>

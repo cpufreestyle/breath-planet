@@ -1,0 +1,84 @@
+12-03 16:53:44.798 I/BREATH_ ( 7762): STAGE_OPEN request name=breath_room
+12-03 16:53:44.887 I/BREATH_ ( 7762): STAGE_OPEN allowed
+12-03 16:53:45.225 I/BREATH_ ( 7762): SPATIAL_AUDIO ready=true sources=4 via=file
+12-03 16:53:45.226 I/BREATH_ ( 7762): XR_READY spatial=true entities=0 sceneAttached=true input=眼手射线 poseAvailable=false
+12-03 16:54:03.911 I/BREATH_ ( 7762): MODEL_LOADED path=models/room.glb elapsedMs=18742
+12-03 16:54:05.369 I/BREATH_ ( 7762): MODEL_LOADED path=models/crystal_0.glb elapsedMs=1457
+12-03 16:54:06.721 I/BREATH_ ( 7762): MODEL_LOADED path=models/crystal_1.glb elapsedMs=1353
+12-03 16:54:08.077 I/BREATH_ ( 7762): MODEL_LOADED path=models/crystal_2.glb elapsedMs=1355
+12-03 16:54:09.122 I/BREATH_ ( 7762): MODEL_MATERIALS name=room materials=336
+12-03 16:54:09.122 I/BREATH_ ( 7762): ITEM_LISTED count=29
+12-03 16:54:09.126 I/BREATH_ ( 7762): MODEL_MATERIALS name=水晶摆件 · 一 materials=1
+12-03 16:54:09.127 I/BREATH_ ( 7762): MODEL_MATERIALS name=水晶摆件 · 二 materials=1
+12-03 16:54:09.128 I/BREATH_ ( 7762): MODEL_MATERIALS name=水晶摆件 · 三 materials=1
+12-03 16:54:09.129 I/BREATH_ ( 7762): ITEM_LISTED count=32
+12-03 16:54:09.206 I/BREATH_ ( 7762): SORT_START at=1796288049206 total=32
+12-03 16:54:09.270 I/BREATH_ ( 7762): SPATIAL_PLAY name=breath_pad(loop) playing=true durationMs=8
+12-03 16:54:09.286 I/BREATH_ ( 7762): SPATIAL_PLAY name=round_start.wav playing=true durationMs=0
+12-03 16:54:10.807 I/BREATH_ ( 7762): SPATIAL_PLAY name=item_pick.wav playing=true durationMs=0
+12-03 16:54:10.820 I/BREATH_ ( 7762): ITEM_PICKED index=0 name=他的衬衫 source=auto_round
+12-03 16:54:12.337 I/BREATH_ ( 7762): SPATIAL_PLAY name=item_sort.wav playing=true durationMs=0
+12-03 16:54:12.344 I/BREATH_ ( 7762): ITEM_SORTED index=0 name=他的衬衫 box=留下 sorted=1/32 source=auto_round
+12-03 16:54:13.867 I/BREATH_ ( 7762): ITEM_PICKED index=1 name=他的制服 source=auto_round
+12-03 16:54:15.389 I/BREATH_ ( 7762): ITEM_SORTED index=1 name=他的制服 box=捐赠 sorted=2/32 source=auto_round
+12-03 16:54:16.911 I/BREATH_ ( 7762): ITEM_PICKED index=2 name=手提箱 source=auto_round
+12-03 16:54:18.447 I/BREATH_ ( 7762): ITEM_SORTED index=2 name=手提箱 box=回收 sorted=3/32 source=auto_round
+12-03 16:54:20.003 I/BREATH_ ( 7762): ITEM_PICKED index=3 name=针线盒 source=auto_round
+12-03 16:54:21.527 I/BREATH_ ( 7762): ITEM_SORTED index=3 name=针线盒 box=丢弃 sorted=4/32 source=auto_round
+12-03 16:54:23.068 I/BREATH_ ( 7762): ITEM_PICKED index=4 name=奖杯马克杯 source=auto_round
+12-03 16:54:24.597 I/BREATH_ ( 7762): ITEM_SORTED index=4 name=奖杯马克杯 box=留下 sorted=5/32 source=auto_round
+12-03 16:54:26.118 I/BREATH_ ( 7762): ITEM_PICKED index=5 name=旧课本 source=auto_round
+12-03 16:54:27.654 I/BREATH_ ( 7762): ITEM_SORTED index=5 name=旧课本 box=捐赠 sorted=6/32 source=auto_round
+12-03 16:54:29.187 I/BREATH_ ( 7762): ITEM_PICKED index=6 name=老花镜 source=auto_round
+12-03 16:54:30.704 I/BREATH_ ( 7762): ITEM_SORTED index=6 name=老花镜 box=回收 sorted=7/32 source=auto_round
+12-03 16:54:32.231 I/BREATH_ ( 7762): ITEM_PICKED index=7 name=玻璃杯 source=auto_round
+12-03 16:54:33.769 I/BREATH_ ( 7762): ITEM_SORTED index=7 name=玻璃杯 box=丢弃 sorted=8/32 source=auto_round
+12-03 16:54:35.293 I/BREATH_ ( 7762): ITEM_PICKED index=8 name=药盒 source=auto_round
+12-03 16:54:36.813 I/BREATH_ ( 7762): ITEM_SORTED index=8 name=药盒 box=留下 sorted=9/32 source=auto_round
+12-03 16:54:38.337 I/BREATH_ ( 7762): ITEM_PICKED index=9 name=半导体收音机 source=auto_round
+12-03 16:54:39.864 I/BREATH_ ( 7762): ITEM_SORTED index=9 name=半导体收音机 box=捐赠 sorted=10/32 source=auto_round
+12-03 16:54:41.396 I/BREATH_ ( 7762): ITEM_PICKED index=10 name=今日便签 source=auto_round
+12-03 16:54:42.926 I/BREATH_ ( 7762): ITEM_SORTED index=10 name=今日便签 box=回收 sorted=11/32 source=auto_round
+12-03 16:54:44.468 I/BREATH_ ( 7762): ITEM_PICKED index=11 name=椅套 source=auto_round
+12-03 16:54:45.987 I/BREATH_ ( 7762): ITEM_SORTED index=11 name=椅套 box=丢弃 sorted=12/32 source=auto_round
+12-03 16:54:47.523 I/BREATH_ ( 7762): ITEM_PICKED index=12 name=桌上的相框 source=auto_round
+12-03 16:54:49.047 I/BREATH_ ( 7762): ITEM_SORTED index=12 name=桌上的相框 box=留下 sorted=13/32 source=auto_round
+12-03 16:54:50.586 I/BREATH_ ( 7762): ITEM_PICKED index=13 name=茶杯 source=auto_round
+12-03 16:54:52.142 I/BREATH_ ( 7762): ITEM_SORTED index=13 name=茶杯 box=捐赠 sorted=14/32 source=auto_round
+12-03 16:54:53.677 I/BREATH_ ( 7762): ITEM_PICKED index=14 name=他的鞋 source=auto_round
+12-03 16:54:55.204 I/BREATH_ ( 7762): ITEM_SORTED index=14 name=他的鞋 box=回收 sorted=15/32 source=auto_round
+12-03 16:54:56.722 I/BREATH_ ( 7762): ITEM_PICKED index=15 name=铁皮盒 source=auto_round
+12-03 16:54:58.251 I/BREATH_ ( 7762): ITEM_SORTED index=15 name=铁皮盒 box=丢弃 sorted=16/32 source=auto_round
+12-03 16:54:59.770 I/BREATH_ ( 7762): ITEM_PICKED index=16 name=老虎钳 source=auto_round
+12-03 16:55:01.301 I/BREATH_ ( 7762): ITEM_SORTED index=16 name=老虎钳 box=留下 sorted=17/32 source=auto_round
+12-03 16:55:02.826 I/BREATH_ ( 7762): ITEM_PICKED index=17 name=折叠棉被 source=auto_round
+12-03 16:55:04.347 I/BREATH_ ( 7762): ITEM_SORTED index=17 name=折叠棉被 box=捐赠 sorted=18/32 source=auto_round
+12-03 16:55:05.875 I/BREATH_ ( 7762): ITEM_PICKED index=18 name=她的枕头 source=auto_round
+12-03 16:55:07.425 I/BREATH_ ( 7762): ITEM_SORTED index=18 name=她的枕头 box=回收 sorted=19/32 source=auto_round
+12-03 16:55:08.950 I/BREATH_ ( 7762): ITEM_PICKED index=19 name=相册 source=auto_round
+12-03 16:55:10.469 I/BREATH_ ( 7762): ITEM_SORTED index=19 name=相册 box=丢弃 sorted=20/32 source=auto_round
+12-03 16:55:12.003 I/BREATH_ ( 7762): ITEM_PICKED index=20 name=奖章 source=auto_round
+12-03 16:55:13.533 I/BREATH_ ( 7762): ITEM_SORTED index=20 name=奖章 box=留下 sorted=21/32 source=auto_round
+12-03 16:55:15.052 I/BREATH_ ( 7762): ITEM_PICKED index=21 name=煤油灯 source=auto_round
+12-03 16:55:16.582 I/BREATH_ ( 7762): ITEM_SORTED index=21 name=煤油灯 box=捐赠 sorted=22/32 source=auto_round
+12-03 16:55:18.116 I/BREATH_ ( 7762): ITEM_PICKED index=22 name=她的鞋 source=auto_round
+12-03 16:55:19.645 I/BREATH_ ( 7762): ITEM_SORTED index=22 name=她的鞋 box=回收 sorted=23/32 source=auto_round
+12-03 16:55:21.186 I/BREATH_ ( 7762): ITEM_PICKED index=23 name=搪瓷碗 source=auto_round
+12-03 16:55:22.704 I/BREATH_ ( 7762): ITEM_SORTED index=23 name=搪瓷碗 box=丢弃 sorted=24/32 source=auto_round
+12-03 16:55:24.227 I/BREATH_ ( 7762): ITEM_PICKED index=24 name=墙上的奖状 source=auto_round
+12-03 16:55:25.763 I/BREATH_ ( 7762): ITEM_SORTED index=24 name=墙上的奖状 box=留下 sorted=25/32 source=auto_round
+12-03 16:55:27.284 I/BREATH_ ( 7762): ITEM_PICKED index=25 name=挂钟 source=auto_round
+12-03 16:55:28.809 I/BREATH_ ( 7762): ITEM_SORTED index=25 name=挂钟 box=捐赠 sorted=26/32 source=auto_round
+12-03 16:55:30.327 I/BREATH_ ( 7762): ITEM_PICKED index=26 name=车票根 source=auto_round
+12-03 16:55:31.847 I/BREATH_ ( 7762): ITEM_SORTED index=26 name=车票根 box=回收 sorted=27/32 source=auto_round
+12-03 16:55:33.388 I/BREATH_ ( 7762): ITEM_PICKED index=27 name=一缕头发 source=auto_round
+12-03 16:55:34.918 I/BREATH_ ( 7762): ITEM_SORTED index=27 name=一缕头发 box=丢弃 sorted=28/32 source=auto_round
+12-03 16:55:36.444 I/BREATH_ ( 7762): ITEM_PICKED index=28 name=未寄出的信 source=auto_round
+12-03 16:55:37.972 I/BREATH_ ( 7762): ITEM_SORTED index=28 name=未寄出的信 box=留下 sorted=29/32 source=auto_round
+12-03 16:55:39.513 I/BREATH_ ( 7762): ITEM_PICKED index=29 name=水晶摆件 · 一 source=auto_round
+12-03 16:55:41.034 I/BREATH_ ( 7762): ITEM_SORTED index=29 name=水晶摆件 · 一 box=捐赠 sorted=30/32 source=auto_round
+12-03 16:55:42.565 I/BREATH_ ( 7762): ITEM_PICKED index=30 name=水晶摆件 · 二 source=auto_round
+12-03 16:55:44.140 I/BREATH_ ( 7762): ITEM_SORTED index=30 name=水晶摆件 · 二 box=回收 sorted=31/32 source=auto_round
+12-03 16:55:45.662 I/BREATH_ ( 7762): ITEM_PICKED index=31 name=水晶摆件 · 三 source=auto_round
+12-03 16:55:47.163 I/BREATH_ ( 7762): SORT_END sorted=32/32 elapsedSec=96
+12-03 16:55:47.196 I/BREATH_ ( 7762): ITEM_SORTED index=31 name=水晶摆件 · 三 box=丢弃 sorted=32/32 source=auto_round

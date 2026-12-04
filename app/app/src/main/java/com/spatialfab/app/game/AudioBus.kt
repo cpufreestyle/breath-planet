@@ -3,18 +3,13 @@ package com.spatialfab.app.game
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.AudioTrack
 import android.util.Log
 
 /**
- * 短音效播放与静音开关。
+ * 平面音效（HUD/未进空间时的兜底）：程序生成 PCM，零素材依赖。
  *
- * 用 Android 原生 `AudioTrack` 直接播程序生成的 PCM，而不是 Spatial SDK 的
- * `AudioResource.load` + `Entity.playAudio`（那条路需要先准备 wav 素材文件）。
- * 好处：零素材依赖、静音就是一个 bool、行为可断言。
- *
- * 注意：AudioTrack 用静态模式一次性播放 250ms 的短音，用完即弃，不做循环与混音管理。
+ * 空间版在 [SpatialAudioBus]；任何一条空间链路失败都退回这里，游戏不会没声音。
  */
 class AudioBus {
 
@@ -22,30 +17,33 @@ class AudioBus {
 
     var muted: Boolean = false
         set(value) {
-            if (field != value) Log.i("BreathStage", "AudioBus.muted=$value")
+            if (field != value) Log.i(TAG, "AudioBus.muted=$value")
             field = value
             if (value) stopNow()
         }
 
-    /** 点亮星星的提示音：频率上滑、指数衰减。静音时不播。 */
-    fun playStarChime() {
-        if (muted) {
-            Log.i("BreathStage", "AudioBus: muted, skip chime")
-            return
-        }
-        play(buildTone(startHz = 660f, endHz = 990f, seconds = 0.20f, peak = 0.9f))
+    /** 拿起遗物：短促上滑。 */
+    fun playPick() {
+        play(buildTone(startHz = 440f, endHz = 660f, seconds = 0.15f, peak = 0.8f))
+    }
+
+    /** 装入箱子：落地感，频率下滑收尾。 */
+    fun playSort() {
+        play(buildTone(startHz = 700f, endHz = 392f, seconds = 0.22f, peak = 0.85f))
     }
 
     /** 回合开始提示音：低一点、长一点。 */
     fun playRoundStart() {
-        if (muted) {
-            Log.i("BreathStage", "AudioBus: muted, skip round start")
-            return
-        }
         play(buildTone(startHz = 330f, endHz = 440f, seconds = 0.30f, peak = 0.6f))
     }
 
+    /** 回合结算提示音：更长、更高。 */
+    fun playRoundEnd() {
+        play(buildTone(startHz = 523f, endHz = 1047f, seconds = 0.60f, peak = 0.7f))
+    }
+
     private fun play(pcm: ShortArray) {
+        if (muted) return
         stopNow()
         if (pcm.isEmpty()) return
         val bytes = pcm.size * 2
@@ -70,7 +68,7 @@ class AudioBus {
         track.setVolume(AudioTrack.getMaxVolume())
         track.play()
         audioTrack = track
-        Log.i("BreathStage", "AudioBus: playing ${pcm.size} samples")
+        Log.i(TAG, "AudioBus: playing ${pcm.size} samples")
     }
 
     private fun stopNow() {
@@ -90,9 +88,10 @@ class AudioBus {
     }
 
     companion object {
+        private const val TAG = "BREATH_"
         private const val SAMPLE_RATE = 44100
 
-        /** 频率从 startHz 线性上滑到 endHz 的正弦，叠加 exp 衰减包络。 */
+        /** 频率从 startHz 线性滑到 endHz 的正弦，叠加 exp 衰减包络。 */
         private fun buildTone(
             startHz: Float,
             endHz: Float,
