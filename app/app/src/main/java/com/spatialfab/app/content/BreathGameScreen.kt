@@ -244,7 +244,9 @@ private fun SortingCard(
             Button(onClick = onPutDown) { Text("就地放下", color = Color.White) }
         }
         if (onPutDown != null) {
-            Text(contactHint ?: "可在桌面、床面或地板附近就地放下", color = if (contactHint == null) Dim else Gold, fontSize = 14.sp)
+            val tip = if (state.carried != null) "捏住移动，看到淡金色落点时松手放下"
+                else "注视高亮的遗物，捏合拿起"
+            Text(contactHint ?: tip, color = if (contactHint == null) Dim else Gold, fontSize = 14.sp)
         }
         Spacer(Modifier.height(16.dp))
         TapStrip(onPointerTap, onAimTurn)

@@ -48,22 +48,25 @@ class RoomShellTest {
 
     @Test
     fun shell_contains_all_actionable_nodes() {
-        // SHELL 是"需要动手处理"的全部节点 = 透光 + 隐藏
         assertEquals(
-            RoomShellNodes.TRANSPARENT + RoomShellNodes.HIDE,
+            RoomShellNodes.TRANSPARENT + RoomShellNodes.HIDE + RoomShellNodes.BAKED_BEAMS,
             RoomShellNodes.SHELL,
         )
     }
 
     @Test
-    fun floor_and_glass_stay_opaque() {
+    fun floor_stays_opaque() {
         // 地板不透明：房间要有实体感，遗物要有立足处
         assertTrue("floor 必须不透明", "floor" in RoomShellNodes.OPAQUE)
         assertTrue("rug 必须不透明", "rug" in RoomShellNodes.OPAQUE)
-        // 窗玻璃本来就已经是 BLEND(0.051)，别去动它
-        assertTrue("Mesh_55（窗玻璃）必须不透明", "Mesh_55" in RoomShellNodes.OPAQUE)
-        assertTrue("Mesh_56（窗玻璃）必须不透明", "Mesh_56" in RoomShellNodes.OPAQUE)
-        assertTrue("Mesh_57（窗玻璃）必须不透明", "Mesh_57" in RoomShellNodes.OPAQUE)
+    }
+
+    @Test
+    fun baked_beams_are_separate_from_restorable_shell_nodes() {
+        val beams = RoomShellNodes.BAKED_BEAMS
+        assertEquals(setOf("Mesh_55", "Mesh_56", "Mesh_57"), beams)
+        val restorable = RoomShellNodes.HIDE + RoomShellNodes.TRANSPARENT + RoomShellNodes.OPAQUE
+        assertTrue(beams.intersect(restorable).isEmpty())
     }
 
     @Test

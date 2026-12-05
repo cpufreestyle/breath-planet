@@ -50,7 +50,22 @@ class FurnitureCollisionTest {
         assertEquals(Vector3(-0.5f, 0.792f, -1.5f).y, onTable!!.y, 0.0001f)
         assertEquals(0.642f, onBed!!.y, 0.0001f)
         assertNull(room.placement(Vector3(0.18f, 0.64f, -1.5f), lower, upper))
-        assertNull(room.placement(Vector3(0.7f, 1.1f, -1.5f), lower, upper))
+    }
+
+    @Test fun dropsFromHandHeightOntoTheSurfaceBelow() {
+        // 手里的东西离桌面还有半米时，「就地放下」以前永远失败（只接受面上方 30cm）
+        assertEquals(0.792f, room.placement(Vector3(-0.5f, 1.1f, -1.5f), lower, upper)!!.y, 0.0001f)
+        assertEquals(0.642f, room.placement(Vector3(0.7f, 1.1f, -1.5f), lower, upper)!!.y, 0.0001f)
+    }
+
+    @Test fun placesWithTheObjectCenterAtTheSurfaceEdge() {
+        // 半个身子探出桌沿也要放得下：只按中心点判定，不要求整个包围盒落在面内
+        assertEquals(0.792f, room.placement(Vector3(-0.02f, 0.95f, -1.5f), lower, upper)!!.y, 0.0001f)
+    }
+
+    @Test fun refusesToPlaceAboveTheHeldHeight() {
+        // 手在桌面以下时不能凭空往上放
+        assertNull(room.placement(Vector3(-0.5f, 0.6f, -1.5f), lower, upper))
     }
 
     @Test fun placementCannotSkipThroughAnObstacleToReachTheFloor() {
@@ -59,5 +74,16 @@ class FurnitureCollisionTest {
         val collision = FurnitureCollision(listOf(floor, chairRail))
         assertNull(collision.placement(Vector3(0f, 0.25f, -1f), lower, upper))
         assertEquals(0.022f, collision.placement(Vector3(0.5f, 0.25f, -1f), lower, upper)!!.y, 0.0001f)
+    }
+
+    @Test fun previewMatchesBaseOfAsymmetricObjectAtPlacement() {
+        val offsetUpper = Vector3(0.15f, 0.04f, 0.09f)
+        val rest = room.placement(Vector3(-0.5f, 0.95f, -1.5f), lower, offsetUpper)!!
+        val footprint = PlacementFootprint.at(rest, lower, offsetUpper)
+        assertEquals(-0.44f, footprint.center.x, 0.0001f)
+        assertEquals(0.774f, footprint.center.y, 0.0001f)
+        assertEquals(-1.47f, footprint.center.z, 0.0001f)
+        assertEquals(0.18f, footprint.width, 0.0001f)
+        assertEquals(0.12f, footprint.depth, 0.0001f)
     }
 }

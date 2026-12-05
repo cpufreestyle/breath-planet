@@ -8,9 +8,10 @@
 分组（三类动作）
     TRANSPARENT  墙体系 + 天花板 + 窗框门框 → 改半透明（opacity + BlendingMode.TRANSPARENT）
     HIDE         窗外景片 + 墙上的平面挂画 → 直接隐藏
+    BAKED_BEAMS  烘焙光束 → 始终隐藏，改用窗边实时布光
                  理由：这些是零厚度的平面，墙一透明它们就成了「悬在真实房间里的画」；
                  窗户外面应该直接看到你家的真房间，而不是一张假的室外布景。
-    OPAQUE       地板 / 地毯 / 窗玻璃 / 墙上的小摆件 → 不动
+    OPAQUE       地板 / 地毯 / 墙上的小摆件 → 不动
 
 跑法
     python scripts/glb_shell_groups.py           # 打印统计
@@ -22,10 +23,11 @@ import json
 import os
 import struct
 import sys
+from pathlib import Path
 
-ROOT = 'D:/breath-planet'
-GLB = ROOT + '/app/app/src/main/assets/models/room.glb'
-OUT = ROOT + '/app/app/src/main/java/com/spatialfab/app/game/RoomShellNodes.kt'
+ROOT = Path(__file__).resolve().parents[1]
+GLB = ROOT / 'app/app/src/main/assets/models/room.glb'
+OUT = ROOT / 'app/app/src/main/java/com/spatialfab/app/game/RoomShellNodes.kt'
 
 # 墙体系：上下墙板、踢脚线、门框、窗框窗棂
 TRANSPARENT_MATERIALS = [
@@ -52,7 +54,6 @@ OPAQUE_MATERIALS = [
     'Material_0',   # 地板
     'Material_4',   # 里屋地面
     'Material_23',  # 地毯
-    'Material_25',  # 窗玻璃（已是 BLEND 0.051）
     'Material_6',   # 墙上的小摆件
     'Material_17', 'Material_18', 'Material_19', 'Material_20',
     'Material_21', 'Material_22',
@@ -90,7 +91,7 @@ def collect():
                 return True
         return False
 
-    groups = {'TRANSPARENT': [], 'HIDE': [], 'OPAQUE': []}
+    groups = {'TRANSPARENT': [], 'HIDE': [], 'BAKED_BEAMS': [], 'OPAQUE': []}
     for i, n in enumerate(nodes):
         if 'mesh' not in n or not in_room(i):
             continue
@@ -102,6 +103,8 @@ def collect():
             groups['TRANSPARENT'].append(node_name)
         elif name in HIDE_MATERIALS:
             groups['HIDE'].append(node_name)
+        elif name == 'Material_25':
+            groups['BAKED_BEAMS'].append(node_name)
         elif name in OPAQUE_MATERIALS:
             groups['OPAQUE'].append(node_name)
         else:
@@ -131,20 +134,22 @@ TEMPLATE = '''package com.spatialfab.app.game
  * 否则那些小物件会变成一团鬼影。
  *
  * - TRANSPARENT：墙体系 + 天花板 + 门窗框 → 改半透明，真房间从墙后透进来
- * - HIDE：窗外景片 + 墙上的平面挂画 → 直接隐藏。墙透明后它们若还在，就是「悬在
- *   真实房间里的画」；而窗户外面本就该是你家的真房间，不该挂一张假的室外布景。
- * - OPAQUE：地板 / 地毯 / 窗玻璃 / 墙上的小摆件 → 不动
+ * - HIDE：窗外景片、墙上的平面挂画 → 隐藏，避免透视中出现悬浮的布景片。
+ * - BAKED_BEAMS：三片烘焙光束 → 始终隐藏，改用窗边实时布光。
+ * - OPAQUE：地板 / 地毯 / 墙上的小摆件 → 不动
  */
 internal object RoomShellNodes {
 
     /** 墙体系 + 天花板 + 门窗框——要改半透明。 */
 %s
-    /** 零厚度平面装饰——墙透明后必须一起隐藏。 */
+    /** 零厚度平面装饰。 */
+%s
+    /** 从窗边穿到地板以下的旧光束片。 */
 %s
     /** 保持不透明。 */
 %s
     /** 全部需要处理的壳体节点。 */
-    val SHELL: Set<String> = TRANSPARENT + HIDE
+    val SHELL: Set<String> = TRANSPARENT + HIDE + BAKED_BEAMS
 }
 '''
 
@@ -153,6 +158,7 @@ def render(groups):
     return TEMPLATE % (
         kotlin_set('TRANSPARENT', groups['TRANSPARENT']),
         kotlin_set('HIDE', groups['HIDE']),
+        kotlin_set('BAKED_BEAMS', groups['BAKED_BEAMS']),
         kotlin_set('OPAQUE', groups['OPAQUE']),
     )
 
@@ -160,7 +166,7 @@ def render(groups):
 def main():
     groups = collect()
     print('=== 分组统计 ===')
-    for k in ('TRANSPARENT', 'HIDE', 'OPAQUE'):
+    for k in groups:
         print('%-12s %2d 个' % (k, len(groups[k])))
 
     body = render(groups)

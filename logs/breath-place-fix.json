@@ -1,0 +1,25 @@
+{
+  "topic": "就地放下 / 注视拾取 / 艺术化选中样式",
+  "date": "2026-12-05",
+  "device": "PB311XKGL4160155B",
+  "apk": "app/app/build/outputs/apk/debug/app-debug.apk (46.0M)",
+  "build": "./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug -> BUILD SUCCESSFUL, 50 tests, 0 failures",
+  "launch": "am start -n com.spatialfab.app/.platform.LaunchActivity (no args, cold start)",
+  "logcat": [
+    "EYE_PROVIDER result=SUCCESS support=SUPPORTED",
+    "HUD_MOUNT id=breath_hud state=attached pos=0,1.35,-1.2",
+    "XR_READY spatial=true entities=0 sceneAttached=true input=空间点选",
+    "WINDOW_DAYLIGHT mode=soft_spot attached=true",
+    "SHELL_APPLIED nodes=47 materials=36 hidden=11 alpha=0.28",
+    "ITEM_LISTED count=32",
+    "BOX_LAYOUT boxes=4 checked=60 overlaps=0 pairs=[]",
+    "SPACE_TICK frame=11400 poseAvailable=true gazeAvailable=true phase=Idle carried=null sorted=0/32 env=1.4"
+  ],
+  "changes": [
+    "FurnitureCollision.placement: 允许从手持高度落到桌面/床面/地板；水平方向按物体中心判定（桌沿也能放）",
+    "SortScene.putDown: 失败时打 PUT_DOWN_FAIL reason=*",
+    "去掉系统白色 HoverEffect 选中框，改用暖金双环（注视高亮 + 手持高亮）",
+    "注视 + 捏合：眼睛射线 rayCast 自己拾取遗物 / 注视箱子投放",
+    "手碰到家具：左右手通道震动 + 声音提示，手伸进家具时拒绝拿起"
+  ]
+}

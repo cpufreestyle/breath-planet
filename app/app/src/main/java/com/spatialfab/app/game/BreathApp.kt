@@ -134,12 +134,13 @@ object BreathApp {
         return true
     }
 
-    fun putDown(): Boolean {
+    fun putDown(source: String): Boolean {
+        val index = state.carried ?: return false
         val next = state.putDown()
-        if (next === state || scene?.putDown(state.carried ?: return false) != true) return false
+        if (next === state || scene?.putDown(index) != true) return false
         update(next)
         scene?.syncInteraction(next)
-        android.util.Log.i("BREATH_", "ITEM_PUT_DOWN")
+        android.util.Log.i("BREATH_", "ITEM_PUT_DOWN index=$index source=$source")
         return true
     }
 

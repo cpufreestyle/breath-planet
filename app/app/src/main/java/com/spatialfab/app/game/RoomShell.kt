@@ -13,8 +13,7 @@ import com.pico.spatial.core.ecs.resource.UnlitMaterial
  *
  * ## 为什么必须改
  *
- * room.glb 的 147 个材质里只有窗玻璃是半透明（`Material_25`，BLEND 0.051），
- * 墙板 / 天花板 / 门窗框全是 OPAQUE。真机上真实房间只能从三扇小窗看进来，其余全被挡——
+ * room.glb 的墙板 / 天花板 / 门窗框全是 OPAQUE。原模型会遮住窗口之外的真实房间——
  * 那和纯 VR 没有区别，"为什么必须是 MR"这个问题会被评委当场问住。
  *
  * ## 改法
@@ -22,7 +21,7 @@ import com.pico.spatial.core.ecs.resource.UnlitMaterial
  * 壳体节点的材质改成 `BlendingMode.TRANSPARENT` + 可调 opacity，真房间就从墙后透进来。
  * 零厚度的窗外景片与墙上的平面挂画直接隐藏（墙透明后它们若还在，就是"悬在真实房间里的画"；
  * 而这扇旧窗户本该通向的是你家真房间，不该挂一张假的室外布景）。
- * 地板 / 地毯 / 窗玻璃 / 墙上的小摆件保持不透明——房间要有实体感，遗物要有立足处。
+ * 从窗顶延伸到地板以下的三片烘焙光束也隐藏，不随壳体恢复。地板 / 地毯 / 小摆件保持原样。
  *
  * 节点分组由 `scripts/glb_shell_groups.py` 从 room.glb 推导，见 [RoomShellNodes]。
  */
@@ -49,6 +48,7 @@ class RoomShell {
         hiddenEntities.clear()
 
         var touched = 0
+        var bakedBeams = 0
         walk(root) { entity ->
             val name = entity.getName()
             when {
@@ -67,12 +67,17 @@ class RoomShell {
                     hiddenEntities.add(entity)
                     touched++
                 }
+                name in RoomShellNodes.BAKED_BEAMS -> {
+                    entity.enabled = false
+                    bakedBeams++
+                    touched++
+                }
             }
         }
         EventLog.shellApplied(
             nodes = touched,
             materials = transparentMaterials.size,
-            hidden = hiddenEntities.size,
+            hidden = hiddenEntities.size + bakedBeams,
             alpha = this.alpha,
         )
         return touched

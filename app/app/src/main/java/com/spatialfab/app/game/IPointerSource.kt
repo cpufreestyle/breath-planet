@@ -79,7 +79,12 @@ class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
     private data class PoseSample(val position: Vector3, val rotation: Quat, val receivedAtMs: Long)
     internal data class ContactProbe(val key: String, val position: Vector3, val radius: Float, val controller: HandController? = null)
     internal enum class HandSide { Left, Right }
-    private data class HandSample(val palm: PoseSample?, val tips: List<Pair<HandJoint.Index, Vector3>>, val pinchAt: Long?)
+    private data class HandSample(
+        val palm: PoseSample?,
+        val tips: List<Pair<HandJoint.Index, Vector3>>,
+        val pinchAt: Long?,
+        val pinchStrength: Float?,
+    )
     private data class HandProbes(val left: HandSample, val right: HandSample, val at: Long) {
         operator fun get(side: HandSide) = if (side == HandSide.Left) left else right
     }
@@ -126,9 +131,10 @@ class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
                         if ((joint.index == HandJoint.Index.INDEX_TIP || joint.index == HandJoint.Index.THUMB_TIP) &&
                             joint.position.isFinite()) joint.index to joint.position else null
                     }
-                    val pinchAt = if (pinch?.isReady == true && pinch.pinchValue >= 0.75f) at
+                    val pinchStrength = pinch?.takeIf { it.isReady }?.pinchValue
+                    val pinchAt = if (pinchStrength != null && pinchStrength >= 0.75f) at
                         else handProbes?.get(side)?.pinchAt?.takeIf { palm != null }
-                    return HandSample(palm, tips, pinchAt)
+                    return HandSample(palm, tips, pinchAt, pinchStrength)
                 }
                 handProbes = HandProbes(sample(HandSide.Left), sample(HandSide.Right), at)
             }
@@ -201,8 +207,14 @@ class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
         val hands = handProbes?.takeIf { now - it.at <= POSE_TIMEOUT_MS }
         HandSide.entries.forEach { side ->
             val hand = hands?.get(side) ?: return@forEach
-            hand.palm?.let { add(ContactProbe("hand:$side", referenceEntity.convertPositionFrom(it.position, null), 0.027f)) }
-            hand.tips.forEach { (joint, position) -> add(ContactProbe("tip:$side:$joint", referenceEntity.convertPositionFrom(position, null), 0.010f)) }
+            // 手也带上左右手柄通道：碰到家具时能触发对应侧的手部/手柄震动
+            val sideController = if (side == HandSide.Left) HandController.Left else HandController.Right
+            hand.palm?.let {
+                add(ContactProbe("hand:$side", referenceEntity.convertPositionFrom(it.position, null), 0.027f, sideController))
+            }
+            hand.tips.forEach { (joint, position) ->
+                add(ContactProbe("tip:$side:$joint", referenceEntity.convertPositionFrom(position, null), 0.010f, sideController))
+            }
         }
         val controllers = controllerProbes
         controllers.left.fresh()?.let { add(ContactProbe("controller:left", it.local().position, 0.035f, HandController.Left)) }
@@ -218,18 +230,30 @@ class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
         return HandSide.entries.singleOrNull { hands[it].palm != null }
     }
 
+    /** 当前最强的捏合力度（0..1），用来做「注视 + 捏合」的自定义拾取。 */
+    internal fun pinchStrength(now: Long): Float {
+        val hands = handProbes?.takeIf { now - it.at <= POSE_TIMEOUT_MS } ?: return 0f
+        return HandSide.entries.mapNotNull { hands[it].pinchStrength }.maxOrNull() ?: 0f
+    }
+
+    internal fun updatePlacementGesture(gesture: HandPlacementGesture, hand: HandSide, now: Long): Boolean {
+        val sample = handProbes?.takeIf { now - it.at <= GESTURE_TIMEOUT_MS }?.get(hand)
+        return gesture.update(sample?.pinchStrength, sample?.palm?.position)
+    }
+
     internal fun grabInsideFurniture(scene: SortScene, side: HandSide?): Boolean {
         val hands = handProbes?.takeIf { SystemClock.elapsedRealtime() - it.at <= POSE_TIMEOUT_MS } ?: return false
         val tracked = (side?.let { listOf(hands[it]) } ?: HandSide.entries.map { hands[it] }).filter { it.palm != null }
-        return tracked.isNotEmpty() && tracked.all { hand ->
+        return tracked.isNotEmpty() && tracked.any { hand ->
             (sequenceOf(hand.palm!!.position) + hand.tips.asSequence().map { it.second })
-                .any { scene.insideFurniture(referenceEntity.convertPositionFrom(it, null)) }
+                .any { scene.insideFurniture(referenceEntity.convertPositionFrom(it, null), 0.015f) }
         }
     }
 
     companion object {
         private const val POSE_TIMEOUT_MS = 350L
         private const val PINCH_TIMEOUT_MS = 220L
+        private const val GESTURE_TIMEOUT_MS = 150L
     }
 }
 

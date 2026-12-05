@@ -3,20 +3,20 @@ package com.spatialfab.app.game
 import android.os.SystemClock
 import android.util.Log
 import com.pico.spatial.core.ecs.CollisionComponent
-import com.pico.spatial.core.ecs.DirectionalLightComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.EnvironmentLightingSettingsComponent
-import com.pico.spatial.core.ecs.HoverEffectComponent
 import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelFormat
 import com.pico.spatial.core.ecs.PointLightComponent
+import com.pico.spatial.core.ecs.SpotLightComponent
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial
 import com.pico.spatial.core.ecs.resource.PhysicsMaterialResource
 import com.pico.spatial.core.ecs.resource.ShapeResource
 import com.pico.spatial.core.math.Color4
+import com.pico.spatial.core.math.EulerAngles
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.min
 
@@ -27,10 +27,6 @@ const val ROOM_SCALE = 1f
 /** V2Fun 生成的三颗水晶，作为可拾取遗物放进房间（任务书：生成资产须参与玩法）。 */
 val CRYSTAL_MODEL_PATHS = listOf("models/crystal_0.glb", "models/crystal_1.glb", "models/crystal_2.glb")
 
-/** 分类箱尺寸与摆放：矮矮蹲在桌前，射线瞄桌子上的遗物时不会挡在中间。 */
-private const val BOX_SIZE = 0.44f
-private val BOX_CENTERS =
-    listOf(Vector3(-0.93f, 0.24f, -1.45f), Vector3(-0.31f, 0.24f, -1.45f), Vector3(0.31f, 0.24f, -1.45f), Vector3(0.93f, 0.24f, -1.45f))
 private val BOX_COLORS =
     listOf(Color4(1f, 0.82f, 0.35f, 1f), Color4(0.35f, 0.80f, 1f, 1f), Color4(0.45f, 0.90f, 0.50f, 1f), Color4(0.55f, 0.58f, 0.62f, 1f))
 
@@ -75,15 +71,15 @@ private val RELIC_DEFS = listOf(
     RelicDef("bowl", "搪瓷碗", 0.06f),
     RelicDef("certificate", "墙上的奖状", 0.14f),
     RelicDef("wall-clock", "挂钟", 0.13f),
-    RelicDef("tickets", "车票根", 0.06f, move = Vector3(-0.95f, 0.02f, -0.80f)),
-    RelicDef("hair-lock", "一缕头发", 0.06f, move = Vector3(-0.70f, 0.04f, -0.85f)),
-    RelicDef("note-unfinished", "未寄出的信", 0.06f, move = Vector3(-0.45f, 0.08f, -0.78f)),
+    RelicDef("tickets", "车票根", 0.06f, move = Vector3(-0.95f, 0.02f, -0.49f)),
+    RelicDef("hair-lock", "一缕头发", 0.06f, move = Vector3(-0.70f, 0.04f, -0.54f)),
+    RelicDef("note-unfinished", "未寄出的信", 0.06f, move = Vector3(-0.45f, 0.08f, -0.47f)),
 )
 
 private val CRYSTAL_DEFS = listOf(
-    Triple("水晶摆件 · 一", Vector3(-0.15f, 0.17f, -0.82f), 0.12f),
-    Triple("水晶摆件 · 二", Vector3(0.15f, 0.17f, -0.88f), 0.12f),
-    Triple("水晶摆件 · 三", Vector3(0.45f, 0.17f, -0.80f), 0.12f),
+    Triple("水晶摆件 · 一", Vector3(-0.15f, 0.17f, -0.51f), 0.12f),
+    Triple("水晶摆件 · 二", Vector3(0.15f, 0.17f, -0.57f), 0.12f),
+    Triple("水晶摆件 · 三", Vector3(0.45f, 0.17f, -0.49f), 0.12f),
 )
 
 /**
@@ -115,7 +111,7 @@ private class DropAnim(
  * 《清空 · MR》舞台：房间 GLB + 32 件可拾取遗物 + 4 个分类箱。
  *
  * 射线只会命中挂了 CollisionComponent 的实体（遗物碰撞球、分类箱），
- * 家具和墙没有碰撞，天然不挡瞄准。
+ * 家具和箱子的搬运碰撞单独计算，不给家具添加会挡住瞄准的 ECS 碰撞体。
  * 玩家站在房间原点（桌面墙在 -Z 正前方），走动砍掉，全部遗物在一臂射线内。
  */
 class SortScene {
@@ -130,12 +126,14 @@ class SortScene {
     private var carriedIndex = -1
     private var dropAnim: DropAnim? = null
     private var furniture = FurnitureCollision(emptyList())
+    private var furnitureVolumes = emptyList<FurnitureVolume>()
+    private var placementPreview: PlacementPreview? = null
     private var carryLower = Vector3.ZERO
     private var carryUpper = Vector3.ZERO
 
     // 结尾「关灯」：环境亮度降到 0.35，两盏点光与太阳光按时间轴关掉
     private var env: EnvironmentLightingSettingsComponent? = null
-    private var sun: Entity? = null
+    private var windowLight: Entity? = null
     private var lampNear: Entity? = null
     private var lampFar: Entity? = null
     private var endingT = -1f
@@ -197,7 +195,9 @@ class SortScene {
                 out.add(line("relic", i, relicName(i), center))
             }
         }
-        boxEntities.forEachIndexed { i, _ -> out.add(line("box", i, SortBox.values()[i].label, BOX_CENTERS[i])) }
+        boxEntities.forEachIndexed { index, entity ->
+            out.add(line("box", index, SortBox.entries[index].label, entity.convertPositionTo(Vector3.ZERO, root)))
+        }
         return out
     }
 
@@ -255,6 +255,7 @@ class SortScene {
         holder.addChild(model)
         root.addChild(holder)
         roomHolder = holder
+        placementPreview = PlacementPreview(holder)
         val volumes = buildList {
             fun addMesh(label: String, entity: Entity?, supportsPlacement: Boolean = false) {
                 val bounds = entity?.getVisualBounds(holder, recursive = false) ?: return
@@ -274,14 +275,21 @@ class SortScene {
             addMesh("地板", findNamed(holder, "floor"), supportsPlacement = true)
             addMesh("地毯", findNamed(holder, "rug"), supportsPlacement = true)
         }
-        furniture = FurnitureCollision(volumes)
+        furnitureVolumes = volumes
+        furniture = FurnitureCollision(volumes + SortBox.entries.indices.map(SortBoxLayout::bounds))
         Log.i("BREATH_", "FURNITURE_READY count=${volumes.size} surfaces=${volumes.filter { it.supportsPlacement }.map { it.name }.distinct()}")
 
         env = EnvironmentLightingSettingsComponent(envScaleHome).also { root.components.set(it) }
-        sun = Entity().apply {
-            setName("SunLight")
-            components.set(DirectionalLightComponent(Color4(1f, 1f, 1f, 1f), 1.5f))
-        }.also { root.addChild(it) }
+        windowLight = Entity().apply {
+            setName("WindowDaylight")
+            components.set(TransformComponent().apply {
+                position = Vector3(-0.90f, 2.40f, -2.06f)
+                setEulerAngles(EulerAngles(-70f, -168f, 0f))
+            })
+            components.set(SpotLightComponent(Color4(1f, 0.94f, 0.85f, 1f), WINDOW_LUMENS, 3.5f, 16f, 56f))
+        }.also { holder.addChild(it) }
+        updateWindowLight()
+        Log.i("BREATH_", "WINDOW_DAYLIGHT mode=soft_spot attached=true")
         // 房间 GLB 是带贴图的 PBR，不吃光就整屋漆黑；空间运行时按物理光度走，点光要给到几百
         listOf(
             Vector3(0f, 2.8f, -0.8f) to 350f,
@@ -297,7 +305,7 @@ class SortScene {
         }
 
         attachRelics(holder)
-        spawnBoxes()
+        spawnBoxes(holder)
         // 壳体透光：墙 / 天花板改半透明，真房间从墙后透进来（"嵌在现实里的房间"）
         shell.apply(holder, shellAlpha)
         val touched = IntArray(1)
@@ -368,7 +376,7 @@ class SortScene {
     fun setLightBoost(boost: Float) {
         if (boost <= 0f) return
         lightBoost = boost
-        sun?.components?.set(DirectionalLightComponent(Color4(1f, 1f, 1f, 1f), 1.5f * boost))
+        updateWindowLight()
         lampFar?.components?.set(PointLightComponent(Color4(1f, 0.88f, 0.72f, 1f), 350f * boost, 14f))
         lampNear?.components?.set(PointLightComponent(Color4(1f, 0.88f, 0.72f, 1f), 120f * boost, 14f))
         env?.scale = envBaseline()
@@ -392,10 +400,7 @@ class SortScene {
         // 环境光 1.0 → 0.52。呼吸节拍下一帧会在这条基线上轻轻抬一下。
         env?.scale = envBaseline()
 
-        // 太阳温和衰减，只留一点方向感
-        sun?.components?.set(
-            DirectionalLightComponent(Color4(1f, 1f, 1f, 1f), 1.5f * lightBoost * (1f - 0.35f * ratio)),
-        )
+        updateWindowLight()
 
         // 远处灯：前 16 件线性降到熄灭
         val farFactor = if (ratio < 0.5f) 1f - ratio / 0.5f else 0f
@@ -413,6 +418,11 @@ class SortScene {
                 PointLightComponent(Color4(1f, 0.88f, 0.72f, 1f), 120f * lightBoost * nearFactor, 14f),
             )
         }
+    }
+
+    private fun updateWindowLight() {
+        windowLight?.components?.get<SpotLightComponent>()?.intensity =
+            WINDOW_LUMENS * lightBoost * (1f - 0.35f * progressRatio)
     }
 
     /** 进度压暗之后的环境光，呼吸起伏和调光广播都乘在它上面。 */
@@ -459,7 +469,7 @@ class SortScene {
         }
     }
 
-    /** 水晶是独立 GLB：载入后挂到 root 下指定位置，当作遗物参与玩法。 */
+    /** 水晶是独立 GLB，挂到房间坐标系内，与箱子和其他遗物一起锚定。 */
     fun attachCrystal(model: Entity, slot: Int) {
         val index = RELIC_DEFS.size + slot
         if (index >= relics.size || relics[index] != null) {
@@ -472,7 +482,7 @@ class SortScene {
             position = at
             scaleVector = Vector3(1f, 1f, 1f)
         }
-        root.addChild(model)
+        (roomHolder ?: root).addChild(model)
         model.addPickShape(radius)
         relics[index] = Relic(model, at, Vector3(1f, 1f, 1f), 1f)
         entityToRelic[model] = index
@@ -495,12 +505,12 @@ class SortScene {
             ).offsetByTranslation(bounds.center)
         }
         components.set(CollisionComponent(listOf(shape), PhysicsMaterialResource()))
-        components.set(HoverEffectComponent())
     }
 
-    private fun spawnBoxes() {
+    private fun spawnBoxes(holder: Entity) {
+        val size = Vector3(SortBoxLayout.SIZE, SortBoxLayout.SIZE, SortBoxLayout.SIZE)
         SortBox.values().forEachIndexed { i, box ->
-            val mesh = MeshResource.createBox(Vector3(BOX_SIZE, BOX_SIZE, BOX_SIZE), 0.02f)
+            val mesh = MeshResource.createBox(size, 0.02f)
             val mat = PhysicallyBasedMaterial.create().apply {
                 setBaseColor(BOX_COLORS[i])
                 setEmissiveColor(BOX_COLORS[i] * 0.25f)
@@ -510,21 +520,33 @@ class SortScene {
             val entity = Entity().apply {
                 setName("SortBox_${box.name}")
                 components.set(
-                    TransformComponent().apply { position = BOX_CENTERS[i] }
+                    TransformComponent().apply { position = SortBoxLayout.center(i) }
                 )
                 components.set(ModelComponent(mesh, mat))
                 components.set(
                     CollisionComponent(
-                        listOf(ShapeResource.createBox(Vector3(BOX_SIZE, BOX_SIZE, BOX_SIZE))),
+                        listOf(ShapeResource.createBox(size)),
                         PhysicsMaterialResource(),
                     )
                 )
-                components.set(HoverEffectComponent())
             }
-            root.addChild(entity)
+            holder.addChild(entity)
             boxEntities.add(entity)
             boxToIndex[entity] = i
         }
+    }
+
+    internal fun logBoxLayout() {
+        val holder = roomHolder ?: return
+        val boxes = SortBox.entries.indices.map(SortBoxLayout::bounds)
+        val objects = furnitureVolumes + relics.mapIndexedNotNull { index, relic ->
+            val bounds = relic?.entity?.getVisualBounds(holder) ?: return@mapIndexedNotNull null
+            if (bounds.isEmpty()) null else FurnitureVolume(relicName(index), bounds.min, bounds.max)
+        }
+        val overlaps = boxes.flatMapIndexed { index, box ->
+            (objects + boxes.drop(index + 1)).filter(box::overlaps).map { "${box.name}/${it.name}" }
+        }
+        Log.i("BREATH_", "BOX_LAYOUT boxes=${boxes.size} checked=${objects.size} overlaps=${overlaps.size} pairs=$overlaps")
     }
 
     /** 当前环境光强度（供日志取证：验证渐进调光真的在跟着装箱进度走）。 */
@@ -574,31 +596,52 @@ class SortScene {
         return furniture.touch(previous?.let { holder.convertPositionFrom(it, root) }, holder.convertPositionFrom(position, root), radius)
     }
 
-    internal fun insideFurniture(position: Vector3): Boolean = roomHolder?.let {
-        furniture.inside(it.convertPositionFrom(position, root))
+    /** 手是否伸进了家具（margin 给一点容差，手指贴面也算伸进去了）。 */
+    internal fun insideFurniture(position: Vector3, margin: Float = 0f): Boolean = roomHolder?.let {
+        furniture.inside(it.convertPositionFrom(position, root), margin)
     } ?: false
 
+    private fun placementPivot(holder: Entity, relic: Relic): Vector3? =
+        furniture.placement(relic.entity.convertPositionTo(Vector3.ZERO, holder), carryLower, carryUpper)
+
+    internal fun updatePlacementPreview() {
+        val relic = carried
+        val holder = roomHolder
+        val pivot = if (relic != null && holder != null && dropAnim == null) placementPivot(holder, relic) else null
+        placementPreview?.update(pivot?.let { PlacementFootprint.at(it, carryLower, carryUpper) })
+    }
+
     internal fun putDown(index: Int): Boolean {
-        val relic = carried ?: return false
-        if (index != carriedIndex || dropAnim != null) return false
-        val holder = roomHolder ?: return false
-        val parent = relic.entity.getParent() ?: return false
-        val transform = relic.entity.components.get<TransformComponent>() ?: return false
-        val pivot = relic.entity.convertPositionTo(Vector3.ZERO, holder)
-        val rest = furniture.placement(pivot, carryLower, carryUpper) ?: return false
+        val relic = carried ?: return putDownFailed(index, "not_carried")
+        if (index != carriedIndex || dropAnim != null) return putDownFailed(index, "state_mismatch")
+        val holder = roomHolder ?: return putDownFailed(index, "no_room")
+        val parent = relic.entity.getParent() ?: return putDownFailed(index, "no_parent")
+        val transform = relic.entity.components.get<TransformComponent>() ?: return putDownFailed(index, "no_transform")
+        val rest = placementPivot(holder, relic) ?: return putDownFailed(index, "no_surface")
         transform.position = parent.convertPositionFrom(rest, holder)
+        placementPreview?.update(null)
         carried = null
         carriedIndex = -1
         return true
     }
 
+    /** 放不下时留下原因，真机 logcat 里一眼看出是被哪一步挡住的。 */
+    private fun putDownFailed(index: Int, reason: String): Boolean {
+        Log.i("BREATH_", "PUT_DOWN_FAIL index=$index reason=$reason")
+        return false
+    }
+
     fun dropInto(index: Int, box: Int) {
         if (index != carriedIndex) return
         val relic = carried ?: return
-        val boxCenter = BOX_CENTERS.getOrNull(box) ?: return
+        val targetBox = boxEntity(box) ?: return
+        val holder = roomHolder ?: return
+        val parent = relic.entity.getParent() ?: return
         val current = relic.entity.components.get<TransformComponent>()?.position ?: return
-        val localTarget = relic.entity.getParent()
-            ?.convertPositionFrom(boxCenter, root) ?: boxCenter
+        val center = targetBox.convertPositionTo(Vector3.ZERO, holder)
+        val atRim = Vector3(center.x, center.y + SortBoxLayout.halfExtent.y - carryLower.y + 0.002f, center.z)
+        val localTarget = parent.convertPositionFrom(atRim, holder)
+        placementPreview?.update(null)
         dropAnim = DropAnim(relic.entity, current, localTarget)
     }
 
@@ -640,7 +683,7 @@ class SortScene {
             when {
                 endingT > 2.4f -> {
                     env?.scale = 0.35f
-                    sun?.enabled = false
+                    windowLight?.enabled = false
                 }
                 endingT > 0.9f -> {
                     env?.scale = 0.8f
@@ -657,13 +700,14 @@ class SortScene {
 
     /** 再来一轮：遗物回原位、重新可见，灯全部点亮。 */
     fun reset() {
+        placementPreview?.update(null)
         dropAnim = null
         carried = null
         carriedIndex = -1
         endingT = -1f
         // applyProgress 改过灯的强度，重玩必须一并复位，否则第二轮一开局就是暗的
         applyProgress(0, relics.size)
-        sun?.enabled = true
+        windowLight?.enabled = true
         lampNear?.enabled = true
         lampFar?.enabled = true
         relics.forEach { relic ->
@@ -717,5 +761,6 @@ class SortScene {
 
     companion object {
         private const val DROP_SECONDS = 0.4f
+        private const val WINDOW_LUMENS = 240f
     }
 }

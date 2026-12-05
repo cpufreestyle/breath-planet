@@ -4,6 +4,11 @@ import com.pico.spatial.core.math.Vector3
 import kotlin.math.abs
 
 internal data class FurnitureVolume(val name: String, val min: Vector3, val max: Vector3, val supportsPlacement: Boolean = false) {
+    fun overlaps(other: FurnitureVolume): Boolean =
+        min.x < other.max.x && max.x > other.min.x &&
+            min.y < other.max.y && max.y > other.min.y &&
+            min.z < other.max.z && max.z > other.min.z
+
     fun contains(point: Vector3, margin: Float = 0f): Boolean =
         point.x > min.x - margin && point.x < max.x + margin &&
             point.y > min.y - margin && point.y < max.y + margin &&
@@ -44,18 +49,39 @@ internal class FurnitureCollision(private val volumes: List<FurnitureVolume>) {
         }.minByOrNull { it.time }?.let { FurnitureContact(it.name) }
     }
 
-    fun inside(point: Vector3): Boolean = volumes.any { it.contains(point) }
+    fun inside(point: Vector3, margin: Float = 0f): Boolean = volumes.any { it.contains(point, margin) }
 
+    /**
+     * 找一个「能放下去」的落点。
+     *
+     * 之前这里只接受「物体已经悬在面上方 30cm 内」的落点，于是手里拿着东西时
+     * 按「就地放下」永远失败——手里的高度离桌面还有半米。现在改成：
+     *
+     *  - 候选是所有承托面（桌面 / 床面 / 地毯 / 地板）；
+     *  - 物体中心落在该面的 XZ 范围内（边缘也算，允许半个身子探出去）；
+     *  - 落点不能高于当前手持位置（不能凭空往上放）；
+     *  - 从当前位置到落点的路径不能被家具挡住（不能穿过桌面掉到地板）；
+     *  - 多个候选取最高的一个：站在桌边先落桌面，桌面放不下才落地板。
+     */
     fun placement(pivot: Vector3, lower: Vector3, upper: Vector3): Vector3? = volumes.asSequence()
         .filter { it.supportsPlacement }
-        .filter { pivot.x + lower.x >= it.min.x && pivot.x + upper.x <= it.max.x &&
-            pivot.z + lower.z >= it.min.z && pivot.z + upper.z <= it.max.z }
+        .filter { overSurface(it, pivot) }
         .map { pivot.withAxis(1, it.max.y - lower.y + SKIN) }
-        .filter { pivot.y - it.y in -SKIN..0.30f }
+        .filter { it.y <= pivot.y + SKIN }
         .filter { candidate -> overlap(candidate, lower, upper) == null && volumes.none { volume ->
             sweep(pivot, candidate - pivot, volume.min - upper, volume.max - lower, volume.name) != null
         } }
         .maxByOrNull { it.y }
+
+    /**
+     * 物体是否在这个面的上方（水平方向用中心点判定，边缘留一点余量）。
+     *
+     * 用中心而不是整个包围盒：手伸到桌沿时物体多半有一半悬空，
+     * 要求整体落在桌面上会让「在桌边放下」直接失败。
+     */
+    private fun overSurface(volume: FurnitureVolume, pivot: Vector3): Boolean =
+        pivot.x >= volume.min.x - EDGE_MARGIN && pivot.x <= volume.max.x + EDGE_MARGIN &&
+            pivot.z >= volume.min.z - EDGE_MARGIN && pivot.z <= volume.max.z + EDGE_MARGIN
 
     private fun overlap(pivot: Vector3, lower: Vector3, upper: Vector3) = volumes.firstOrNull { volume ->
         pivot.x > volume.min.x - upper.x && pivot.x < volume.max.x - lower.x &&
@@ -114,5 +140,6 @@ internal class FurnitureCollision(private val volumes: List<FurnitureVolume>) {
 
     private companion object {
         const val SKIN = 0.002f
+        const val EDGE_MARGIN = 0.03f
     }
 }

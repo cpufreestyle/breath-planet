@@ -1,0 +1,127 @@
+{
+  "tool_name": "interact.query",
+  "tool_status": "SUCCESS",
+  "summary": "interact.query result.",
+  "data": {
+    "package": "com.spatialfab.app",
+    "controls": [
+      {
+        "node": "n_nRRviFAAJYi9iXrMNd3o2VVO",
+        "name": "有声 · 点击静音",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ]
+      },
+      {
+        "node": "n_UGDmjobd1chE9km5aJtxyrRi",
+        "name": "开始",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ]
+      },
+      {
+        "node": "n_p1mzU-VZzXrwa2y8LqFWMJdB",
+        "name": "⟲ 左转",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ]
+      },
+      {
+        "node": "n_NTglKKTZz5oiQAaSpFr540dV",
+        "name": "↑ 抬头",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ]
+      },
+      {
+        "node": "n_SM-Nu5IBCOebVnPAgAEcCSHC",
+        "name": "↓ 低头",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ]
+      },
+      {
+        "node": "n_mACTKIcKJJhcc7whna8XsxSL",
+        "name": "右转 ⟳",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ]
+      },
+      {
+        "node": "n_c6mgOHjNAsXILny223by0bTn",
+        "name": "",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ]
+      }
+    ],
+    "content": [
+      {
+        "node": "n_ZGgtIUrIoGAdcwix3l_YAK6n",
+        "name": "SpatialView",
+        "role": "SpatialView"
+      },
+      {
+        "node": "n_Ic0MTtSGZ3R3UFpygfPMJtaw",
+        "name": "空间音频 · 全沉浸",
+        "role": "TextView"
+      },
+      {
+        "node": "n_VIP_jv-kl2ZHbZOuCQdBRN5C",
+        "name": "清空 · MR",
+        "role": "TextView"
+      },
+      {
+        "node": "n_CycDGdXVz4b0_-JL_vpA6daF",
+        "name": "整理这间屋子：注视一件遗物，把它拿起，放进\n留下 / 捐赠 / 回收 / 丢弃 四个箱子之一。\n全部装完，灯会一盏一盏熄灭。",
+        "role": "TextView"
+      },
+      {
+        "node": "n_YFkq8lEsSEmYsDL666V7rvq-",
+        "name": "房间模型加载中，稍候再开始…",
+        "role": "TextView"
+      }
+    ]
+  },
+  "errors": [],
+  "resources": [],
+  "meta": {
+    "format": "json",
+    "truncated": false
+  }
+}

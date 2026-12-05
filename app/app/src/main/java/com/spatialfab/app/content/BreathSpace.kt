@@ -32,6 +32,7 @@ import com.spatialfab.app.game.CRYSTAL_MODEL_PATHS
 import com.spatialfab.app.game.EventLog
 import com.spatialfab.app.game.FocusHalo
 import com.spatialfab.app.game.GazeFocusSource
+import com.spatialfab.app.game.HandPlacementGesture
 import com.spatialfab.app.game.ROOM_MODEL_PATH
 import com.spatialfab.app.game.RayDispatch
 import com.spatialfab.app.game.RayPointerSource
@@ -50,6 +51,7 @@ private var frameCounter = 0
 
 /** Stage 内自动一轮的步进间隔（毫秒）。 */
 private const val STAGE_AUTO_STEP_MS = 1500L
+private const val GESTURE_PLACEMENT_DELAY_MS = 150L
 
 /** 没有位姿时（模拟器/自动化验收），手里的遗物悬停在这个胸前固定点。 */
 private val CARRY_ANCHOR_FALLBACK = Vector3(0f, 1.15f, -0.85f)
@@ -83,6 +85,18 @@ fun BreathSpace(launchArgs: Bundle?) {
     val lastContactFrame = remember { longArrayOf(0L) }
     var carryHand by remember { mutableStateOf<RayPointerSource.HandSide?>(null) }
     var carryController by remember { mutableStateOf<HandController?>(null) }
+    var handCarriedRelic by remember { mutableStateOf<Int?>(null) }
+    val placementGesture = remember { HandPlacementGesture() }
+    val gesturePlaceAt = remember { longArrayOf(0L) }
+    // 捏合去抖：捏住不重复触发，松开才重新武装
+    val pinchLatched = remember { booleanArrayOf(false) }
+
+    fun putDown(source: String, now: Long) {
+        gesturePlaceAt[0] = 0L
+        val placed = BreathApp.putDown(source)
+        contactHint = if (placed) "已放下，可再次拿起" else "这里不能放下，试试靠近桌面、床面或地板"
+        hintUntil[0] = now + 1800L
+    }
 
     fun signalContact(label: String, controller: HandController?, now: Long) {
         val feedbackKey = controller?.name ?: "hands"
@@ -90,9 +104,12 @@ fun BreathSpace(launchArgs: Bundle?) {
         lastContactAt[feedbackKey] = now
         contactHint = "碰到$label · 请收回手"
         hintUntil[0] = now + 1000L
-        if (controller != null) haptics.feedback(contactPulse, controller)
-        else BreathApp.audio.playContact()
-        Log.i("BREATH_", "FURNITURE_CONTACT object=$label input=$feedbackKey")
+        BreathApp.audio.playContact()
+        controller?.let {
+            runCatching { haptics.feedback(contactPulse, it) }
+                .onFailure { t -> Log.w("BREATH_", "HAPTIC_FAIL input=$feedbackKey err=$t") }
+        }
+        Log.i("BREATH_", "FURNITURE_CONTACT object=$label input=$feedbackKey haptic=${controller != null}")
     }
     // 房间 GLB（144MB 原件压到 22.4MB）解一次要好几秒，水晶虽小也是解 GLB，
     // 都放在 IO 线程解完再于 update（渲染循环）里挂载
@@ -177,6 +194,9 @@ fun BreathSpace(launchArgs: Bundle?) {
                         if (picked) {
                             carryHand = hand
                             carryController = if (handPinch) null else pointer.activeController()
+                            handCarriedRelic = relic.takeIf { handPinch }
+                            placementGesture.reset()
+                            gesturePlaceAt[0] = 0L
                         }
                     }
                 } else {
@@ -194,11 +214,7 @@ fun BreathSpace(launchArgs: Bundle?) {
                         if (BreathApp.state.isSorting) requestGazeAccess()
                     },
                     onToggleMute = { BreathApp.toggleMute() },
-                    onPutDown = {
-                        val placed = BreathApp.putDown()
-                        contactHint = if (placed) "已放下，可再次拿起" else "把物体移到桌面、床面或地板附近再放下"
-                        hintUntil[0] = SystemClock.elapsedRealtime() + 1800L
-                    },
+                    onPutDown = { putDown("hud", SystemClock.elapsedRealtime()) },
                     contactHint = contactHint,
                     // 确认：优先对 VirtualAim 射线做 rayCast（模拟器可玩的真实拾取链路），
                     // 场景还没准备好（scene/ray 为 null 或 root 失效）时退回自动拿
@@ -267,6 +283,7 @@ fun BreathSpace(launchArgs: Bundle?) {
                 list.forEach { (slot, model) -> scene.attachCrystal(model, slot) }
                 BreathApp.syncTotal(scene.relicCount())
                 EventLog.itemListed(scene.relicCount())
+                scene.logBoxLayout()
                 pendingCrystals = null
             }
             val frame = frameCounter++
@@ -280,15 +297,54 @@ fun BreathSpace(launchArgs: Bundle?) {
             val pose = pointer.currentPose()
             val eyeRay = gaze.currentRay(now)
             halo.update(scene, eyeRay ?: pointer.controllerRay() ?: VirtualAim.previewRay(now), now)
+            // 注视 + 捏合：系统的空间点击有时不来，用眼睛射线自己选。
+            // 手里空着 → 注视遗物捏合拿起；手里有东西 → 注视箱子捏合放进去。
+            val pinch = pointer.pinchStrength(now)
+            if (pinch >= 0.75f) {
+                if (!pinchLatched[0] && eyeRay != null && state.isSorting) {
+                    val focus = RayDispatch.focusTarget(scene, eyeRay)
+                    if (focus != null) {
+                        val relic = scene.relicIndexAt(focus)
+                        val box = scene.boxIndexAt(focus)
+                        val accepted = if (relic >= 0 && state.carried == null) {
+                            BreathApp.pick(relic, "gaze_pinch").also { picked ->
+                                if (picked) {
+                                    carryHand = pointer.pinchingHand(now)
+                                    handCarriedRelic = relic
+                                    placementGesture.reset()
+                                    gesturePlaceAt[0] = 0L
+                                }
+                            }
+                        } else if (box >= 0 && state.carried != null) {
+                            BreathApp.sortInto(box, "gaze_pinch").also { sorted ->
+                                if (sorted) scene.settleDropInstant()
+                            }
+                        } else {
+                            false
+                        }
+                        Log.i("BREATH_", "GAZE_PICK target=${focus.getName()} relic=$relic box=$box accepted=$accepted")
+                    }
+                }
+                pinchLatched[0] = true
+            } else if (pinch < 0.5f) {
+                pinchLatched[0] = false
+            }
             if (state.carried == null) {
                 carryHand = null
                 carryController = null
+            }
+            if (state.carried == null || state.carried != handCarriedRelic) {
+                handCarriedRelic = null
+                gesturePlaceAt[0] = 0L
+                placementGesture.reset()
+            } else if (carryHand == null) {
+                carryHand = pointer.pinchingHand(now)
             }
             val anchor = pointer.carryAnchor(carryHand, carryController)
                 ?: if (carryHand == null && carryController == null) {
                     VirtualAim.ray?.let { it.position + it.direction * 0.5f } ?: CARRY_ANCHOR_FALLBACK
                 } else null
-            val carryContact = anchor?.let { scene.updateCarry(it) }
+            val carryContact = if (gesturePlaceAt[0] == 0L) anchor?.let { scene.updateCarry(it) } else null
             if (hintUntil[0] != 0L && now >= hintUntil[0]) {
                 hintUntil[0] = 0L
                 contactHint = null
@@ -299,6 +355,7 @@ fun BreathSpace(launchArgs: Bundle?) {
                     activeContacts.clear()
                 }
                 lastContactFrame[0] = now
+                scene.updatePlacementPreview()
                 val seen = mutableSetOf<String>()
                 val touching = mutableSetOf<String>()
                 for (probe in pointer.contactProbes(now)) {
@@ -315,6 +372,12 @@ fun BreathSpace(launchArgs: Bundle?) {
                 }
                 activeContacts.clear()
                 activeContacts.addAll(touching)
+            }
+            if (gesturePlaceAt[0] != 0L && now >= gesturePlaceAt[0]) {
+                putDown("hand_release", now)
+            } else if (gesturePlaceAt[0] == 0L && handCarriedRelic != null &&
+                carryHand?.let { pointer.updatePlacementGesture(placementGesture, it, now) } == true) {
+                gesturePlaceAt[0] = now + GESTURE_PLACEMENT_DELAY_MS
             }
             scene.tickAnims(dt)
 

@@ -83,16 +83,10 @@ class SpatialAudioBus {
             target.root.components.set(
                 AmbientAudioComponent(1f, AmbientOrientationMode.POSITION_AND_ORIENTATION)
             )
-            // 4 个分类箱是点声源，声音从箱子的真实位置发出
-            target.boxEntity(0)?.components?.set(objectAudio())
-            target.boxEntity(1)?.components?.set(objectAudio())
-            target.boxEntity(2)?.components?.set(objectAudio())
-            target.boxEntity(3)?.components?.set(objectAudio())
-
             scene = target
             ready = true
             lastError = null
-            EventLog.spatialAudio(ready = true, sources = 4, via = loadedVia)
+            EventLog.spatialAudio(ready = true, sources = 0, via = loadedVia)
             null
         } catch (t: Throwable) {
             lastError = "${t.javaClass.simpleName}: ${t.message}"
@@ -199,6 +193,7 @@ class SpatialAudioBus {
     /** 装入箱子：声音从那个箱子的位置发出。 */
     fun playSort(boxIndex: Int): Boolean {
         val box = scene?.boxEntity(boxIndex) ?: return false
+        if (box.components.get<ObjectAudioComponent>() == null) box.components.set(objectAudio())
         return playOn(box, sortAsset)
     }
 

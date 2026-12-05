@@ -1,0 +1,146 @@
+{
+  "tool_name": "interact.query",
+  "tool_status": "SUCCESS",
+  "summary": "interact.query result.",
+  "data": {
+    "package": "com.spatialfab.app",
+    "controls": [
+      {
+        "node": "n_of24Wp0o2Lcxcsq8JjQr2alq",
+        "name": "有声 · 点击静音",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ]
+      },
+      {
+        "node": "n_-1KGn0ZyT5w9oxCOIcjjTMN-",
+        "name": "打开空间舞台（老房间 3D）",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ]
+      },
+      {
+        "node": "n_ls3FTRuPOI_oHGrZHH8IvJy1",
+        "name": "▣ 遗物手账（多窗口 · 3D 玻璃箱）",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ]
+      },
+      {
+        "node": "n_DwDhUKmbNW5RxGPuc5FUpZvQ",
+        "name": "开始",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ]
+      },
+      {
+        "node": "n_4bVrMDxjwrM8VnQ-Z58LLYXS",
+        "name": "⟲ 左转",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ]
+      },
+      {
+        "node": "n_tEKT_s6IDblnSROYCO2jcKAI",
+        "name": "↑ 抬头",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ]
+      },
+      {
+        "node": "n_5sdyq9mZu-4-i-UUJLQQPjjv",
+        "name": "↓ 低头",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ]
+      },
+      {
+        "node": "n_yEdzVabgCAz3iidw50R2g4W_",
+        "name": "右转 ⟳",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ]
+      },
+      {
+        "node": "n_5LFskaV9oblO-ICyYJsBRmrp",
+        "name": "确认：拿起 / 装箱（对准的遗物）",
+        "role": "Button",
+        "actions": [
+          {
+            "id": 16,
+            "key": "click",
+            "parameters": {}
+          }
+        ]
+      }
+    ],
+    "content": [
+      {
+        "node": "n_VfIpZquSnI_Wi916WzFeR--V",
+        "name": "平面音效 · 平面窗口",
+        "role": "TextView"
+      },
+      {
+        "node": "n_fBJAb10UD1dBsnoolQFfKXyj",
+        "name": "清空 · MR",
+        "role": "TextView"
+      },
+      {
+        "node": "n_71dWwxIBNjiymtXsOzCIlQQs",
+        "name": "整理这间屋子：注视一件遗物，把它拿起，放进\n留下 / 捐赠 / 回收 / 丢弃 四个箱子之一。\n全部装完，灯会一盏一盏熄灭。",
+        "role": "TextView"
+      },
+      {
+        "node": "n_ygC4ET-NXH9rZOPJACzqoHkj",
+        "name": "房间模型加载中，稍候再开始…",
+        "role": "TextView"
+      }
+    ]
+  },
+  "errors": [],
+  "resources": [],
+  "meta": {
+    "format": "json",
+    "truncated": false
+  }
+}
