@@ -148,9 +148,9 @@ fun BreathSpace() {
         if (lightBoost > 0f) BreathApp.scene?.setLightBoost(lightBoost)
         if (autoRound) {
             BreathApp.start()
-            while (BreathApp.state.isSorting) {
+            while (BreathApp.roundInProgress()) {
                 delay(STAGE_AUTO_STEP_MS)
-                BreathApp.confirm("stage_auto")
+                if (BreathApp.state.isSorting) BreathApp.confirm("stage_auto")
             }
         }
     }
@@ -172,6 +172,7 @@ fun BreathSpace() {
                         }
                     },
                     onAimTurn = { dyaw, dpitch -> VirtualAim.turn(dyaw, dpitch) },
+                    onSceneCode = { BreathApp.applySceneCode(it) },
                     audioMode = if (BreathApp.spatial?.ready == true) "空间音频" else "平面音效",
                     onOpenAlbum = openAlbum,
                     modifier = Modifier.fillMaxSize(),
@@ -258,6 +259,7 @@ fun BreathSpace() {
                     "BREATH_",
                     "SPACE_TICK frame=$frame poseAvailable=${pose != null} raySet=${ray != null} phase=${state.phase} " +
                         "carried=${state.carried} sorted=${state.sortedCount}/${state.total} " +
+                        "ritual=${BreathApp.ritual} " +
                         "env=${scene.envScaleNow()} " +
                         "spatialAudio=${spatialAudio.ready} plays=${spatialAudio.plays} " +
                         "error=${spatialAudio.lastError}",

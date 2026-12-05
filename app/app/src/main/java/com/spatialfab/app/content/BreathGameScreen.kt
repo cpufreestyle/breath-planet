@@ -25,6 +25,8 @@ import com.pico.spatial.ui.design.Divider
 import com.pico.spatial.ui.design.Text
 import com.spatialfab.app.game.BreathApp
 import com.spatialfab.app.game.Phase
+import com.spatialfab.app.game.RitualBeat
+import com.spatialfab.app.game.SceneCodes
 import com.spatialfab.app.game.SortBox
 import com.spatialfab.app.game.SortState
 
@@ -36,7 +38,7 @@ private val Dim = Color(0xFF9AA6B8)
 private val BoxColors = listOf(Color(0xFFFFD27F), Color(0xFF7FD8FF), Color(0xFF73D580), Color(0xFF9AA6B8))
 
 /**
- * 《清空 · MR》主界面：Idle / 整理中 / 结算三个状态 + 常驻静音开关。
+ * 《清空 · MR》主界面：进门呼吸 / 整理中 / 告别 / 结算 + 常驻静音开关。
  * 状态是 [SortState]，跨 planar HUD 与 Stage 3D 两棵 Compose 树共享。
  */
 @Composable
@@ -53,6 +55,7 @@ fun BreathGameScreen(
     stageResult: String? = null,
     onEnterSpace: () -> Unit = {},
     onOpenAlbum: () -> Unit = {},
+    onSceneCode: (Int) -> Unit = {},
 ) {
     Hud(
         state = state,
@@ -67,6 +70,7 @@ fun BreathGameScreen(
         stageResult = stageResult,
         onEnterSpace = onEnterSpace,
         onOpenAlbum = onOpenAlbum,
+        onSceneCode = onSceneCode,
     )
 }
 
@@ -83,6 +87,7 @@ private fun Hud(
     stageResult: String?,
     onEnterSpace: () -> Unit,
     onOpenAlbum: () -> Unit,
+    onSceneCode: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -125,9 +130,11 @@ private fun Hud(
 
         // 音频走空间链路还是平面回退，以及 Stage 建好的透视比例（系统手势可来回滑）
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+            val meshes = BreathApp.scene?.meshCount ?: 0
             Text(
                 "$audioMode · " +
-                    (immersion?.let { "透视 ${100 - it}% · 系统手势可调" } ?: "平面窗口"),
+                    (immersion?.let { "透视 ${100 - it}% · 系统手势可调" } ?: "平面窗口") +
+                    (if (meshes > 0) " · 真实家具遮挡 $meshes" else ""),
                 color = Dim,
                 fontSize = 14.sp,
             )
@@ -162,6 +169,8 @@ private fun Hud(
         ) {
             Text("▣ 遗物手账（多窗口 · 3D 玻璃箱）", color = Gold, fontSize = 16.sp)
         }
+        Spacer(Modifier.height(8.dp))
+        SceneCodeRow(onSceneCode)
         Spacer(Modifier.height(10.dp))
 
         Row(
@@ -179,11 +188,43 @@ private fun Hud(
         Divider(color = Color(0xFF2A3648), thickness = 2.dp)
         Spacer(Modifier.height(16.dp))
 
-        when (state.phase) {
-            Phase.Idle -> StartCard(onStart = onStart, onPointerTap = onPointerTap, onAimTurn = onAimTurn)
-            Phase.Sorting -> SortingCard(state = state, onPointerTap = onPointerTap, onAimTurn = onAimTurn)
-            Phase.Ended -> EndCard(state = state, onStart = onStart, onPointerTap = onPointerTap, onAimTurn = onAimTurn)
+        when {
+            BreathApp.ritual == RitualBeat.Intro -> RitualCard(
+                title = "先把呼吸放稳",
+                hint = "三次呼吸之后，开始整理这间屋子。",
+            )
+            BreathApp.ritual == RitualBeat.Outro -> RitualCard(
+                title = "告别",
+                hint = "灯灭了。再呼吸两次。",
+            )
+            state.phase == Phase.Idle ->
+                StartCard(onStart = onStart, onPointerTap = onPointerTap, onAimTurn = onAimTurn)
+            state.phase == Phase.Sorting ->
+                SortingCard(state = state, onPointerTap = onPointerTap, onAimTurn = onAimTurn)
+            else ->
+                EndCard(state = state, onStart = onStart, onPointerTap = onPointerTap, onAimTurn = onAimTurn)
         }
+    }
+}
+
+@Composable
+private fun RitualCard(title: String, hint: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = Color.White, fontSize = 28.sp)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            BreathApp.ritualCue,
+            color = Cyan,
+            fontSize = 52.sp,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "第 ${BreathApp.ritualCycle} / ${BreathApp.ritualCycles} 次",
+            color = Gold,
+            fontSize = 20.sp,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(hint, color = Dim, fontSize = 18.sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -327,6 +368,32 @@ private fun TapStrip(onPointerTap: () -> Unit, onAimTurn: (Double, Double) -> Un
                 fontSize = 16.sp,
                 textAlign = TextAlign.Center,
             )
+        }
+    }
+}
+
+/** 真机演示：1 进门 / 2 过半 / 3 灯灭。 */
+@Composable
+private fun SceneCodeRow(onSceneCode: (Int) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf(SceneCodes.ENTER, SceneCodes.HALFWAY, SceneCodes.DARK).forEach { code ->
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .background(ChipBg, RoundedCornerShape(12.dp))
+                    .clickable { onSceneCode(code) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "$code ${SceneCodes.label(code)}",
+                    color = Cyan,
+                    fontSize = 15.sp,
+                )
+            }
         }
     }
 }

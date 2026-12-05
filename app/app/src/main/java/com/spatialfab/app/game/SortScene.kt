@@ -124,7 +124,12 @@ class SortScene {
     private val relics = arrayOfNulls<Relic>(RELIC_DEFS.size + CRYSTAL_DEFS.size)
     private val colliderToRelic = HashMap<Entity, Int>()
     private val boxEntities = mutableListOf<Entity>()
+    private val boxCenters = BOX_CENTERS.toMutableList()
     private val boxToIndex = HashMap<Entity, Int>()
+    private val meshOccluder = RealMeshOccluder(root)
+
+    /** 已经挂上的真实家具遮挡块数。模拟器上保持 0。 */
+    val meshCount: Int get() = meshOccluder.count
 
     private var carried: Relic? = null
     private var carriedIndex = -1
@@ -181,7 +186,7 @@ class SortScene {
                 out.add(line("relic", i, relicName(i), world))
             }
         }
-        boxEntities.forEachIndexed { i, _ -> out.add(line("box", i, SortBox.values()[i].label, BOX_CENTERS[i])) }
+        boxEntities.forEachIndexed { i, _ -> out.add(line("box", i, SortBox.values()[i].label, boxCenters[i])) }
         return out
     }
 
@@ -275,6 +280,8 @@ class SortScene {
         EventLog.modelMaterials("room", touched[0])
         // 地面锚定：把整个房间落到玩家真实地板上（真机才有平面，模拟器安静降级）
         startAnchoring()
+        // 真实沙发/桌子挡住虚拟房间。不挂碰撞，射线照旧穿过。
+        meshOccluder.start()
     }
 
     /**
@@ -285,7 +292,9 @@ class SortScene {
      */
     private fun startAnchoring() {
         anchor.start(
+            boxHomes = BOX_CENTERS,
             onFloor = { placement -> onFloorLocked(placement) },
+            onBoxes = { seat -> placeBoxes(seat) },
             onFail = { reason -> EventLog.anchorFailed(reason) },
         )
     }
@@ -303,6 +312,15 @@ class SortScene {
         anchorApplied = true
         anchoredToFloor = true
         anchor.applyTo(holder, placement, keepOriginalRotation = true)
+    }
+
+    /** 四只箱子贴到真实桌面或地板。没扫到平面时保持设计位置。 */
+    private fun placeBoxes(seat: BoxSeat) {
+        seat.positions.forEachIndexed { i, position ->
+            if (i >= boxCenters.size) return@forEachIndexed
+            boxCenters[i] = position
+            boxEntities.getOrNull(i)?.components?.get<TransformComponent>()?.position = position
+        }
     }
 
     /** 房间是否已经落到真实地板（供广播 / UI 查询）。 */
@@ -546,7 +564,7 @@ class SortScene {
     fun dropInto(index: Int, box: Int) {
         if (index != carriedIndex) return
         val relic = carried ?: return
-        val boxCenter = BOX_CENTERS.getOrNull(box) ?: return
+        val boxCenter = boxCenters.getOrNull(box) ?: return
         val current = relic.entity.components.get<TransformComponent>()?.position ?: return
         val localTarget = relic.entity.getParent()
             ?.convertPositionFrom(boxCenter, null) ?: boxCenter
@@ -648,6 +666,7 @@ class SortScene {
     }
 
     fun destroy() {
+        meshOccluder.stop()
         root.destroy(true)
     }
 

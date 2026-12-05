@@ -30,8 +30,8 @@ const val STAGE_BREATH_ID = "BreathPlanetStage"
 /** 遗物手账体积窗 id；与 HUD 按钮 / ALBUM 广播共用。 */
 const val ALBUM_WINDOW_ID = "breath_album"
 
-/** 透视↔沉浸混合度：100 全虚拟、0 全透视。默认留 30% 透视，房间浮在真实环境里。 */
-const val STAGE_IMMERSION_DEFAULT = 70
+/** 透视↔沉浸混合度：100 全虚拟、0 全透视。默认 35，真实房间占大部分，系统手势仍可拉满。 */
+const val STAGE_IMMERSION_DEFAULT = 35
 const val STAGE_IMMERSION_MIN = 0
 const val STAGE_IMMERSION_MAX = 100
 

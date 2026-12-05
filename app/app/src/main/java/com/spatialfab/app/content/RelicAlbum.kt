@@ -27,6 +27,7 @@ import com.pico.spatial.ui.design.Text
 import com.spatialfab.app.game.BreathApp
 import com.spatialfab.app.game.Phase
 import com.spatialfab.app.game.RELIC_NAMES
+import com.spatialfab.app.game.RitualBeat
 import com.spatialfab.app.game.SortBox
 
 private val AlbumBg = Color(0xFF121A28)
@@ -92,10 +93,14 @@ fun RelicAlbum() {
         }
         Spacer(Modifier.height(12.dp))
 
-        val headline = when (state.phase) {
-            Phase.Idle -> "尚未开始整理 · 全书 ${RELIC_NAMES.size} 件"
-            Phase.Sorting -> "整理中 · 已装箱 ${state.sortedCount}/${state.total}"
-            Phase.Ended -> "整理完毕 · ${state.sortedCount} 件各归其所 · 用时 ${state.elapsed.toInt()} 秒"
+        val headline = when {
+            BreathApp.ritual == RitualBeat.Intro ->
+                "进门 · ${BreathApp.ritualCue} · ${BreathApp.ritualCycle}/${BreathApp.ritualCycles}"
+            BreathApp.ritual == RitualBeat.Outro ->
+                "灯灭了 · ${BreathApp.ritualCue} · ${BreathApp.ritualCycle}/${BreathApp.ritualCycles}"
+            state.phase == Phase.Idle -> "尚未开始整理 · 全书 ${RELIC_NAMES.size} 件"
+            state.phase == Phase.Sorting -> "整理中 · 已装箱 ${state.sortedCount}/${state.total}"
+            else -> "整理完毕 · ${state.sortedCount} 件各归其所 · 用时 ${state.elapsed.toInt()} 秒"
         }
         Text(headline, color = if (state.phase == Phase.Ended) Gold else Cyan, fontSize = 19.sp)
         Spacer(Modifier.height(10.dp))

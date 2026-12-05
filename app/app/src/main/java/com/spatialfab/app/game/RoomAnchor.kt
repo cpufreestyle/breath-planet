@@ -63,6 +63,9 @@ class RoomAnchor {
 
     private var scope: CoroutineScope? = null
     private var subscription: com.pico.spatial.core.lifecycle.Cancellable? = null
+    private var boxHomes: List<Vector3> = emptyList()
+    private var onBoxes: ((BoxSeat) -> Unit)? = null
+    private var lastSeat: BoxSeat? = null
 
     /** 语义平面的最新快照：uuid -> 锚点。 */
     private val planes = HashMap<String, PlaneAnchor>()
@@ -73,8 +76,15 @@ class RoomAnchor {
      * @param onFloor 拿到可用地面时的回调（主线程），参数是落位结果
      * @param onFail 启动失败时的回调（主线程），参数是原因
      */
-    fun start(onFloor: (FloorPlacement) -> Unit, onFail: (String) -> Unit) {
+    fun start(
+        boxHomes: List<Vector3>,
+        onFloor: (FloorPlacement) -> Unit,
+        onBoxes: (BoxSeat) -> Unit,
+        onFail: (String) -> Unit,
+    ) {
         stop()
+        this.boxHomes = boxHomes
+        this.onBoxes = onBoxes
         scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
 
         try {
@@ -95,10 +105,12 @@ class RoomAnchor {
                     AnchorUpdate.Event.ADDED, AnchorUpdate.Event.UPDATED -> {
                         val anchor = update.anchor
                         planes[anchor.anchorUUID.toString()] = anchor
+                        publishBoxes()
                         tryResolveFloor(onFloor)
                     }
                     AnchorUpdate.Event.REMOVED -> {
                         planes.remove(update.anchor.anchorUUID.toString())
+                        publishBoxes()
                     }
                     else -> {}
                 }
@@ -120,6 +132,8 @@ class RoomAnchor {
         }
         scope?.cancel()
         scope = null
+        onBoxes = null
+        lastSeat = null
         planes.clear()
         if (trackingState != "START_FAILED") trackingState = "STOPPED"
     }
@@ -162,6 +176,41 @@ class RoomAnchor {
             planes = planes.size,
         )
         onFloor(placement)
+    }
+
+    /** 有桌子就把箱子放到桌上，否则贴着真实地板的高度。 */
+    private fun publishBoxes() {
+        val homes = boxHomes
+        val callback = onBoxes ?: return
+        if (homes.isEmpty()) return
+        val samples = planes.values.map { anchor ->
+            val size = anchor.boundingBoxSize
+            val position = anchor.transform.position
+            PlaneSample(
+                semantics = anchor.semantics,
+                orientation = anchor.planeOrientation,
+                x = position.x,
+                y = position.y,
+                z = position.z,
+                area = size.x * size.y,
+            )
+        }
+        val seat = MrPlacement.seatBoxes(samples, homes) ?: return
+        val previous = lastSeat
+        if (previous != null && previous.surface == seat.surface && !seatMoved(previous, seat)) return
+        lastSeat = seat
+        EventLog.mrBoxes(seat.surface, seat.positions.firstOrNull()?.y ?: 0f)
+        callback(seat)
+    }
+
+    private fun seatMoved(before: BoxSeat, after: BoxSeat): Boolean {
+        if (before.positions.size != after.positions.size) return true
+        return before.positions.zip(after.positions).any { (left, right) ->
+            val dx = left.x - right.x
+            val dy = left.y - right.y
+            val dz = left.z - right.z
+            dx * dx + dy * dy + dz * dz > 0.0004f
+        }
     }
 
     /** 是不是一块可以当地板用的朝上平面。 */

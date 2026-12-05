@@ -141,6 +141,16 @@ object EventLog {
         Log.i(TAG, "SHELL_ALPHA alpha=$alpha")
     }
 
+    /** 场景码跳到某一拍：1 进门 / 2 过半 / 3 灯灭。 */
+    fun sceneCode(code: Int, label: String, sorted: Int, total: Int) {
+        Log.i(TAG, "SCENE_CODE code=$code label=$label sorted=$sorted/$total")
+    }
+
+    /** 进门或告别的呼吸仪式。cue = inhale / exhale / done。 */
+    fun breathRitual(beat: String, cue: String, cycle: Int, cycles: Int) {
+        Log.i(TAG, "BREATH_RITUAL beat=$beat cue=$cue cycle=$cycle/$cycles")
+    }
+
     /** 呼吸节拍换档：每放下一件慢一档，速率是 breath_pad 相对 4 秒原速的播放速度。 */
     fun breathMetro(sorted: Int, periodSec: Float, speed: Float) {
         Log.i(
@@ -161,6 +171,16 @@ object EventLog {
             "ANCHOR_FLOOR x=${"%.2f".format(x)} y=${"%.2f".format(y)} z=${"%.2f".format(z)} " +
                 "yaw=${"%.1f".format(yaw)} size=${"%.2f".format(size)} planes=$planes",
         )
+    }
+
+    /** 真实空间网格遮挡：started / occluder / removed / start_failed / load_failed。 */
+    fun realMesh(action: String, count: Int, detail: String) {
+        Log.i(TAG, "MR_MESH action=$action count=$count $detail".trim())
+    }
+
+    /** 分类箱落到真实桌面或地板上。 */
+    fun mrBoxes(surface: String, y: Float) {
+        Log.i(TAG, "MR_BOXES surface=$surface y=${"%.2f".format(y)}")
     }
 
     /** 房间已落到真实地板上。 */

@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
  * am broadcast -a com.spatialfab.app.ANCHOR                    # 打印地面锚定状态
  * am broadcast -a com.spatialfab.app.ANCHOR --ez rescan true  # 重启平面扫描
  * am broadcast -a com.spatialfab.app.ANCHOR --ez reset true   # 房间放回原点（A/B 对照）
+ * am broadcast -a com.spatialfab.app.SCENE --ei code 2        # 场景码：1 进门 / 2 过半 / 3 灯灭
  */
 object RemoteCommands {
     const val ACTION_STAGE = "com.spatialfab.app.STAGE"
@@ -45,6 +46,7 @@ object RemoteCommands {
     const val ACTION_ALBUM = "com.spatialfab.app.ALBUM"
     const val ACTION_SHELL = "com.spatialfab.app.SHELL"
     const val ACTION_ANCHOR = "com.spatialfab.app.ANCHOR"
+    const val ACTION_SCENE = "com.spatialfab.app.SCENE"
 
     private val mainScope = CoroutineScope(Dispatchers.Main.immediate)
 
@@ -91,6 +93,11 @@ object RemoteCommands {
                             scene.shell.setAlpha(alpha)
                         }
                     }
+                    ACTION_SCENE -> {
+                        val code = intent.getIntExtra("code", 0)
+                        val ok = BreathApp.applySceneCode(code)
+                        Log.i("BREATH_", "REMOTE scene code=$code ok=$ok")
+                    }
                     ACTION_ANCHOR -> {
                         // 地面锚定：真机上现场看扫描状态 / 重扫 / 复位，做 A/B 对照
                         val scene = BreathApp.scene
@@ -126,6 +133,7 @@ object RemoteCommands {
             addAction(ACTION_LIGHT)
             addAction(ACTION_SHELL)
             addAction(ACTION_ANCHOR)
+            addAction(ACTION_SCENE)
         }
         context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
     }

@@ -93,10 +93,10 @@ fun HomePage() {
         }
         if (claimed && autoRound) {
             BreathApp.start()
-            // confirm 交替执行「拿起 → 装箱」，直到最后一件装箱触发结算退出循环
-            while (BreathApp.state.isSorting) {
+            // 先等进门三次呼吸，再交替「拿起 → 装箱」，最后等告别两次呼吸才出结算
+            while (BreathApp.roundInProgress()) {
                 delay(AUTO_ROUND_STEP_MS)
-                BreathApp.confirm("auto_round")
+                if (BreathApp.state.isSorting) BreathApp.confirm("auto_round")
             }
         }
     }
@@ -134,6 +134,7 @@ fun HomePage() {
                 }
             },
             onAimTurn = { dyaw, dpitch -> VirtualAim.turn(dyaw, dpitch) },
+            onSceneCode = { BreathApp.applySceneCode(it) },
             audioMode = if (BreathApp.spatial?.ready == true) "空间音频" else "平面音效",
             immersion = com.spatialfab.app.STAGE_IMMERSION_DEFAULT,
             stageAlive = SpatialStage.alive,

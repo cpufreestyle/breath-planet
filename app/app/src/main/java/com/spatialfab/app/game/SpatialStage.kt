@@ -49,7 +49,7 @@ object SpatialStage {
         }
         // 系统不回调时协程会一直挂着，加个超时把「没结果」也变成可见证据
         val result = withTimeoutOrNull(8000L) {
-            context.openStage(STAGE_BREATH_ID, StageStyle.Full, bundle, null)
+            context.openStage(STAGE_BREATH_ID, StageStyle.Mixed, bundle, null)
         }
         lastResult = when (result) {
             null -> "timeout"
