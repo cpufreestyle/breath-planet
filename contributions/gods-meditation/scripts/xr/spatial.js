@@ -3,6 +3,9 @@ import {Scene,Group,PerspectiveCamera,Vector3,Matrix4,Quaternion,CanvasTexture,M
 import {cityProgram} from "./city-program.js";
 import {parkHarbor,parkActions} from "./park-harbor.js";
 import {createSurround,surroundControl} from "./surround.js";
+import {createDivineInput} from "./divine-input.js";
+import {createDivineWorld} from "./divine-world.js";
+import {divineMenu} from "./divine-menu.js";
 const city=location.pathname.includes("cat-city"), scale=city?.010:.009;
 const embeddedPark=!city&&new URLSearchParams(location.search).get("harbor")==="1";
 // Three's attribute uploader tests typed arrays with instanceof. The original
@@ -12,6 +15,18 @@ if(embeddedPark&&window.parent!==window){
  for(const type of ["Float32Array","Float64Array","Int8Array","Uint8Array","Uint8ClampedArray","Int16Array","Uint16Array","Int32Array","Uint32Array"])window[type]=parent[type];
 }
 let harbor=null,changeMenu=null;
+let playMenu=null,powers=null,playInput=null,tool="grab",aimKind="",notice="",noticeUntil=0;
+let feedbackRevision=0,feedbackUntil=0;
+const capturedInputs=new WeakMap();
+const scenes=[
+ ["grab","搬场：把居民或道具挪开一点再放下"],
+ ["spring","试戏：让一栋大楼跳起来"],
+ ["parade","开演：召集失重巡游"],
+ ["palm","压轴：一掌给楼下盖个手印"],
+ ["undo","收工：撤销掌印，重搭布景"]
+];
+let take=-1,grabDistance=0;
+const gripStart=new Vector3();
 const entry=document.createElement("button");
 const islandEntry=city&&new URLSearchParams(location.search).get("entry")==="island";
 entry.id="enter-spatial";
@@ -171,9 +186,12 @@ function pointedControl(frame,input){
  const t=ray.transform;
  pointer.ray.origin.copy(t.position);
  pointer.ray.direction.set(0,0,-1).applyQuaternion(aimRotation.copy(t.orientation));
+ return nearestButton();
+}
+function nearestButton(){
  intersections.length=0;
  pointer.intersectObjects(targets,false,intersections);
- return intersections[0]?.object;
+ return intersections.find(hit=>hit.object.visible)?.object;
 }
 function updateFocus(frame){
  for(const {mesh} of controls)mesh.userData.focused=false;
@@ -185,13 +203,97 @@ function updateFocus(frame){
  for(const {mesh} of controls)mesh.material.color.setHex(mesh.userData.focused?0x80ffad:0xffffff);
 }
 function select(event){
- if(!event.frame.getViewerPose(space))return;
+ if(playInput?.consumesSelect(event)||capturedInputs.has(event.inputSource)){
+   capturedInputs.delete(event.inputSource);return;
+ }
+ if(!space||!state.frames)return;
  if(anchor&&!event.frame.getPose(anchor.anchorSpace,space))return;
- if(placing){enterPose(event.frame,space);lock(event.frame);return}
+ if(placing){lock(event.frame);return}
  const target=pointedControl(event.frame,event.inputSource);
  controls.find(({mesh})=>mesh===target)?.action();
 }
+const inputNames={gaze:"视线瞄准",head:"头向瞄准",hand:"手部瞄准",controller:"手柄瞄准","transient-pointer":"系统选择射线"};
+function tell(value){
+ notice=value;noticeUntil=performance.now()+1650;
+}
+function worldTarget(ray){
+ if(!ray)return powers?.aim(null,null);
+ pointer.ray.copy(ray);
+ if(nearestButton())return powers?.aim(null,null);
+ return powers?.aim(ray.origin,ray.direction,tool);
+}
+function pulse(input){
+ const pulse=input?.gamepad?.hapticActuators?.[0];
+ if(pulse)void pulse.pulse(tool==="palm"?.42:.16,tool==="palm"?70:24).catch(()=>{});
+}
+function advanceTake(action){
+ if(scenes[take]?.[0]!==action)return;
+ take++;
+ if(take===scenes.length){playMenu.challenge("再拍一次");tell("杀青！整座城都是群演")}
+}
+function cast(ray,input){
+ if(!worldTarget(ray)||!powers.cast(tool))return false;
+ pulse(input);advanceTake(tool);return true;
+}
+function stopPlay(){
+ playInput?.cancel();powers?.cancelGrab();powers?.aim(null,null);
+}
+function setPlay(value){
+ stopPlay();notice="";aimKind="";feedbackUntil=0;
+ playMenu.show(value,state.locked,harbor?.visiting||harbor?.loading,controls);
+ if(value){
+   powers??=createDivineWorld(stage,source.scene);
+   playMenu.select(tool);playMenu.status();
+ }
+}
+function divineControls(){
+ playMenu=divineMenu(stage,label,setPlay,id=>{
+   stopPlay();tool=id;notice="";feedbackUntil=0;playMenu.select(id);
+ },()=>{
+   stopPlay();const ok=powers.undo();tell(ok===false?"还没有可撤销的动作":"已撤销上一步");
+   if(ok!==false)advanceTake("undo");
+ },()=>{
+   take=take<0||take===scenes.length?0:-1;
+   playMenu.challenge(take<0?"片场挑战":"退出挑战");
+ });
+ playInput=createDivineInput({
+   blocked:(frame,input)=>!!(input&&pointedControl(frame,input)),
+   aim:(ray,kind)=>{
+     aimKind=kind;
+     return worldTarget(ray);
+   },
+   begin:(ray,point,kind,input)=>{
+     if(tool==="palm"&&input?.hand)return false;
+     if(tool!=="grab")return cast(ray,input);
+     if(!worldTarget(ray)||!powers.grab(point))return false;
+     gripStart.copy(point);grabDistance=0;pulse(input);return true;
+   },
+   move:point=>{if(tool==="grab"){grabDistance=point.distanceTo(gripStart);powers?.drag(point)}},
+   end:cancelled=>{
+     if(tool!=="grab"||!powers)return;
+     if(cancelled)powers.cancelGrab();
+     else{powers.release();if(grabDistance>=.04)advanceTake("grab")}
+   },
+   palm:(ray,input)=>{if(tool==="palm")cast(ray,input)}
+ });
+ playMenu.show(false,false,false,controls);
+}
+// Original simulation callbacks run with the authored coordinate system. Input
+// events can arrive between eye frames, so restore the anchored transform here.
+function playEvent(event,start){
+ const input=event.inputSource;
+ if(start)capturedInputs.delete(input);
+ if(!playMenu?.opened||!state.locked)return;
+ const s=source.scene;
+ model.add(s);s.updateWorldMatrix(true,false);
+ try{
+   const consumed=start?playInput.selectStart(event,space):playInput.selectEnd(event,space);
+   if(consumed)capturedInputs.set(input,true);
+ }finally{model.remove(s);s.updateMatrixWorld(true)}
+}
 function cleanup(){
+ stopPlay();playMenu?.dispose();powers?.dispose();
+ playMenu=powers=playInput=null;tool="grab";take=-1;feedbackRevision=0;state.divine=null;
  changeMenu=null;
  harbor?.dispose();harbor=null;
  panorama?.dispose();panorama=null;
@@ -208,7 +310,7 @@ async function begin(){
  opening=true;entry.disabled=true;
  try{
   if(!navigator.xr||!await navigator.xr.isSessionSupported(mode))throw Error("当前运行环境不支持所选 XR 模式");
-  session=await navigator.xr.requestSession(mode,{requiredFeatures:["local-floor"],optionalFeatures:islandEntry?["anchors","hit-test"]:["anchors"]});
+  session=await navigator.xr.requestSession(mode,{requiredFeatures:["local-floor"],optionalFeatures:islandEntry?["anchors","hit-test","hand-tracking"]:["anchors"]});
   session.addEventListener("end",()=>queueMicrotask(cleanup),{once:true});
   for(const item of callbacks.values())cancel(item.native);
   renderer=new source.renderer.constructor({alpha:true,antialias:true,powerPreference:"high-performance"});
@@ -245,23 +347,30 @@ async function begin(){
     for(const {mesh} of controls)mesh.position.y+=.36;
   }
   if(islandEntry)harbor=parkHarbor(stage,state,items=>changeMenu?.(items),source.scene);
+  if(islandEntry)divineControls();
   targets.push(...controls.map(({mesh})=>mesh));
   reset=()=>{if(!anchor)unlock()};space.addEventListener("reset",reset);
   session.addEventListener("select",select);
+  if(islandEntry){
+    session.addEventListener("selectstart",e=>playEvent(e,true));
+    session.addEventListener("selectend",e=>playEvent(e,false));
+    session.addEventListener("visibilitychange",()=>{if(session?.visibilityState!=="visible")stopPlay()});
+  }
   entry.hidden=true;entry.disabled=false;
   renderer.setAnimationLoop((time,frame)=>{
    if(!frame)return;
-   const view=frame.getViewerPose(space);if(!view)return;
+   const view=frame.getViewerPose(space);if(!view){if(playMenu?.opened)stopPlay();return}
    stepCallbacks(time);
    harbor?.tick(time);
    if(crossing&&crossing.last!==state.parkHarbor){crossing.last=state.parkHarbor;crossing.rename(harbor.visiting?"回到猫岛":harbor.loading?"取消渡海":state.parkHarbor==="retry"?"重试渡海":"渡海去幻想乐园")}
    if(placing)enterPose(frame,space);
    const prompt=state.locked?"重新放置":islandEntry?(state.placement==="surface"?"确认平面位置":"确认地板位置"):"捏合或按扳机放置";
    if(state.lastPrompt!==prompt){placementLabel.rename(prompt);state.lastPrompt=prompt}state.lastLocked=state.locked;
-   if(anchor){const a=frame.getPose(anchor.anchorSpace,space);if(!a)return;
+   if(anchor){const a=frame.getPose(anchor.anchorSpace,space);if(!a){if(playMenu?.opened)stopPlay();return}
     anchorPose.fromArray(a.transform.matrix);
     if(!anchorOffset){stage.updateMatrix();anchorOffset=anchorPose.clone().invert().multiply(stage.matrix)}
     resolvedPose.multiplyMatrices(anchorPose,anchorOffset).decompose(stage.position,stage.quaternion,unit)}
+   if(playMenu)playMenu.show(playMenu.opened,state.locked,harbor.visiting||harbor.loading,controls);
    stage.updateMatrixWorld(true);updateFocus(frame);
    const s=source.scene;
    panorama.tick(time,stage,panoramaOrigin);
@@ -272,7 +381,29 @@ async function begin(){
    const lights=[];
    s.traverseVisible(l=>{if(l.isPointLight||l.isSpotLight){lights.push([l,l.intensity,l.distance]);l.intensity*=model.scale.x**l.decay;l.distance*=model.scale.x}});
    model.add(s);const parkScene=harbor?.attach();
-   try{renderer.render(world,camera)}finally{harbor?.detach(parkScene);model.remove(s);for(const [l,intensity,distance] of lights){l.intensity=intensity;l.distance=distance} s.updateMatrixWorld(true)}
+   try{
+     if(powers&&(playMenu.opened||powers.status.active)){
+       s.updateWorldMatrix(true,false);
+       powers.frame(time);
+       playInput.update(frame,space,time,playMenu.opened,view);
+       const data=powers.status;
+       state.divine={...data,open:playMenu.opened,mode:tool,input:aimKind,take};
+       const device=inputNames[aimKind]??"";
+       const now=performance.now();
+       if(data.actions!==feedbackRevision){feedbackRevision=data.actions;feedbackUntil=now+1700}
+       let hint=now<noticeUntil?notice:(data.heldId||now<feedbackUntil?data.message:"");
+       if(!hint&&tool==="palm"&&aimKind==="controller")hint="瞄准楼体，扣动扳机落掌";
+       if(!hint&&tool==="palm"&&aimKind==="transient-pointer")hint="看向楼体，捏合落掌";
+       if(!hint&&tool==="grab"&&aimKind==="controller")hint="对准居民或物件，按住扳机移动";
+       const line=scenes[take]?`第 ${take+1} 镜 · ${scenes[take][1]}`:[device,data.targetName].filter(Boolean).join(" · ");
+       playMenu.status(hint,line);
+       if(playMenu.opened){
+         const watching=!!data.heldId||(now<feedbackUntil&&["palm","spring","parade"].includes(data.lastAction));
+         playMenu.revealAction(watching,state.focused);
+       }
+     }else if(state.divine)state.divine.open=false;
+     renderer.render(world,camera);
+   }finally{powers?.afterFrame();harbor?.detach(parkScene);model.remove(s);for(const [l,intensity,distance] of lights){l.intensity=intensity;l.distance=distance} s.updateMatrixWorld(true)}
    state.frames++;state.skyAlpha=mode==="immersive-ar"?0:1;state.orientation=stage.quaternion.toArray();state.position=stage.position.toArray();state.eye=[view.transform.position.x,view.transform.position.y,view.transform.position.z];
   });
  }catch(e){
