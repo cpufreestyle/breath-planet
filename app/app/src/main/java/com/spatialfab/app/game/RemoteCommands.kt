@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.util.Log
 import com.pico.spatial.core.ecs.simulation.CollisionCastHitMode
+import com.pico.spatial.core.ecs.simulation.CollisionCastHitResults
 import com.pico.spatial.core.ecs.simulation.CollisionGroup
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +17,7 @@ import kotlinx.coroutines.launch
  * 也没有 pico-cli 能注入真实眼手位姿，所以用广播代替：
  *  - STAGE/START/MUTE/STEP 是"点按钮"级别；
  *  - AIM/TAP/SCAN 是"虚拟头显"——AIM 设 yaw/pitch 等效转头，TAP 等效捏合，
- *    与真机走同一条 rayCast 链路（source=ray），SCAN 打印每件遗物/箱子的方位角。
+ *    走 rayCast 链路（source=ray），SCAN 打印每件遗物/箱子的方位角。
  *
  * am broadcast -a com.spatialfab.app.STAGE                     # 打开 3D 舞台
  * am broadcast -a com.spatialfab.app.START                     # 开始一轮
@@ -132,22 +133,33 @@ object RemoteCommands {
 }
 
 /**
- * 射线拾取分发：虚拟 AIM/TAP 与真机眼手射线共用。
+ * 虚拟 AIM/TAP 的射线拾取分发；真机手势确认以系统空间点击为准。
  * 模拟器的 SpatialView update 会被运行时间歇性停摆（帧回调停掉、广播收不到消费），
  * 所以广播 TAP 在接收器线程直接查询，不等帧循环；update 只兜底消费残余 tap。
  */
 object RayDispatch {
+    private const val MAX_DISTANCE = 10f
+    private val collisionGroup = CollisionGroup(CollisionGroup.COLLISION_GROUP_DEFAULT)
+
+    private fun cast(scene: SortScene, ray: AimRay) = scene.root.scene?.rayCast(
+        ray.position,
+        ray.direction,
+        MAX_DISTANCE,
+        CollisionCastHitMode.ALL,
+        collisionGroup,
+        scene.root,
+    )
+
+    private fun selectHit(scene: SortScene, hits: CollisionCastHitResults) = hits.results.asSequence()
+        .filter { scene.canSelect(it.entity, BreathApp.state) }
+        .minByOrNull { it.distance }
+
+    internal fun focusTarget(scene: SortScene, ray: AimRay) =
+        cast(scene, ray)?.let { selectHit(scene, it) }?.entity
+
     fun fire(scene: SortScene, ray: AimRay): Boolean {
-        val svScene = scene.root.scene ?: return false
         val hits = try {
-            svScene.rayCast(
-                ray.position,
-                ray.direction,
-                5f,
-                CollisionCastHitMode.NEAREST,
-                CollisionGroup(CollisionGroup.COLLISION_GROUP_DEFAULT),
-                scene.root,
-            )
+            cast(scene, ray) ?: return false
         } catch (t: Throwable) {
             EventLog.inputAnomaly("rayCast threw: $t")
             return true
@@ -157,33 +169,16 @@ object RayDispatch {
             "RAY_FIRED from=(${ray.position.x},${ray.position.y},${ray.position.z}) " +
                 "dir=(${ray.direction.x},${ray.direction.y},${ray.direction.z}) hits=${hits.results.size}",
         )
-        val hit = hits.results.firstOrNull()
+        val hit = selectHit(scene, hits)
         when {
-            hit == null -> EventLog.inputAnomaly("rayCast fired but hit nothing")
+            hit == null -> EventLog.inputAnomaly("rayCast found no selectable target")
             scene.relicIndexAt(hit.entity) >= 0 -> {
-                BreathApp.pick(scene.relicIndexAt(hit.entity), "ray")
-                // update 停摆时没人把遗物拉到面前，这里手动结算一次跟随
-                VirtualAim.ray?.let { ray ->
-                    val anchor = com.pico.spatial.core.math.Vector3(
-                        ray.position.x + ray.direction.x * 0.5f,
-                        ray.position.y + ray.direction.y * 0.5f,
-                        ray.position.z + ray.direction.z * 0.5f,
-                    )
-                    scene.updateCarry(anchor)
+                if (BreathApp.pick(scene.relicIndexAt(hit.entity), "ray")) {
+                    scene.updateCarry(ray.position + ray.direction * 0.5f)
                 }
             }
             else -> {
-                val box = scene.boxIndexAt(hit.entity)
-                if (box >= 0) {
-                    if (BreathApp.state.carried != null) {
-                        BreathApp.sortInto(box, "ray")
-                        scene.settleDropInstant()
-                    } else {
-                        EventLog.inputAnomaly("rayCast hit box with empty hand")
-                    }
-                } else {
-                    EventLog.inputAnomaly("rayCast hit non-relic entity")
-                }
+                if (BreathApp.sortInto(scene.boxIndexAt(hit.entity), "ray")) scene.settleDropInstant()
             }
         }
         return true

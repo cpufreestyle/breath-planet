@@ -1,6 +1,6 @@
 package com.spatialfab.app.content
 
-import android.app.Activity
+import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import com.pico.spatial.core.ecs.Entity
@@ -20,12 +21,17 @@ import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.core.platform.SpatialBuild
 import com.pico.spatial.ui.foundation.content.SpatialView
-import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
-import com.spatialfab.app.ALBUM_WINDOW_ID
-import com.spatialfab.app.game.AimRay
+import com.pico.spatial.ui.foundation.gesture.TargetEntity
+import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
+import com.pico.spatial.ui.foundation.gesture.data.InteractionKind
+import com.pico.spatial.ui.platform.HandController
+import com.pico.spatial.ui.platform.HandControllerHapticType
+import com.pico.spatial.ui.platform.LocalHandControllerHaptic
 import com.spatialfab.app.game.BreathApp
 import com.spatialfab.app.game.CRYSTAL_MODEL_PATHS
 import com.spatialfab.app.game.EventLog
+import com.spatialfab.app.game.FocusHalo
+import com.spatialfab.app.game.GazeFocusSource
 import com.spatialfab.app.game.ROOM_MODEL_PATH
 import com.spatialfab.app.game.RayDispatch
 import com.spatialfab.app.game.RayPointerSource
@@ -45,23 +51,11 @@ private var frameCounter = 0
 /** Stage 内自动一轮的步进间隔（毫秒）。 */
 private const val STAGE_AUTO_STEP_MS = 1500L
 
-/**
- * 进程级闸门：自动一轮只允许被启动一次。
- *
- * planar 容器（HomePage）和 Stage 容器（BreathSpace）各有一份自动入口，
- * 真机上哪个能被 compose 是不确定的。两边都抢同一个闸门，就不会出现
- * 两个循环各发一次 confirm、把「拿起/装箱」节奏打乱。
- */
-internal object AutoRoundGate {
-    private val claimed = java.util.concurrent.atomic.AtomicBoolean(false)
-    fun claim(): Boolean = claimed.compareAndSet(false, true)
-}
-
 /** 没有位姿时（模拟器/自动化验收），手里的遗物悬停在这个胸前固定点。 */
 private val CARRY_ANCHOR_FALLBACK = Vector3(0f, 1.15f, -0.85f)
 
 /**
- * Full Space Stage 里的 3D 舞台：房间 + 32 件遗物 + 4 个分类箱，射线拾取。
+ * Full Space Stage 里的 3D 舞台：房间 + 32 件遗物 + 4 个分类箱，支持注视捏合拾取。
  *
  * HUD 用 AttachmentPanel 挂进场景——Full Space 里独立的 2D 覆盖层不会出现在场景中；
  * 状态走 [BreathApp] 单例，广播遥控（RemoteCommands）与 HUD 按钮同源。
@@ -71,11 +65,35 @@ private val CARRY_ANCHOR_FALLBACK = Vector3(0f, 1.15f, -0.85f)
  * 音频也在这里：箱子是点声源，空间音频必须挂在 Stage 的实体上。
  */
 @Composable
-fun BreathSpace() {
+fun BreathSpace(launchArgs: Bundle?) {
     val context = LocalContext.current
     val scene = remember { SortScene() }
     val pointer = remember { RayPointerSource(scene.root) }
+    val gaze = remember { GazeFocusSource(scene.root) }
+    val halo = remember { FocusHalo(scene.root) }
+    val requestGazeAccess = gaze.bind()
     val spatialAudio = remember { SpatialAudioBus() }
+    val haptics = LocalHandControllerHaptic.current
+    val contactPulse = remember { HandControllerHapticType.custom(120, 125, 45) }
+    val previousProbes = remember { mutableMapOf<String, Vector3>() }
+    val activeContacts = remember { mutableSetOf<String>() }
+    val lastContactAt = remember { mutableMapOf<String, Long>() }
+    var contactHint by remember { mutableStateOf<String?>(null) }
+    val hintUntil = remember { longArrayOf(0L) }
+    val lastContactFrame = remember { longArrayOf(0L) }
+    var carryHand by remember { mutableStateOf<RayPointerSource.HandSide?>(null) }
+    var carryController by remember { mutableStateOf<HandController?>(null) }
+
+    fun signalContact(label: String, controller: HandController?, now: Long) {
+        val feedbackKey = controller?.name ?: "hands"
+        if (now - (lastContactAt[feedbackKey] ?: -1000L) < 350L) return
+        lastContactAt[feedbackKey] = now
+        contactHint = "碰到$label · 请收回手"
+        hintUntil[0] = now + 1000L
+        if (controller != null) haptics.feedback(contactPulse, controller)
+        else BreathApp.audio.playContact()
+        Log.i("BREATH_", "FURNITURE_CONTACT object=$label input=$feedbackKey")
+    }
     // 房间 GLB（144MB 原件压到 22.4MB）解一次要好几秒，水晶虽小也是解 GLB，
     // 都放在 IO 线程解完再于 update（渲染循环）里挂载
     var pendingRoom by remember { mutableStateOf<Entity?>(null) }
@@ -116,28 +134,10 @@ fun BreathSpace() {
         }
     }
 
-    // FullSpace 下 planar 容器往往不 compose，真正的 HUD 是场景内这份 AttachmentPanel。
-    // 手账入口必须在这里也挂一份，否则按钮看得见但点不动。
-    val albumNavigator = LocalSpatialNavigator.current
-    val openAlbum = {
-        albumNavigator.openWindowContainer(id = ALBUM_WINDOW_ID, tag = null, bundle = null)
-        EventLog.windowOpened(ALBUM_WINDOW_ID)
-        Unit
-    }
-
-    // Stage 内自动一轮兜底。
-    //
-    // 为什么需要第二份：真机 Full Space 下 planar 容器可能整层不加载，
-    // HomePage 里那套 extra 驱动的自动逻辑就跟着失效——HUD 又没显示的话，
-    // 现场会彻底卡死、连"3D 到底动没动"都看不到。
-    // 这里挂在 Stage 上：只要 3D 舞台起来了就能自动跑完一轮，能录屏。
-    // 用进程级闸门保证 planar / Stage 两个入口只跑一次，不双倍操作。
     LaunchedEffect(Unit) {
-        val intent = (context as? Activity)?.intent ?: return@LaunchedEffect
-        val autoRound = intent.getBooleanExtra(EXTRA_AUTO_ROUND, false)
-        val lightBoost = intent.getFloatExtra(EXTRA_LIGHT, 0f)
+        val autoRound = launchArgs?.getBoolean(EXTRA_AUTO_ROUND, false) == true
+        val lightBoost = launchArgs?.getFloat(EXTRA_LIGHT, 0f) ?: 0f
         if (!autoRound && lightBoost <= 0f) return@LaunchedEffect
-        if (!AutoRoundGate.claim()) return@LaunchedEffect
         EventLog.stageAutoRound(if (autoRound) "round" else "light_only")
         // 房间 GLB 解析完、遗物挂上才动手（模拟器慢，真机快）
         var waitedMs = 0L
@@ -156,12 +156,50 @@ fun BreathSpace() {
     }
 
     SpatialView(
+        modifier = Modifier.pointerInput(scene, context) {
+            detectSpatialTapGesture(
+                context = context,
+                targetedToEntity = TargetEntity.any { scene.relicIndexAt(it) >= 0 || scene.boxIndexAt(it) >= 0 },
+            ) { tap ->
+                val target = tap.targetEntity ?: return@detectSpatialTapGesture
+                if (BreathApp.scene !== scene) return@detectSpatialTapGesture
+                val relic = scene.relicIndexAt(target)
+                val accepted = if (relic >= 0) {
+                    val handPinch = tap.interactionKind == InteractionKind.DirectPinch || tap.interactionKind == InteractionKind.GazePinch
+                    val now = SystemClock.elapsedRealtime()
+                    val hand = if (handPinch) pointer.pinchingHand(now) else null
+                    val blocked = handPinch && pointer.grabInsideFurniture(scene, hand)
+                    if (blocked) {
+                        contactHint = "请先把手移出家具，再捏合拿起"
+                        hintUntil[0] = now + 1500L
+                    }
+                    (!blocked && BreathApp.pick(relic, "spatial_tap")).also { picked ->
+                        if (picked) {
+                            carryHand = hand
+                            carryController = if (handPinch) null else pointer.activeController()
+                        }
+                    }
+                } else {
+                    BreathApp.sortInto(scene.boxIndexAt(target), "spatial_tap")
+                }
+                Log.i("BREATH_", "SPATIAL_TAP kind=${tap.interactionKind} target=${target.getName()} accepted=$accepted")
+            }
+        },
         attachments = {
             AttachmentPanel(HUD_ID, size = IntSize(1400, 900)) {
                 BreathGameScreen(
                     state = BreathApp.state,
-                    onStart = { BreathApp.start() },
+                    onStart = {
+                        BreathApp.start()
+                        if (BreathApp.state.isSorting) requestGazeAccess()
+                    },
                     onToggleMute = { BreathApp.toggleMute() },
+                    onPutDown = {
+                        val placed = BreathApp.putDown()
+                        contactHint = if (placed) "已放下，可再次拿起" else "把物体移到桌面、床面或地板附近再放下"
+                        hintUntil[0] = SystemClock.elapsedRealtime() + 1800L
+                    },
+                    contactHint = contactHint,
                     // 确认：优先对 VirtualAim 射线做 rayCast（模拟器可玩的真实拾取链路），
                     // 场景还没准备好（scene/ray 为 null 或 root 失效）时退回自动拿
                     onPointerTap = {
@@ -173,7 +211,7 @@ fun BreathSpace() {
                     },
                     onAimTurn = { dyaw, dpitch -> VirtualAim.turn(dyaw, dpitch) },
                     audioMode = if (BreathApp.spatial?.ready == true) "空间音频" else "平面音效",
-                    onOpenAlbum = openAlbum,
+                    stageHud = true,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -219,7 +257,7 @@ fun BreathSpace() {
             framePulse += 1f
             pendingRoom?.let {
                 // 墙透明度可由启动参数覆盖（--ef breath_shell_alpha 0.2），真机上换 alpha 重启即可对比
-                val alpha = (context as? Activity)?.intent?.getFloatExtra(EXTRA_SHELL_ALPHA, -1f) ?: -1f
+                val alpha = launchArgs?.getFloat(EXTRA_SHELL_ALPHA, -1f) ?: -1f
                 scene.attachRoom(it, if (alpha >= 0f) alpha else RoomShell.DEFAULT_ALPHA)
                 BreathApp.syncTotal(scene.relicCount())
                 EventLog.itemListed(scene.relicCount())
@@ -239,24 +277,51 @@ fun BreathSpace() {
             BreathApp.tick(dt)
             val state = BreathApp.state
 
-            // 手里的遗物跟随射线锚点；没有位姿时退回胸前固定点，自动化验收靠它。
-            // VirtualAim：模拟器广播 AIM 设置的虚拟眼手射线，与真机走同一条 rayCast 链路
             val pose = pointer.currentPose()
-            val ray = pose?.let { AimRay(it.position, it.direction) } ?: VirtualAim.ray
-            val anchor = ray?.let {
-                Vector3(
-                    it.position.x + it.direction.x * 0.5f,
-                    it.position.y + it.direction.y * 0.5f,
-                    it.position.z + it.direction.z * 0.5f,
-                )
-            } ?: CARRY_ANCHOR_FALLBACK
-            scene.updateCarry(anchor)
+            val eyeRay = gaze.currentRay(now)
+            halo.update(scene, eyeRay ?: pointer.controllerRay() ?: VirtualAim.previewRay(now), now)
+            if (state.carried == null) {
+                carryHand = null
+                carryController = null
+            }
+            val anchor = pointer.carryAnchor(carryHand, carryController)
+                ?: if (carryHand == null && carryController == null) {
+                    VirtualAim.ray?.let { it.position + it.direction * 0.5f } ?: CARRY_ANCHOR_FALLBACK
+                } else null
+            val carryContact = anchor?.let { scene.updateCarry(it) }
+            if (hintUntil[0] != 0L && now >= hintUntil[0]) {
+                hintUntil[0] = 0L
+                contactHint = null
+            }
+            if (now - lastContactFrame[0] >= 24L) {
+                if (now - lastContactFrame[0] > 350L) {
+                    previousProbes.clear()
+                    activeContacts.clear()
+                }
+                lastContactFrame[0] = now
+                val seen = mutableSetOf<String>()
+                val touching = mutableSetOf<String>()
+                for (probe in pointer.contactProbes(now)) {
+                    seen.add(probe.key)
+                    val previous = previousProbes.put(probe.key, probe.position)
+                    val contact = scene.handContact(previous, probe.position, probe.radius) ?: continue
+                    touching.add(probe.key)
+                    if (probe.key !in activeContacts) signalContact(contact.name, probe.controller, now)
+                }
+                previousProbes.keys.retainAll(seen)
+                if (carryContact != null) {
+                    touching.add("carry")
+                    if ("carry" !in activeContacts) signalContact(carryContact.name, carryController, now)
+                }
+                activeContacts.clear()
+                activeContacts.addAll(touching)
+            }
             scene.tickAnims(dt)
 
             if (frame % 300 == 0) {
                 Log.i(
                     "BREATH_",
-                    "SPACE_TICK frame=$frame poseAvailable=${pose != null} raySet=${ray != null} phase=${state.phase} " +
+                    "SPACE_TICK frame=$frame poseAvailable=${pose != null} gazeAvailable=${eyeRay != null} phase=${state.phase} " +
                         "carried=${state.carried} sorted=${state.sortedCount}/${state.total} " +
                         "env=${scene.envScaleNow()} " +
                         "spatialAudio=${spatialAudio.ready} plays=${spatialAudio.plays} " +
@@ -264,11 +329,8 @@ fun BreathSpace() {
                 )
             }
 
-            val svScene = scene.root.scene
-            if (svScene != null && pointer.consumeConfirm() && pose != null) {
-                RayDispatch.fire(scene, AimRay(pose.position, pose.direction))
-            } else if (svScene != null && VirtualAim.consumeTap() && ray != null) {
-                RayDispatch.fire(scene, ray)
+            if (scene.root.scene != null && VirtualAim.consumeTap()) {
+                VirtualAim.ray?.let { RayDispatch.fire(scene, it) }
             }
         },
     )

@@ -6,6 +6,8 @@ import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.DirectionalLightComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.EnvironmentLightingSettingsComponent
+import com.pico.spatial.core.ecs.HoverEffectComponent
+import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelFormat
 import com.pico.spatial.core.ecs.PointLightComponent
@@ -37,7 +39,7 @@ private val BOX_COLORS =
  *
  * `move` 不为 null 的三件原本关在衣柜里（木盒嵌套），搬到玩家面前的地毯上；
  * wooden-box / cloth-tiger 是柜内嵌套的重网格（各 50 万面），留作静物不进清单。
- * 半径是拾取碰撞球（比可见网格略大，小件也能瞄中）。
+ * 半径用于手持缩放及无模型边界时的碰撞回退。
  */
 private data class RelicDef(
     val name: String,
@@ -99,8 +101,6 @@ private class Relic(
     val home: Vector3,
     val originalScale: Vector3,
     val carryScale: Float,
-    /** 根级代理碰撞球：rayCast 不检测 GLB 子树实体上的碰撞组件，拾取判定走代理。 */
-    val proxy: Entity,
 )
 
 /** 落箱动画：从手里的位置飘进箱子，落地后隐藏。 */
@@ -122,13 +122,16 @@ class SortScene {
     val root: Entity = Entity().apply { setName("SortRoot") }
 
     private val relics = arrayOfNulls<Relic>(RELIC_DEFS.size + CRYSTAL_DEFS.size)
-    private val colliderToRelic = HashMap<Entity, Int>()
+    private val entityToRelic = HashMap<Entity, Int>()
     private val boxEntities = mutableListOf<Entity>()
     private val boxToIndex = HashMap<Entity, Int>()
 
     private var carried: Relic? = null
     private var carriedIndex = -1
     private var dropAnim: DropAnim? = null
+    private var furniture = FurnitureCollision(emptyList())
+    private var carryLower = Vector3.ZERO
+    private var carryUpper = Vector3.ZERO
 
     // 结尾「关灯」：环境亮度降到 0.35，两盏点光与太阳光按时间轴关掉
     private var env: EnvironmentLightingSettingsComponent? = null
@@ -157,9 +160,22 @@ class SortScene {
 
     fun relicEntity(index: Int): Entity? = relics.getOrNull(index)?.entity
 
-    fun relicIndexAt(entity: Entity): Int = colliderToRelic[entity] ?: -1
+    fun relicIndexAt(entity: Entity): Int {
+        var current: Entity? = entity
+        while (current != null && current != root) {
+            entityToRelic[current]?.let { return it }
+            current = current.getParent()
+        }
+        return -1
+    }
 
     fun boxIndexAt(entity: Entity): Int = boxToIndex[entity] ?: -1
+
+    fun canSelect(entity: Entity, state: SortState): Boolean = when {
+        !state.isSorting -> false
+        state.carried != null -> boxIndexAt(entity) >= 0
+        else -> relicIndexAt(entity).let { it >= 0 && it !in state.sortedSet }
+    }
 
     /** 虚拟头显用：每件遗物/箱子的方位角（yaw/pitch 度，从眼睛 0,1.6,0 出发），供广播 SCAN 打印。 */
     fun aimScan(): List<String> {
@@ -175,21 +191,14 @@ class SortScene {
         val out = mutableListOf<String>()
         relics.forEachIndexed { i, relic ->
             if (relic != null) {
-                // item:* 嵌在 GLB 家具子树里，tc.position 只是父链局部坐标；SDK 的
-                // globalPosition 是渲染器/碰撞真正用的世界坐标，反射取 internal 方法
-                val world = relic.entity.let { globalPosition(it) } ?: relic.home
-                out.add(line("relic", i, relicName(i), world))
+                val entity = relic.entity
+                val bounds = entity.getVisualBounds(root)
+                val center = if (bounds.isEmpty()) entity.convertPositionTo(Vector3.ZERO, root) else bounds.center
+                out.add(line("relic", i, relicName(i), center))
             }
         }
         boxEntities.forEachIndexed { i, _ -> out.add(line("box", i, SortBox.values()[i].label, BOX_CENTERS[i])) }
         return out
-    }
-
-    private fun globalPosition(entity: Entity): Vector3? = try {
-        val m = Entity::class.java.getMethod("getGlobalPosition\$spatialsdk_core_core")
-        m.invoke(entity) as? Vector3
-    } catch (t: Throwable) {
-        null
     }
 
     fun boxEntity(index: Int): Entity? = boxEntities.getOrNull(index)
@@ -246,6 +255,27 @@ class SortScene {
         holder.addChild(model)
         root.addChild(holder)
         roomHolder = holder
+        val volumes = buildList {
+            fun addMesh(label: String, entity: Entity?, supportsPlacement: Boolean = false) {
+                val bounds = entity?.getVisualBounds(holder, recursive = false) ?: return
+                if (!bounds.min.isFinite() || !bounds.max.isFinite() || bounds.min.x >= bounds.max.x ||
+                    bounds.min.z >= bounds.max.z || bounds.min.y > bounds.max.y) return
+                val minimum = Vector3(bounds.min.x, minOf(bounds.min.y, bounds.max.y - 0.005f), bounds.min.z)
+                add(FurnitureVolume(label, minimum, bounds.max, supportsPlacement))
+            }
+            fun addFurniture(name: String, label: String, surfaces: Set<String>, solids: List<String>) {
+                val parent = findNamed(holder, "furniture:$name") ?: return
+                solids.forEach { addMesh(label, findNamed(parent, it), it in surfaces) }
+            }
+            addFurniture("desk", "桌子", setOf("Mesh_128"), listOf("Mesh_128", "Mesh_129", "Mesh_148", "Mesh_149", "Mesh_150"))
+            addFurniture("bed", "床", setOf("mattress", "Mesh_259", "Mesh_260"), listOf("mattress", "Mesh_248", "Mesh_249", "Mesh_250", "Mesh_251", "Mesh_259", "Mesh_260", "Mesh_261"))
+            addFurniture("nightstand", "床头柜", setOf("Mesh_235"), listOf("Mesh_235", "Mesh_236", "Mesh_237", "Mesh_238", "Mesh_239", "Mesh_240"))
+            addFurniture("chair", "椅子", setOf("Mesh_188"), listOf("Mesh_188", "Mesh_189", "Mesh_190", "Mesh_191", "Mesh_192", "Mesh_193", "Mesh_196"))
+            addMesh("地板", findNamed(holder, "floor"), supportsPlacement = true)
+            addMesh("地毯", findNamed(holder, "rug"), supportsPlacement = true)
+        }
+        furniture = FurnitureCollision(volumes)
+        Log.i("BREATH_", "FURNITURE_READY count=${volumes.size} surfaces=${volumes.filter { it.supportsPlacement }.map { it.name }.distinct()}")
 
         env = EnvironmentLightingSettingsComponent(envScaleHome).also { root.components.set(it) }
         sun = Entity().apply {
@@ -419,31 +449,13 @@ class SortScene {
             }
             // 柜子里够不着的三件搬到面前地毯上；convertPositionFrom 负责父链换算
             def.move?.let { target ->
-                entity.getParent()?.let { parent -> tc.position = parent.convertPositionFrom(target, null) }
+                entity.getParent()?.let { parent -> tc.position = parent.convertPositionFrom(target, root) }
             }
             val home = tc.position
             val originalScale = tc.scaleVector
-            entity.components.set(
-                CollisionComponent(
-                    listOf(ShapeResource.createStaticMesh(MeshResource.createSphere(def.radius))),
-                    PhysicsMaterialResource(),
-                )
-            )
-            // 拾取碰撞挂在根级代理上：遗物实体在 GLB 家具子树里，rayCast 检测不到它
-            val world = globalPosition(entity) ?: home
-            val proxy = Entity().apply {
-                setName("PickProxy_${def.name}")
-                components.set(TransformComponent().apply { position = world })
-                components.set(
-                    CollisionComponent(
-                        listOf(ShapeResource.createStaticMesh(MeshResource.createSphere(def.radius))),
-                        PhysicsMaterialResource(),
-                    )
-                )
-            }
-            root.addChild(proxy)
-            relics[i] = Relic(entity, home, originalScale, carryScaleFor(def.radius * 2f), proxy)
-            colliderToRelic[proxy] = i
+            entity.addPickShape(def.radius)
+            relics[i] = Relic(entity, home, originalScale, carryScaleFor(def.radius * 2f))
+            entityToRelic[entity] = i
         }
     }
 
@@ -460,31 +472,30 @@ class SortScene {
             position = at
             scaleVector = Vector3(1f, 1f, 1f)
         }
-        // 房间遗物的碰撞在 attachRelics 里挂；水晶是独立 GLB，这里补一颗拾取碰撞球
-        model.components.set(
-            CollisionComponent(
-                listOf(ShapeResource.createStaticMesh(MeshResource.createSphere(radius))),
-                PhysicsMaterialResource(),
-            )
-        )
         root.addChild(model)
-        val scale = Vector3(1f, 1f, 1f)
-        val proxy = Entity().apply {
-            setName("PickProxy_Crystal_$slot")
-            components.set(TransformComponent().apply { position = at })
-            components.set(
-                CollisionComponent(
-                    listOf(ShapeResource.createStaticMesh(MeshResource.createSphere(radius))),
-                    PhysicsMaterialResource(),
-                )
-            )
-        }
-        root.addChild(proxy)
-        relics[index] = Relic(model, at, scale, 1f, proxy)
-        // model 自身的碰撞体还在（根级实体可被 rayCast 命中），两条都要映射
-        colliderToRelic[model] = index
-        colliderToRelic[proxy] = index
+        model.addPickShape(radius)
+        relics[index] = Relic(model, at, Vector3(1f, 1f, 1f), 1f)
+        entityToRelic[model] = index
         EventLog.modelMaterials(display, materialCount(model))
+    }
+
+    private fun Entity.addPickShape(fallbackRadius: Float) {
+        val bounds = getVisualBounds(this)
+        val shape = if (bounds.isEmpty()) {
+            ShapeResource.createSphere(fallbackRadius)
+        } else {
+            val size = bounds.size
+            val minThickness = maxOf(size.x, size.y, size.z) * 0.15f
+            ShapeResource.createBox(
+                Vector3(
+                    (size.x * 1.15f).coerceAtLeast(minThickness),
+                    (size.y * 1.15f).coerceAtLeast(minThickness),
+                    (size.z * 1.15f).coerceAtLeast(minThickness),
+                ),
+            ).offsetByTranslation(bounds.center)
+        }
+        components.set(CollisionComponent(listOf(shape), PhysicsMaterialResource()))
+        components.set(HoverEffectComponent())
     }
 
     private fun spawnBoxes() {
@@ -504,10 +515,11 @@ class SortScene {
                 components.set(ModelComponent(mesh, mat))
                 components.set(
                     CollisionComponent(
-                        listOf(ShapeResource.createStaticMesh(MeshResource.createSphere(0.28f))),
+                        listOf(ShapeResource.createBox(Vector3(BOX_SIZE, BOX_SIZE, BOX_SIZE))),
                         PhysicsMaterialResource(),
                     )
                 )
+                components.set(HoverEffectComponent())
             }
             root.addChild(entity)
             boxEntities.add(entity)
@@ -525,22 +537,59 @@ class SortScene {
 
     fun onCarried(index: Int) {
         val relic = relics.getOrNull(index) ?: return
+        settleDropInstant()
         carried = relic
         carriedIndex = index
-        // 拿在手里时关掉代理碰撞，射线不会重复命中同一件
-        relic.proxy.enabled = false
         relic.entity.components.get<TransformComponent>()?.let {
             val s = relic.carryScale
             it.scaleVector = Vector3(relic.originalScale.x * s, relic.originalScale.y * s, relic.originalScale.z * s)
         }
+        val holder = roomHolder ?: return
+        val pivot = relic.entity.convertPositionTo(Vector3.ZERO, holder)
+        val bounds = relic.entity.getVisualBounds(holder)
+        carryLower = if (bounds.isEmpty()) Vector3(-0.04f, -0.04f, -0.04f) else bounds.min - pivot
+        carryUpper = if (bounds.isEmpty()) Vector3(0.04f, 0.04f, 0.04f) else bounds.max - pivot
     }
 
-    /** 每帧把手里的遗物拉到射线锚点（没有位姿时退回胸前固定点）。 */
-    fun updateCarry(anchor: Vector3) {
-        val relic = carried ?: return
+    internal fun updateCarry(anchor: Vector3): FurnitureContact? {
+        val relic = carried ?: return null
+        if (dropAnim != null) return null
+        val holder = roomHolder
+        var contact: FurnitureContact? = null
+        val finalAnchor = if (holder != null) {
+            val previous = relic.entity.convertPositionTo(Vector3.ZERO, holder)
+            val desired = holder.convertPositionFrom(anchor, root)
+            val motion = furniture.move(previous, desired, carryLower, carryUpper)
+            contact = motion.contact
+            holder.convertPositionTo(motion.position, root)
+        } else anchor
         relic.entity.getParent()?.let { parent ->
-            relic.entity.components.get<TransformComponent>()?.position = parent.convertPositionFrom(anchor, null)
+            relic.entity.components.get<TransformComponent>()?.position = parent.convertPositionFrom(finalAnchor, root)
         }
+        return contact
+    }
+
+    internal fun handContact(previous: Vector3?, position: Vector3, radius: Float): FurnitureContact? {
+        val holder = roomHolder ?: return null
+        return furniture.touch(previous?.let { holder.convertPositionFrom(it, root) }, holder.convertPositionFrom(position, root), radius)
+    }
+
+    internal fun insideFurniture(position: Vector3): Boolean = roomHolder?.let {
+        furniture.inside(it.convertPositionFrom(position, root))
+    } ?: false
+
+    internal fun putDown(index: Int): Boolean {
+        val relic = carried ?: return false
+        if (index != carriedIndex || dropAnim != null) return false
+        val holder = roomHolder ?: return false
+        val parent = relic.entity.getParent() ?: return false
+        val transform = relic.entity.components.get<TransformComponent>() ?: return false
+        val pivot = relic.entity.convertPositionTo(Vector3.ZERO, holder)
+        val rest = furniture.placement(pivot, carryLower, carryUpper) ?: return false
+        transform.position = parent.convertPositionFrom(rest, holder)
+        carried = null
+        carriedIndex = -1
+        return true
     }
 
     fun dropInto(index: Int, box: Int) {
@@ -549,7 +598,7 @@ class SortScene {
         val boxCenter = BOX_CENTERS.getOrNull(box) ?: return
         val current = relic.entity.components.get<TransformComponent>()?.position ?: return
         val localTarget = relic.entity.getParent()
-            ?.convertPositionFrom(boxCenter, null) ?: boxCenter
+            ?.convertPositionFrom(boxCenter, root) ?: boxCenter
         dropAnim = DropAnim(relic.entity, current, localTarget)
     }
 
@@ -617,15 +666,29 @@ class SortScene {
         sun?.enabled = true
         lampNear?.enabled = true
         lampFar?.enabled = true
-        relics.forEachIndexed { i, relic ->
-            val entity = relic?.entity ?: return@forEachIndexed
+        relics.forEach { relic ->
+            val entity = relic?.entity ?: return@forEach
             entity.enabled = true
-            relic.proxy.enabled = true
             entity.components.get<TransformComponent>()?.let {
                 it.position = relic.home
                 it.scaleVector = relic.originalScale
             }
         }
+    }
+
+    fun syncInteraction(state: SortState) {
+        val canPick = state.isSorting && state.carried == null
+        relics.forEachIndexed { index, relic ->
+            relic?.entity?.setInteractable(canPick && index !in state.sortedSet)
+        }
+        boxEntities.forEach { it.setInteractable(state.isSorting && state.carried != null) }
+    }
+
+    private fun Entity.setInteractable(interactable: Boolean) {
+        val active = components.get<InteractableComponent>() != null
+        if (active == interactable) return
+        if (interactable) components.set(InteractableComponent())
+        else components.remove(InteractableComponent::class.java)
     }
 
     private fun carryScaleFor(maxDim: Float): Float = if (maxDim <= 0f) 1f else min(1f, 0.38f / maxDim)
@@ -648,6 +711,7 @@ class SortScene {
     }
 
     fun destroy() {
+        anchor.stop()
         root.destroy(true)
     }
 

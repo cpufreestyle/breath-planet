@@ -81,9 +81,9 @@ adb shell am broadcast -a com.spatialfab.app.ANCHOR --ez reset true  # 放回原
 
 | 容器 | 内容 | 入口 |
 |---|---|---|
-| `DefaultWindowContainer`（planar） | HUD：开始 / 静音 / 瞄准盘 / 结算 | 应用启动 |
-| `WindowContainer(form = Form.Volumetric)` | **遗物手账**：32 件遗物逐条列出，已装箱的显示去向（留下 / 捐赠 / 回收 / 丢弃），四箱计数实时同步 | HUD「▣ 遗物手账」按钮，或 `am broadcast -a com.spatialfab.app.ALBUM` |
-| `Stage`（Full Space） | 3D 房间 + 32 件遗物 + 四箱，装箱玩法 | HUD「打开空间舞台」或 `STAGE` 广播 |
+| `WindowContainer`（planar） | HUD：开始 / 静音 / 瞄准盘 / 结算 | `--ez breath_auto_stage false` |
+| `WindowContainer(form = Form.Volumetric)` | **遗物手账**：32 件遗物逐条列出，已装箱的显示去向（留下 / 捐赠 / 回收 / 丢弃），四箱计数实时同步 | 平面 HUD「▣ 遗物手账」按钮 |
+| `Stage`（Full Space） | 3D 房间 + 32 件遗物 + 四箱，HUD 默认停在「开始」 | 无参数冷启动、平面 HUD「打开空间舞台」或 `STAGE` 广播 |
 
 三棵树共享进程级单例 `BreathApp`；时钟只在 Stage 里推进，手账只读不 tick——避免多窗口各自跑一份导致「世界时间翻倍」。手账是独立 Activity，模拟器上 Stage 3D 帧冻结时它**照常打开、照常刷新**（HUD 的装箱进度会实时反映到手账里）。
 
@@ -114,10 +114,12 @@ adb install -r app/app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n com.spatialfab.app/.platform.LaunchActivity --ez breath_auto_stage true --ez breath_auto_round true
 ```
 
-- `breath_auto_stage`：直接打开空间舞台（老房间 3D）。
+- 不传参数时直接进入全沉浸 Stage，空间 HUD 停在「开始」。传 `--ez breath_auto_stage false` 可退回平面 HUD；遗物手账体积窗只从平面 HUD 打开。
 - `breath_auto_round`：等房间模型挂载完成后自动跑完整一轮（每 1.5 秒确认一次），日志链 `SORT_START → ITEM_PICKED/ITEM_SORTED ×N → SORT_END`。
 
-真机/手动操作：眼手射线点遗物拿起，点箱子装箱；planar HUD 有「开始 / 再来一轮 / 静音」，底部「测试入口」点击 = 拿起/装箱。
+真机操作：点「开始」后，看向遗物，高亮时用拇指和食指捏合再松开；看向箱子，再捏合即可装箱。应用不绘制瞄准射线。平面 HUD 保留「开始 / 再来一轮 / 静音」和底部测试入口。
+
+碰到床、桌等虚拟家具时，手柄短振，裸手则用短音和 HUD 提示；应用不会阻挡真实手或系统手模型。手里的遗物会停在家具表面。把遗物移到可承托的表面附近，点击空间 HUD 的「就地放下」，可在原处重新拿起，不计入装箱进度。
 
 ### 模拟器上怎么"玩"
 
@@ -132,9 +134,9 @@ adb shell am broadcast -a com.spatialfab.app.MUTE    # 切静音
 adb shell am broadcast -a com.spatialfab.app.ALBUM   # 打开遗物手账体积窗（多窗口）
 ```
 
-`STEP` 交替执行「拿起 → 装箱」，日志 `ITEM_PICKED/ITEM_SORTED source=remote_step`；真机上有手柄射线，直接注视点选即可，不需要广播。
+`STEP` 交替执行「拿起 → 装箱」，日志为 `ITEM_PICKED/ITEM_SORTED source=remote_step`；真机正常操作不需要广播。
 
-**虚拟头显（推荐）**——AIM/TAP/SCAN 三个广播模拟"转头 + 捏合"，与真机走同一条 rayCast 链路（`source=ray`）：
+**虚拟头显（推荐）**——AIM/TAP/SCAN 三个广播通过 rayCast 模拟「转头 + 捏合」（`source=ray`）；真机手势使用系统注视点选事件（`source=spatial_tap`）：
 
 ```bash
 adb shell am broadcast -a com.spatialfab.app.SCAN                    # logcat 打印 AIM_SCAN 全部方位角
@@ -215,7 +217,7 @@ cd app && JAVA_HOME="..." ./gradlew :app:testDebugUnitTest
 | 步骤 | 说明 |
 |---|---|
 | 安装 | `adb install -r app-debug.apk`，或头显内下载 ⚠️ 需允许未知来源 |
-| **首次启动** | 会弹**手部追踪**授权，**必须允许**——否则射线拿不到位姿、无法拾取 |
+| **首次启动** | 允许手部追踪以取得手部位姿；点「开始」后允许眼动追踪以启用注视高亮 |
 | 一键自动验收 | `am start -n com.spatialfab.app/.platform.LaunchActivity --ez breath_auto_stage true --ez breath_auto_round true` |
 
 ### 自动一轮有两条入口（保命线）

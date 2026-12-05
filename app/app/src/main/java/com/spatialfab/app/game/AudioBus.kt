@@ -27,6 +27,10 @@ class AudioBus {
         play(buildTone(startHz = 440f, endHz = 660f, seconds = 0.15f, peak = 0.8f))
     }
 
+    fun playContact() {
+        play(buildTone(startHz = 230f, endHz = 145f, seconds = 0.09f, peak = 0.35f))
+    }
+
     /** 装入箱子：落地感，频率下滑收尾。 */
     fun playSort() {
         play(buildTone(startHz = 700f, endHz = 392f, seconds = 0.22f, peak = 0.85f))

@@ -38,6 +38,15 @@ class SortGameTest {
     }
 
     @Test
+    fun put_down_preserves_counts_and_allows_repick() {
+        val placed = started.pick(0).sortInto(1).pick(2).putDown()
+        assertNull(placed.carried)
+        assertEquals(1, placed.sortedCount)
+        assertEquals(listOf(0, 1, 0, 0), placed.boxCounts)
+        assertEquals(2, placed.pick(2).carried)
+    }
+
+    @Test
     fun cannot_pick_sorted_item() {
         val s = started.pick(0).sortInto(1).pick(0)
         assertNull(s.carried)

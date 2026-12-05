@@ -1,18 +1,29 @@
 package com.spatialfab.app.game
 
+import android.content.pm.PackageManager
+import android.os.SystemClock
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
+import com.pico.spatial.ui.platform.HandController
 import com.pico.spatial.tracking.DataProvider.DataListener
-import com.pico.spatial.tracking.controller.ControllerActionData
 import com.pico.spatial.tracking.controller.ControllerTrackingData
 import com.pico.spatial.tracking.controller.ControllerTrackingProvider
 import com.pico.spatial.tracking.hand.HandTrackingData
 import com.pico.spatial.tracking.hand.HandTrackingProvider
+import com.pico.spatial.tracking.hand.HandJoint
+
+private const val HAND_TRACKING_PERMISSION = "com.picovr.permission.HAND_TRACKING"
 
 /** 射线起点与方向。 */
 data class PointerPose(val position: Vector3, val direction: Vector3, val rotation: Quat)
@@ -20,15 +31,13 @@ data class PointerPose(val position: Vector3, val direction: Vector3, val rotati
 /**
  * 输入源抽象。
  *
- * 任务书要求「把输入拆开，不要绑死在某个输入 SDK」。三个实现：
+ * 任务书要求「把输入拆开，不要绑死在某个输入 SDK」。两个实现：
  *  - [ClickPointerSource]：planar 容器内的 Compose 点击，模拟器 100% 可用，M1/M2 默认。
  *  - [RayPointerSource]：FullSpace 下的手柄/手势射线（真机用）。
  */
 interface IPointerSource {
     /** 当前射线起点与方向；用不到射线的实现返回 null。 */
     fun currentPose(): PointerPose?
-    /** 本帧是否有一次「确认」边沿。 */
-    fun consumeConfirm(): Boolean
     /** 供 UI 显示当前输入模式。 */
     val label: String
 }
@@ -46,7 +55,7 @@ class ClickPointerSource : IPointerSource {
 
     override fun currentPose(): PointerPose? = null
 
-    override fun consumeConfirm(): Boolean {
+    fun consumeConfirm(): Boolean {
         val v = confirmed
         confirmed = false
         return v
@@ -61,79 +70,166 @@ class ClickPointerSource : IPointerSource {
 /**
  * FullSpace 手柄 / 手势射线源（真机与模拟器 Stage 用）。
  *
- * 射线直接用 SDK 算好的 `HandAim`（食指指向射线）而不是自己拿 INDEX_TIP 位置推方向：
- * 前者是系统眼手交互用的同一条射线，命中区域与用户看到的指针一致。
- * 右手优先，左手兜底；确认动作来源：任一只手捏合上升沿，或任一只手柄 trigger 上升沿。
+ * 位姿只驱动手持显示。真机确认由 SpatialView 的系统点击事件决定，
+ * 不用 HandAim 再做一次命中，否则会覆盖系统注视高亮选中的实体。
  */
 class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
-    override val label: String = "眼手射线"
+    override val label: String = "空间点选"
 
-    private val state = mutableStateOf<PointerPose?>(null)
-    private var triggerHeld = false
-    private var pinchHeld = false
-    private var confirmEdge = false
+    private data class PoseSample(val position: Vector3, val rotation: Quat, val receivedAtMs: Long)
+    internal data class ContactProbe(val key: String, val position: Vector3, val radius: Float, val controller: HandController? = null)
+    internal enum class HandSide { Left, Right }
+    private data class HandSample(val palm: PoseSample?, val tips: List<Pair<HandJoint.Index, Vector3>>, val pinchAt: Long?)
+    private data class HandProbes(val left: HandSample, val right: HandSample, val at: Long) {
+        operator fun get(side: HandSide) = if (side == HandSide.Left) left else right
+    }
+    private data class ControllerProbes(val left: PoseSample?, val right: PoseSample?)
+
+    @Volatile private var handProbes: HandProbes? = null
+    @Volatile private var controllerProbes = ControllerProbes(null, null)
+    private val handPose get() = handProbes.let { it?.right?.palm.fresh() ?: it?.left?.palm.fresh() }
+    private val controllerPose get() = controllerProbes.let { it.right.fresh() ?: it.left.fresh() }
 
     @Composable
     fun bind() {
+        val context = LocalContext.current
+        var handTrackingGranted by remember {
+            mutableStateOf(
+                ContextCompat.checkSelfPermission(context, HAND_TRACKING_PERMISSION) ==
+                    PackageManager.PERMISSION_GRANTED,
+            )
+        }
+        DisposableEffect(context) {
+            val request = if (!handTrackingGranted && context is ComponentActivity) {
+                context.activityResultRegistry.register(
+                    HAND_TRACKING_PERMISSION,
+                    ActivityResultContracts.RequestPermission(),
+                ) { handTrackingGranted = it }.also { it.launch(HAND_TRACKING_PERMISSION) }
+            } else null
+            onDispose { request?.unregister() }
+        }
+        if (handTrackingGranted) bindHandTracking()
+        bindControllerTracking()
+    }
+
+    @Composable
+    private fun bindHandTracking() {
         val handProvider = remember { HandTrackingProvider() }
         val handListener = remember {
             DataListener<HandTrackingData> { data ->
-                val aim = data.rightAim?.takeIf { it.isReady } ?: data.leftAim?.takeIf { it.isReady } ?: return@DataListener
-                val aimPose = aim.aimPose ?: return@DataListener
-                val pos = referenceEntity.convertPositionFrom(aimPose.position, null)
-                val rot = referenceEntity.convertRotationFrom(aimPose.rotation, null)
-                state.value = PointerPose(pos, rot.rotateVector(Vector3.BACK), rot)
-
-                val pinching = (data.rightPinch?.pinchValue ?: 0f) >= PINCH_ON || (data.leftPinch?.pinchValue ?: 0f) >= PINCH_ON
-                if (pinching && !pinchHeld) confirmEdge = true
-                pinchHeld = pinching
-            }
-        }
-        val controllerProvider = remember { ControllerTrackingProvider() }
-        val controllerListener = remember {
-            DataListener<ControllerTrackingData> { data ->
-                val tracked = data.right ?: data.left ?: return@DataListener
-                val pos = referenceEntity.convertPositionFrom(tracked.position, null)
-                val rot = referenceEntity.convertRotationFrom(tracked.rotation, null)
-                state.value = PointerPose(pos, rot.rotateVector(Vector3.BACK), rot)
-            }
-        }
-        val actionListener = remember {
-            object : ControllerTrackingProvider.ControllerActionListener {
-                override fun onControllerAction(action: ControllerActionData) {
-                    val pressed = action.right.triggerPressed || action.left.triggerPressed
-                    if (pressed && !triggerHeld) confirmEdge = true
-                    triggerHeld = pressed
+                val at = SystemClock.elapsedRealtime()
+                fun sample(side: HandSide): HandSample {
+                    val hand = if (side == HandSide.Left) data.left else data.right
+                    val pinch = if (side == HandSide.Left) data.leftPinch else data.rightPinch
+                    val palm = hand?.joint(HandJoint.Index.PALM)?.let { samplePose(it.position, it.rotation) }
+                    val tips = hand?.handJoints.orEmpty().mapNotNull { joint ->
+                        if ((joint.index == HandJoint.Index.INDEX_TIP || joint.index == HandJoint.Index.THUMB_TIP) &&
+                            joint.position.isFinite()) joint.index to joint.position else null
+                    }
+                    val pinchAt = if (pinch?.isReady == true && pinch.pinchValue >= 0.75f) at
+                        else handProbes?.get(side)?.pinchAt?.takeIf { palm != null }
+                    return HandSample(palm, tips, pinchAt)
                 }
+                handProbes = HandProbes(sample(HandSide.Left), sample(HandSide.Right), at)
             }
         }
-        DisposableEffect(Unit) {
+        DisposableEffect(handProvider) {
             handProvider.start()
             handProvider.addListener(handListener)
-            controllerProvider.start()
-            controllerProvider.addListener(controllerListener)
-            controllerProvider.addControllerActionListener(actionListener)
             onDispose {
                 handProvider.removeListener(handListener)
                 handProvider.stop()
-                controllerProvider.removeListener(controllerListener)
-                controllerProvider.removeControllerActionListener(actionListener)
-                controllerProvider.stop()
+                handProbes = null
             }
         }
     }
 
-    override fun currentPose(): PointerPose? = state.value
+    @Composable
+    private fun bindControllerTracking() {
+        val controllerProvider = remember { ControllerTrackingProvider() }
+        val controllerListener = remember {
+            DataListener<ControllerTrackingData> { data ->
+                controllerProbes = ControllerProbes(
+                    data.left?.let { samplePose(it.position, it.rotation) },
+                    data.right?.let { samplePose(it.position, it.rotation) },
+                )
+            }
+        }
+        DisposableEffect(controllerProvider) {
+            controllerProvider.start()
+            controllerProvider.addListener(controllerListener)
+            onDispose {
+                controllerProvider.removeListener(controllerListener)
+                controllerProvider.stop()
+                controllerProbes = ControllerProbes(null, null)
+            }
+        }
+    }
 
-    override fun consumeConfirm(): Boolean {
-        val v = confirmEdge
-        confirmEdge = false
-        return v
+    private fun samplePose(position: Vector3, rotation: Quat): PoseSample? =
+        if (position.isFinite() && rotation.isFinite()) PoseSample(position, rotation, SystemClock.elapsedRealtime()) else null
+
+    private fun PoseSample?.fresh() = this?.takeIf { SystemClock.elapsedRealtime() - it.receivedAtMs <= POSE_TIMEOUT_MS }
+
+    private fun PoseSample.local(): PointerPose {
+        val localRotation = referenceEntity.convertRotationFrom(rotation, null)
+        return PointerPose(referenceEntity.convertPositionFrom(position, null), localRotation.rotateVector(Vector3.BACK), localRotation)
+    }
+
+    override fun currentPose(): PointerPose? = (handPose.fresh() ?: controllerPose.fresh())?.local()
+
+    internal fun carryAnchor(hand: HandSide? = null, controller: HandController? = null): Vector3? = when {
+        hand != null -> handProbes?.get(hand)?.palm.fresh()
+        controller == HandController.Left -> controllerProbes.left.fresh()
+        controller == HandController.Right -> controllerProbes.right.fresh()
+        else -> handPose ?: controllerPose
+    }?.let {
+        referenceEntity.convertPositionFrom(it.position, null) + Vector3(0f, 0.045f, 0f)
+    }
+
+    fun controllerRay(): AimRay? = controllerPose.fresh()?.local()?.let { AimRay(it.position, it.direction) }
+
+    internal fun activeController(): HandController? = controllerProbes.let {
+        when {
+            it.right.fresh() != null -> HandController.Right
+            it.left.fresh() != null -> HandController.Left
+            else -> null
+        }
+    }
+
+    internal fun contactProbes(now: Long): List<ContactProbe> = buildList {
+        val hands = handProbes?.takeIf { now - it.at <= POSE_TIMEOUT_MS }
+        HandSide.entries.forEach { side ->
+            val hand = hands?.get(side) ?: return@forEach
+            hand.palm?.let { add(ContactProbe("hand:$side", referenceEntity.convertPositionFrom(it.position, null), 0.027f)) }
+            hand.tips.forEach { (joint, position) -> add(ContactProbe("tip:$side:$joint", referenceEntity.convertPositionFrom(position, null), 0.010f)) }
+        }
+        val controllers = controllerProbes
+        controllers.left.fresh()?.let { add(ContactProbe("controller:left", it.local().position, 0.035f, HandController.Left)) }
+        controllers.right.fresh()?.let { add(ContactProbe("controller:right", it.local().position, 0.035f, HandController.Right)) }
+    }
+
+    internal fun pinchingHand(now: Long): HandSide? {
+        val hands = handProbes?.takeIf { now - it.at <= POSE_TIMEOUT_MS } ?: return null
+        val candidates = HandSide.entries.filter { side ->
+            hands[side].palm != null && hands[side].pinchAt?.let { now - it <= PINCH_TIMEOUT_MS } == true
+        }
+        if (candidates.size == 1) return candidates.single()
+        return HandSide.entries.singleOrNull { hands[it].palm != null }
+    }
+
+    internal fun grabInsideFurniture(scene: SortScene, side: HandSide?): Boolean {
+        val hands = handProbes?.takeIf { SystemClock.elapsedRealtime() - it.at <= POSE_TIMEOUT_MS } ?: return false
+        val tracked = (side?.let { listOf(hands[it]) } ?: HandSide.entries.map { hands[it] }).filter { it.palm != null }
+        return tracked.isNotEmpty() && tracked.all { hand ->
+            (sequenceOf(hand.palm!!.position) + hand.tips.asSequence().map { it.second })
+                .any { scene.insideFurniture(referenceEntity.convertPositionFrom(it, null)) }
+        }
     }
 
     companion object {
-        /** pinchValue 0..1，超过这个比例算一次捏合按下。 */
-        private const val PINCH_ON = 0.6f
+        private const val POSE_TIMEOUT_MS = 350L
+        private const val PINCH_TIMEOUT_MS = 220L
     }
 }
 
@@ -156,6 +252,7 @@ object VirtualAim {
     private var pitchDeg = -20.0
 
     private val tapPending = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var aimAt = -10_000L
 
     init {
         rebuild()
@@ -165,7 +262,10 @@ object VirtualAim {
         yawDeg = yaw
         pitchDeg = pitch
         rebuild()
+        aimAt = SystemClock.elapsedRealtime()
     }
+
+    fun previewRay(now: Long): AimRay? = ray.takeIf { now - aimAt in 0L..3000L }
 
     /** HUD 方向按钮：增量转头（度），pitch 限制在 ±85 防止翻转。 */
     fun turn(dyaw: Double, dpitch: Double) {

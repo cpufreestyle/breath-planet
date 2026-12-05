@@ -48,11 +48,12 @@ fun BreathGameScreen(
     onAimTurn: (dyaw: Double, dpitch: Double) -> Unit,
     modifier: Modifier = Modifier,
     audioMode: String = "平面音效",
-    immersion: Int? = null,
-    stageAlive: Boolean = false,
+    stageHud: Boolean = false,
     stageResult: String? = null,
-    onEnterSpace: () -> Unit = {},
-    onOpenAlbum: () -> Unit = {},
+    onEnterSpace: (() -> Unit)? = null,
+    onOpenAlbum: (() -> Unit)? = null,
+    onPutDown: (() -> Unit)? = null,
+    contactHint: String? = null,
 ) {
     Hud(
         state = state,
@@ -62,11 +63,12 @@ fun BreathGameScreen(
         onAimTurn = onAimTurn,
         modifier = modifier,
         audioMode = audioMode,
-        immersion = immersion,
-        stageAlive = stageAlive,
+        stageHud = stageHud,
         stageResult = stageResult,
         onEnterSpace = onEnterSpace,
         onOpenAlbum = onOpenAlbum,
+        onPutDown = onPutDown,
+        contactHint = contactHint,
     )
 }
 
@@ -78,11 +80,12 @@ private fun Hud(
     onPointerTap: () -> Unit,
     onAimTurn: (dyaw: Double, dpitch: Double) -> Unit,
     audioMode: String,
-    immersion: Int?,
-    stageAlive: Boolean,
+    stageHud: Boolean,
     stageResult: String?,
-    onEnterSpace: () -> Unit,
-    onOpenAlbum: () -> Unit,
+    onEnterSpace: (() -> Unit)?,
+    onOpenAlbum: (() -> Unit)?,
+    onPutDown: (() -> Unit)?,
+    contactHint: String?,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -123,24 +126,22 @@ private fun Hud(
         }
         Spacer(Modifier.height(8.dp))
 
-        // 音频走空间链路还是平面回退，以及 Stage 建好的透视比例（系统手势可来回滑）
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
             Text(
-                "$audioMode · " +
-                    (immersion?.let { "透视 ${100 - it}% · 系统手势可调" } ?: "平面窗口"),
+                "$audioMode · ${if (stageHud) "全沉浸" else "平面窗口"}",
                 color = Dim,
                 fontSize = 14.sp,
             )
         }
         // 系统没把应用切进 FullSpace 时（模拟器上尤其如此），Stage 只能自己开
-        if (!stageAlive) {
+        if (onEnterSpace != null) {
             Spacer(Modifier.height(8.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
                     .background(Color(0xFF2A3F5C), RoundedCornerShape(12.dp))
-                    .clickable { onEnterSpace() },
+                    .clickable(onClick = onEnterSpace),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -150,17 +151,18 @@ private fun Hud(
                 )
             }
         }
-        // 第三态窗口入口：遗物手账（体积箱，可与 HUD / Stage 并存）
-        Spacer(Modifier.height(8.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .background(Color(0xFF3A2F1C), RoundedCornerShape(12.dp))
-                .clickable { onOpenAlbum() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("▣ 遗物手账（多窗口 · 3D 玻璃箱）", color = Gold, fontSize = 16.sp)
+        if (onOpenAlbum != null) {
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .background(Color(0xFF3A2F1C), RoundedCornerShape(12.dp))
+                    .clickable(onClick = onOpenAlbum),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("▣ 遗物手账（多窗口 · 3D 玻璃箱）", color = Gold, fontSize = 16.sp)
+            }
         }
         Spacer(Modifier.height(10.dp))
 
@@ -181,8 +183,11 @@ private fun Hud(
 
         when (state.phase) {
             Phase.Idle -> StartCard(onStart = onStart, onPointerTap = onPointerTap, onAimTurn = onAimTurn)
-            Phase.Sorting -> SortingCard(state = state, onPointerTap = onPointerTap, onAimTurn = onAimTurn)
+            Phase.Sorting -> SortingCard(state, onPointerTap, onAimTurn, onPutDown, contactHint)
             Phase.Ended -> EndCard(state = state, onStart = onStart, onPointerTap = onPointerTap, onAimTurn = onAimTurn)
+        }
+        if (!state.isSorting && contactHint != null) {
+            Text(contactHint, color = Gold, fontSize = 14.sp)
         }
     }
 }
@@ -191,7 +196,7 @@ private fun Hud(
 private fun StartCard(onStart: () -> Unit, onPointerTap: () -> Unit, onAimTurn: (Double, Double) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            "整理这间屋子：注视一件遗物，把它拿起，放进\n留下 / 捐赠 / 回收 / 丢弃 四个箱子之一。\n全部装完，灯会一盏一盏熄灭。",
+            "看向遗物，等它高亮后捏合拿起。\n看向留下 / 捐赠 / 回收 / 丢弃中的一个箱子，再捏合放入。\n全部装完，灯会一盏一盏熄灭。",
             color = Color.White,
             fontSize = 20.sp,
             textAlign = TextAlign.Center,
@@ -213,7 +218,13 @@ private fun StartCard(onStart: () -> Unit, onPointerTap: () -> Unit, onAimTurn: 
 }
 
 @Composable
-private fun SortingCard(state: SortState, onPointerTap: () -> Unit, onAimTurn: (Double, Double) -> Unit) {
+private fun SortingCard(
+    state: SortState,
+    onPointerTap: () -> Unit,
+    onAimTurn: (Double, Double) -> Unit,
+    onPutDown: (() -> Unit)?,
+    contactHint: String?,
+) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text("已用 ", color = Dim, fontSize = 18.sp)
@@ -228,6 +239,13 @@ private fun SortingCard(state: SortState, onPointerTap: () -> Unit, onAimTurn: (
         )
         Spacer(Modifier.height(14.dp))
         BoxLegend(state)
+        if (state.carried != null && onPutDown != null) {
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = onPutDown) { Text("就地放下", color = Color.White) }
+        }
+        if (onPutDown != null) {
+            Text(contactHint ?: "可在桌面、床面或地板附近就地放下", color = if (contactHint == null) Dim else Gold, fontSize = 14.sp)
+        }
         Spacer(Modifier.height(16.dp))
         TapStrip(onPointerTap, onAimTurn)
     }
@@ -290,8 +308,8 @@ private fun BoxLegend(state: SortState) {
 
 /** 手里有什么 / 下一步怎么做。 */
 private fun carriedText(state: SortState): String = when (val item = state.carried) {
-    null -> "空手 · 注视一件遗物拿起它"
-    else -> "手里：${BreathApp.scene?.relicName(item) ?: "遗物"} · 注视箱子放进去"
+    null -> "空手 · 看向遗物，高亮后捏合拿起"
+    else -> "手里：${BreathApp.scene?.relicName(item) ?: "遗物"} · 看向箱子，高亮后捏合放入"
 }
 
 /**

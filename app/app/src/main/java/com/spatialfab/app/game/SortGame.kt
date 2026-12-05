@@ -68,6 +68,9 @@ fun SortState.pick(index: Int): SortState {
     return copy(carried = index)
 }
 
+internal fun SortState.putDown(): SortState =
+    if (isSorting && carried != null) copy(carried = null) else this
+
 /** 把手里的遗物放进某个分类箱；装完最后一件自动结算。 */
 fun SortState.sortInto(box: Int): SortState {
     if (phase != Phase.Sorting) return this

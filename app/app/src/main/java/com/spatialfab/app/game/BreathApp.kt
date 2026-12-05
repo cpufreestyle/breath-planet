@@ -45,6 +45,7 @@ object BreathApp {
     /** 场景实际挂上的遗物数可能与清单失配（GLB 节点缺失、水晶失败），以场景为准。 */
     fun syncTotal(count: Int) {
         if (state.total != count) update(state.copy(total = count))
+        scene?.syncInteraction(state)
     }
 
     fun bindSpatial(bus: SpatialAudioBus) {
@@ -77,6 +78,7 @@ object BreathApp {
         update(fresh)
         placementMap = emptyMap()
         scene?.reset()
+        scene?.syncInteraction(state)
         breath.reset()
         spatial?.startPad()
         if (spatial?.playRoundStart() != true) audio.playRoundStart()
@@ -88,10 +90,12 @@ object BreathApp {
 
     /** 拿起一件遗物。场景侧的搬运在 [SortScene.onCarried] 里跟随射线/锚点。 */
     fun pick(index: Int, source: String): Boolean {
+        val entity = scene?.relicEntity(index) ?: return false
         val next = state.pick(index)
         if (next.carried == state.carried && next.phase == state.phase) return false
         update(next)
-        val entity = scene?.relicEntity(index)
+        scene?.onCarried(index)
+        scene?.syncInteraction(state)
         if (spatial?.playPick(entity) != true) audio.playPick()
         EventLog.itemPicked(index = index, name = scene?.relicName(index) ?: "?", source = source)
         return true
@@ -100,7 +104,7 @@ object BreathApp {
     /** 自动模式用：拿起第一件还没装箱的遗物。 */
     fun pickFirstUnsorted(source: String): Boolean {
         for (i in 0 until state.total) {
-            if (!state.sortedSet.contains(i) && state.carried == null) return pick(i, source)
+            if (!state.sortedSet.contains(i) && state.carried == null && pick(i, source)) return true
         }
         return false
     }
@@ -122,10 +126,20 @@ object BreathApp {
             source = source,
         )
         scene?.dropInto(item, box)
+        scene?.syncInteraction(state)
         // 空间随进度变暗：让 32 次装箱每一次都有环境反馈，而不是只在结尾突变
         scene?.applyProgress(next.sortedCount, next.total)
         // 底噪同步退场：屋子越空越安静，声音和光走同一个节奏
         spatial?.setRoomToneLevel(next.sortedCount, next.total)
+        return true
+    }
+
+    fun putDown(): Boolean {
+        val next = state.putDown()
+        if (next === state || scene?.putDown(state.carried ?: return false) != true) return false
+        update(next)
+        scene?.syncInteraction(next)
+        android.util.Log.i("BREATH_", "ITEM_PUT_DOWN")
         return true
     }
 
