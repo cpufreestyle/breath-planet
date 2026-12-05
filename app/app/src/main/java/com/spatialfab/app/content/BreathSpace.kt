@@ -86,7 +86,9 @@ fun BreathSpace(launchArgs: Bundle?) {
     var carryHand by remember { mutableStateOf<RayPointerSource.HandSide?>(null) }
     var carryController by remember { mutableStateOf<HandController?>(null) }
     var handCarriedRelic by remember { mutableStateOf<Int?>(null) }
-    val placementGesture = remember { HandPlacementGesture() }
+    // 左右手各一套手势：左手拿起左手放下，右手拿起右手放下，互不干扰
+    val gestureLeft = remember { HandPlacementGesture() }
+    val gestureRight = remember { HandPlacementGesture() }
     val gesturePlaceAt = remember { longArrayOf(0L) }
     // 捏合去抖：捏住不重复触发，松开才重新武装
     val pinchLatched = remember { booleanArrayOf(false) }
@@ -195,7 +197,8 @@ fun BreathSpace(launchArgs: Bundle?) {
                             carryHand = hand
                             carryController = if (handPinch) null else pointer.activeController()
                             handCarriedRelic = relic.takeIf { handPinch }
-                            placementGesture.reset()
+                            gestureLeft.reset()
+                            gestureRight.reset()
                             gesturePlaceAt[0] = 0L
                         }
                     }
@@ -311,7 +314,8 @@ fun BreathSpace(launchArgs: Bundle?) {
                                 if (picked) {
                                     carryHand = pointer.pinchingHand(now)
                                     handCarriedRelic = relic
-                                    placementGesture.reset()
+                                    gestureLeft.reset()
+                                    gestureRight.reset()
                                     gesturePlaceAt[0] = 0L
                                 }
                             }
@@ -336,9 +340,15 @@ fun BreathSpace(launchArgs: Bundle?) {
             if (state.carried == null || state.carried != handCarriedRelic) {
                 handCarriedRelic = null
                 gesturePlaceAt[0] = 0L
-                placementGesture.reset()
-            } else if (carryHand == null) {
-                carryHand = pointer.pinchingHand(now)
+                gestureLeft.reset()
+                gestureRight.reset()
+            } else {
+                // 谁捏着谁拿着：左右手都能接管手上的东西
+                val pinching = pointer.pinchingSides(now)
+                when {
+                    pinching.size == 1 -> carryHand = pinching.first()
+                    pinching.isEmpty() && carryHand == null -> carryHand = pointer.pinchingHand(now)
+                }
             }
             val anchor = pointer.carryAnchor(carryHand, carryController)
                 ?: if (carryHand == null && carryController == null) {
@@ -368,16 +378,27 @@ fun BreathSpace(launchArgs: Bundle?) {
                 previousProbes.keys.retainAll(seen)
                 if (carryContact != null) {
                     touching.add("carry")
-                    if ("carry" !in activeContacts) signalContact(carryContact.name, carryController, now)
+                    if ("carry" !in activeContacts) {
+                        // 手拿着东西撞到家具：按拿东西的那一侧给震动
+                        val hapticTarget = carryController ?: carryHand?.let {
+                            if (it == RayPointerSource.HandSide.Left) HandController.Left else HandController.Right
+                        }
+                        signalContact(carryContact.name, hapticTarget, now)
+                    }
                 }
                 activeContacts.clear()
                 activeContacts.addAll(touching)
             }
             if (gesturePlaceAt[0] != 0L && now >= gesturePlaceAt[0]) {
                 putDown("hand_release", now)
-            } else if (gesturePlaceAt[0] == 0L && handCarriedRelic != null &&
-                carryHand?.let { pointer.updatePlacementGesture(placementGesture, it, now) } == true) {
-                gesturePlaceAt[0] = now + GESTURE_PLACEMENT_DELAY_MS
+            } else if (gesturePlaceAt[0] == 0L && handCarriedRelic != null) {
+                // 两只手都要持续喂手势：张开手指才算「松手」，只看捏住的那只手会漏掉放手
+                var released = false
+                for (side in RayPointerSource.HandSide.entries) {
+                    val gesture = if (side == RayPointerSource.HandSide.Left) gestureLeft else gestureRight
+                    if (pointer.updatePlacementGesture(gesture, side, now)) released = true
+                }
+                if (released) gesturePlaceAt[0] = now + GESTURE_PLACEMENT_DELAY_MS
             }
             scene.tickAnims(dt)
 

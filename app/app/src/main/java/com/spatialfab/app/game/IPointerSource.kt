@@ -223,11 +223,23 @@ class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
 
     internal fun pinchingHand(now: Long): HandSide? {
         val hands = handProbes?.takeIf { now - it.at <= POSE_TIMEOUT_MS } ?: return null
-        val candidates = HandSide.entries.filter { side ->
-            hands[side].palm != null && hands[side].pinchAt?.let { now - it <= PINCH_TIMEOUT_MS } == true
+        val pinching = pinchingSides(now)
+        return when {
+            pinching.size == 1 -> pinching.first()
+            // 两只手都捏着时跟更用力那只，别让物品在两手之间乱跳
+            pinching.size > 1 -> pinching.maxByOrNull { hands[it].pinchStrength ?: 0f }
+            else -> HandSide.entries.singleOrNull { hands[it].palm != null }
         }
-        if (candidates.size == 1) return candidates.single()
-        return HandSide.entries.singleOrNull { hands[it].palm != null }
+    }
+
+    /** 此刻真正捏住的两只手；左右手都能拿放的基础。 */
+    internal fun pinchingSides(now: Long): List<HandSide> {
+        val hands = handProbes?.takeIf { now - it.at <= POSE_TIMEOUT_MS } ?: return emptyList()
+        return HandSide.entries.filter { side ->
+            val hand = hands[side]
+            hand.palm != null && (hand.pinchStrength ?: 0f) >= PINCH_LEVEL &&
+                hand.pinchAt?.let { now - it <= PINCH_TIMEOUT_MS } == true
+        }
     }
 
     /** 当前最强的捏合力度（0..1），用来做「注视 + 捏合」的自定义拾取。 */
@@ -254,6 +266,7 @@ class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
         private const val POSE_TIMEOUT_MS = 350L
         private const val PINCH_TIMEOUT_MS = 220L
         private const val GESTURE_TIMEOUT_MS = 150L
+        private const val PINCH_LEVEL = 0.75f
     }
 }
 
