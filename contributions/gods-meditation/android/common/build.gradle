@@ -1,0 +1,17 @@
+plugins { id 'com.android.library' }
+android {
+    namespace 'org.stillplayer.common'
+    compileSdk 36
+    defaultConfig { minSdk 26 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    api 'androidx.media3:media3-exoplayer:1.9.0'
+    api 'androidx.media3:media3-exoplayer-hls:1.9.0'
+    api 'androidx.media3:media3-ui:1.9.0'
+    implementation 'androidx.media3:media3-datasource-okhttp:1.9.0'
+    api 'androidx.annotation:annotation-experimental:1.4.1'
+}

@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+android {
+    namespace 'org.stillplayer.vr'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'site.nieao.meditation'
+        minSdk 29
+        targetSdk 35
+        versionCode 17
+        versionName '0.6.4'
+        buildConfigField 'String', 'SPATIAL_SDK', '"6.3.4"'
+        buildConfigField 'String', 'MEDIA3', '"1.9.0"'
+    }
+    androidResources { noCompress += ['flac'] }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+    buildFeatures {
+        compose true
+        buildConfig true
+    }
+}
+dependencies {
+    implementation project(':common')
+    implementation platform('com.pico.spatial:bom:6.3.4')
+    implementation 'com.pico.spatial.core:core'
+    implementation 'com.pico.spatial.foundation:foundation'
+    implementation 'com.pico.spatial.tracking:tracking'
+    implementation 'com.pico.spatial.sense:sense'
+    implementation 'com.pico.spatial.ui:foundation'
+    implementation 'com.pico.spatial.ui:platform'
+    implementation 'com.pico.spatial.ui:design'
+}
+configurations.configureEach {
+    exclude group: 'androidx.compose.ui', module: 'ui'
+    exclude group: 'androidx.compose.ui', module: 'ui-graphics'
+    exclude group: 'androidx.compose.ui', module: 'ui-text'
+    exclude group: 'androidx.compose.foundation', module: 'foundation'
+}
