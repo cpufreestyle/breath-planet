@@ -1,0 +1,205 @@
+import {Ray,Vector3} from "three";
+
+const fingers=["index","middle","ring","pinky"];
+const pinchClose=.023,pinchOpen=.036,trackingGrace=140;
+
+function joint(frame,ref,source,name){
+ const space=source.hand?.get(name);
+ return space&&frame.getJointPose?.(space,ref)?.transform.position;
+}
+function distance(a,b){return Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)}
+function pose(frame,space,ref){return space&&frame.getPose(space,ref)?.transform}
+function sourceKind(source){
+ if(source.targetRayMode==="gaze"||source.targetRayMode==="transient-pointer")return source.targetRayMode;
+ return source.hand?"hand":"controller";
+}
+
+// All coordinates are in the session's reference space. The borrowed Ray and
+// Vector3 arguments are valid only during their callback. No gaze history is kept.
+export function createDivineInput({aim,begin,move,end,palm,blocked=()=>false}){
+ const ray=new Ray(),headRay=new Ray(),handPoint=new Vector3(),sideA=new Vector3(),sideB=new Vector3();
+ const hands=new Map(),events=new WeakMap(),controllerMotion=new WeakMap();
+ const motionDirection=new Vector3();
+ let holder=null,nativeOwner=null,confirmed=false,aimSource=null,pointerHand=null;
+ let enabled=false,hasHead=false,lastTime=0,lastGood=0,palmReadyAt=0;
+ function setRay(out,t){
+   out.origin.copy(t.position);out.direction.set(0,0,-1).applyQuaternion(t.orientation).normalize();
+ }
+ function activePointer(frame,ref,time){
+   let current=null,moving=null,fallback=null,currentMoved=-Infinity;
+   for(const source of frame.session.inputSources){
+     if(source.targetRayMode!=="tracked-pointer")continue;
+     const t=pose(frame,source.targetRaySpace,ref);
+     if(!t)continue;
+     if(!fallback||source.handedness==="right")fallback=source;
+     let track=controllerMotion.get(source);
+     motionDirection.set(0,0,-1).applyQuaternion(t.orientation);
+     if(!track){
+       track={point:new Vector3().copy(t.position),direction:motionDirection.clone(),moved:-Infinity};
+       controllerMotion.set(source,track);
+     }else if(track.point.distanceToSquared(t.position)>.000225||track.direction.dot(motionDirection)<.999){
+       track.point.copy(t.position);track.direction.copy(motionDirection);track.moved=time;
+       moving=source;
+     }
+     if(source===pointerHand){current=source;currentMoved=track.moved}
+   }
+   // Prefer the working hand. Ordinary tracking jitter in the resting hand
+   // cannot steal the reticle. The user can also switch instantly by pressing.
+   pointerHand=moving&&time-currentMoved>280?moving:current??fallback;
+   return pointerHand;
+ }
+ function chooseRay(frame,ref,preferred){
+   const sources=frame.session.inputSources;
+   // An OS gaze-pinch intent is already targeted at its selected item. A
+   // separate gaze source can instead aim a conventional tracked hand's pinch.
+   let selected=preferred?.targetRayMode==="transient-pointer"?preferred:null;
+   let position=selected&&pose(frame,selected.targetRaySpace,ref);
+   if(!position)for(const s of sources){
+     if(s.targetRayMode!=="gaze"&&s.targetRayMode!=="transient-pointer")continue;
+     const t=pose(frame,s.targetRaySpace,ref);
+     if(t){selected=s;position=t;break}
+   }
+   if(!position&&preferred){selected=preferred;position=pose(frame,preferred.targetRaySpace,ref)}
+   if(!position&&!preferred)for(const s of sources){
+     const t=pose(frame,s.targetRaySpace,ref);
+     if(t){selected=s;position=t;break}
+   }
+   aimSource=position?selected:null;
+   if(position){setRay(ray,position);return sourceKind(selected)}
+   if(hasHead){ray.copy(headRay);return "head"}
+   return null;
+ }
+ function gripPoint(frame,ref,source){
+   if(source.hand){
+     const a=joint(frame,ref,source,"thumb-tip"),b=joint(frame,ref,source,"index-finger-tip");
+     if(a&&b)return handPoint.copy(a).lerp(b,.5);
+     return null;
+   }
+   const grip=pose(frame,source.gripSpace,ref);
+   if(grip)return handPoint.copy(grip.position);
+   const target=pose(frame,source.targetRaySpace,ref);
+   if(!target)return null;
+   return handPoint.set(0,0,-.35).applyQuaternion(target.orientation).add(target.position);
+ }
+ function start(frame,ref,source,time){
+   if(!enabled||holder||blocked(frame,source))return false;
+   const kind=chooseRay(frame,ref,source),point=gripPoint(frame,ref,source);
+   if(!kind||!point||(aimSource&&aimSource!==source&&blocked(frame,aimSource))||!begin(ray,point,kind,source))return false;
+   holder=source;nativeOwner=null;confirmed=false;lastGood=time;events.set(source,true);
+   return true;
+ }
+ function finish(cancelled){
+   if(!holder)return;
+   holder=nativeOwner=null;confirmed=false;
+   end(cancelled);
+ }
+ function cancel(){
+   finish(true);hands.clear();enabled=false;hasHead=false;aimSource=pointerHand=null;palmReadyAt=0;
+ }
+ function sampleHand(frame,ref,source,time){
+   let hand=hands.get(source);
+   if(!hand){
+     hand={armed:false,down:false,openSince:null,peak:null,lastSeen:time};
+     hands.set(source,hand);
+   }
+   const thumb=joint(frame,ref,source,"thumb-tip"),index=joint(frame,ref,source,"index-finger-tip");
+   if(!thumb||!index){
+     if(time-hand.lastSeen>trackingGrace){hand.armed=false;hand.down=false}
+     hand.openSince=hand.peak=null;
+     return;
+   }
+   hand.lastSeen=time;
+   const gap=distance(thumb,index);
+   if(gap>=pinchOpen){
+     if(hand.down&&holder===source&&nativeOwner!==source)finish(false);
+     hand.down=false;hand.armed=true;
+   }else if(gap<=pinchClose&&hand.armed&&!hand.down){
+     hand.down=true;events.set(source,holder===source);
+     if(!holder)start(frame,ref,source,time);
+   }
+   if(gap<pinchOpen||holder||time<palmReadyAt){
+     hand.openSince=hand.peak=null;return;
+   }
+   const wrist=joint(frame,ref,source,"wrist");
+   const left=joint(frame,ref,source,"index-finger-phalanx-proximal");
+   const right=joint(frame,ref,source,"pinky-finger-phalanx-proximal");
+   if(!wrist||!left||!right){hand.openSince=hand.peak=null;return}
+   sideA.subVectors(left,wrist);sideB.subVectors(right,wrist);
+   const downNormal=sideA.cross(sideB).normalize().y*(source.handedness==="left"?-1:1);
+   let open=downNormal<-.42;
+   for(const finger of fingers){
+     if(!open)break;
+     const tip=finger==="index"?index:joint(frame,ref,source,finger+"-finger-tip");
+     const middle=joint(frame,ref,source,finger+"-finger-phalanx-intermediate");
+     open=!!(tip&&middle&&distance(tip,wrist)>distance(middle,wrist)+.012);
+   }
+   if(!open){hand.openSince=hand.peak=null;return}
+   hand.openSince??=time;
+   if(hand.peak===null||wrist.y>=hand.peak||time-hand.peakTime>600){
+     hand.peak=wrist.y;hand.peakTime=time;hand.peakX=wrist.x;hand.peakZ=wrist.z;return;
+   }
+   const drop=hand.peak-wrist.y,dt=time-hand.peakTime;
+   if(time-hand.openSince<95||drop<.065||dt<=0||drop/dt<.00022||
+      Math.hypot(wrist.x-hand.peakX,wrist.z-hand.peakZ)>drop||blocked(frame,source))return;
+   if(chooseRay(frame,ref,source)&&!(aimSource&&aimSource!==source&&blocked(frame,aimSource))){
+     palm(ray,source);palmReadyAt=time+850;
+     hand.openSince=hand.peak=null;
+   }
+ }
+ return {
+   update(frame,ref,time,active=true,viewPose){
+     if(!active||frame.session.visibilityState==="hidden"||frame.session.visibilityState==="visible-blurred"){
+       if(enabled)cancel();
+       return;
+     }
+     const view=viewPose??frame.getViewerPose(ref);
+     if(!view){if(enabled)cancel();return}
+     enabled=true;hasHead=true;lastTime=time;
+     setRay(headRay,view.transform);
+     const sources=frame.session.inputSources;
+     let present=false;
+     for(const source of sources){
+       if(source===holder)present=true;
+       if(source.hand)sampleHand(frame,ref,source,time);
+     }
+     for(const source of hands.keys()){
+       let found=false;for(const item of sources)if(item===source){found=true;break}
+       if(!found)hands.delete(source);
+     }
+     if(holder){
+       // A source may have acquired the hold inside sampleHand above.
+       if(!present)for(const s of sources)if(s===holder){present=true;break}
+       const point=present&&gripPoint(frame,ref,holder);
+       if(point){lastGood=time;move(point)}
+       else if(!present||time-lastGood>trackingGrace)finish(true);
+     }else{
+       const kind=chooseRay(frame,ref,activePointer(frame,ref,time));
+       if(kind)aim(ray,kind);
+     }
+   },
+   selectStart(event,ref){
+     const source=event.inputSource;
+     if(source.targetRayMode==="tracked-pointer")pointerHand=source;
+     if(holder===source){nativeOwner=source;return true}
+     events.set(source,false);
+     if(!start(event.frame,ref,source,lastTime))return false;
+     nativeOwner=source;return true;
+   },
+   selectEnd(event,ref){
+     const source=event.inputSource;
+     if(holder===source){
+       const point=gripPoint(event.frame,ref,source);
+       if(point&&confirmed)move(point);
+       // A normal XR release dispatches select before selectend. Losing a
+       // system gesture can dispatch selectend alone, even with a valid pose.
+       finish(!point||!confirmed);
+     }
+     return events.get(source)===true;
+   },
+   consumesSelect(event){
+     if(holder===event.inputSource)confirmed=true;
+     return events.get(event.inputSource)===true;
+   },
+   cancel
+ };
+}

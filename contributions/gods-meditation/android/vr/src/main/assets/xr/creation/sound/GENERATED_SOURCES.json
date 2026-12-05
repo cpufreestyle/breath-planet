@@ -1,0 +1,101 @@
+{
+  "kind": "Original procedural sound design; no sampled recordings or external model inputs",
+  "generator": "scripts/creation/generate_ambience.py",
+  "seedBase": 76300,
+  "loop": "1 second wrap crossfade plus 5 ms endpoint taper",
+  "codec": "Ogg Vorbis quality 2",
+  "perceptualReview": "Not a field recording or a headset speaker listening test",
+  "outputs": [
+    {
+      "file": "forest.ogg",
+      "seconds": 24.0,
+      "channels": 2,
+      "rate": 24000,
+      "bytes": 121226,
+      "sha256": "f7ee3d7b37621e7aa1e6586be512e6ca589390bc3d5bafae2b3e2b1eca8fcfa4",
+      "rms": 0.0693698525428772,
+      "peak": 0.36291739344596863,
+      "boundaryJump": 0.004995873663574457,
+      "decode": "FFmpeg full decode passed",
+      "description": "Soft canopy wind with sparse bird chirps and a quiet insect bed"
+    },
+    {
+      "file": "spring.ogg",
+      "seconds": 24.0,
+      "channels": 2,
+      "rate": 24000,
+      "bytes": 126479,
+      "sha256": "48243f1ec16c1d04173b71f3ee47b0e01ba59a7166a92cd0271e2b88a277045b",
+      "rms": 0.06962569057941437,
+      "peak": 0.3466932475566864,
+      "boundaryJump": 0.02194226160645485,
+      "decode": "FFmpeg full decode passed",
+      "description": "Continuous small-stream water with rounded scattered droplets"
+    },
+    {
+      "file": "camp.ogg",
+      "seconds": 24.0,
+      "channels": 2,
+      "rate": 24000,
+      "bytes": 136315,
+      "sha256": "27ad52937100e10e364e25afa110a3f1eb28f68d7cefa451ac0fe6b0c2dd983e",
+      "rms": 0.06599868834018707,
+      "peak": 0.30973461270332336,
+      "boundaryJump": 0.006588692776858807,
+      "decode": "FFmpeg full decode passed",
+      "description": "Low fire bed with restrained irregular crackles; no startling pops"
+    },
+    {
+      "file": "waves.ogg",
+      "seconds": 24.0,
+      "channels": 2,
+      "rate": 24000,
+      "bytes": 111439,
+      "sha256": "682d420cd3a8ff8fb6f47a6c964ef00e9e15b6099b7dc4b6f2b80f30d807f011",
+      "rms": 0.0665690153837204,
+      "peak": 0.4347548186779022,
+      "boundaryJump": 0.004525255411863327,
+      "decode": "FFmpeg full decode passed",
+      "description": "Slow broad surf swells, sandy retreat and a quiet sea breeze"
+    },
+    {
+      "file": "aurora.ogg",
+      "seconds": 24.0,
+      "channels": 2,
+      "rate": 24000,
+      "bytes": 107554,
+      "sha256": "bd4a6d7a82cf61f7cd9b34934923cdcd5a7c4254161a36cb530a8e21cee771ba",
+      "rms": 0.06657060980796814,
+      "peak": 0.3169921040534973,
+      "boundaryJump": 0.009010114707052708,
+      "decode": "FFmpeg full decode passed",
+      "description": "Artistic airy harmonic drone; aurora is not claimed to produce sound"
+    },
+    {
+      "file": "fireworks.ogg",
+      "seconds": 24.0,
+      "channels": 2,
+      "rate": 24000,
+      "bytes": 129959,
+      "sha256": "edc4a5cf64e73e41ebfe23f00836b44a82e5f01438938e2b3cd390ed8b2cbcc9",
+      "rms": 0.06692622601985931,
+      "peak": 0.31981295347213745,
+      "boundaryJump": 0.009653161279857159,
+      "decode": "FFmpeg full decode passed",
+      "description": "Distant softened ceremonial bursts over an evening bed; no close explosions"
+    },
+    {
+      "file": "citynight.ogg",
+      "seconds": 24.0,
+      "channels": 2,
+      "rate": 24000,
+      "bytes": 120050,
+      "sha256": "97e4a638ad77f007f3732bd50b4cac6a6e19bdaf5b97c5dbc55f76423a2a0225",
+      "rms": 0.06585226207971573,
+      "peak": 0.3343674838542938,
+      "boundaryJump": 0.006835457868874073,
+      "decode": "FFmpeg full decode passed",
+      "description": "Distant low city wash, soft passing traffic and quiet harbour water"
+    }
+  ]
+}

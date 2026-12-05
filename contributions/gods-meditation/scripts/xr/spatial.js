@@ -1,0 +1,424 @@
+// Called only by the bundled world's renderer, before any XR rendering is installed.
+import {Scene,Group,PerspectiveCamera,Vector3,Matrix4,Quaternion,CanvasTexture,MeshBasicMaterial,Mesh,PlaneGeometry,DoubleSide,Raycaster} from "three";
+import {cityProgram} from "./city-program.js";
+import {parkHarbor,parkActions} from "./park-harbor.js";
+import {createSurround,surroundControl} from "./surround.js";
+import {createDivineInput} from "./divine-input.js";
+import {createDivineWorld} from "./divine-world.js";
+import {divineMenu} from "./divine-menu.js";
+const city=location.pathname.includes("cat-city"), scale=city?.010:.009;
+const embeddedPark=!city&&new URLSearchParams(location.search).get("harbor")==="1";
+// Three's attribute uploader tests typed arrays with instanceof. The original
+// park builds its buffers in a second same-origin document, then the city's
+// renderer uploads those very buffers. Allocate them in the renderer's realm.
+if(embeddedPark&&window.parent!==window){
+ for(const type of ["Float32Array","Float64Array","Int8Array","Uint8Array","Uint8ClampedArray","Int16Array","Uint16Array","Int32Array","Uint32Array"])window[type]=parent[type];
+}
+let harbor=null,changeMenu=null;
+let playMenu=null,powers=null,playInput=null,tool="grab",aimKind="",notice="",noticeUntil=0;
+let feedbackRevision=0,feedbackUntil=0;
+const capturedInputs=new WeakMap();
+const scenes=[
+ ["grab","搬场：把居民或道具挪开一点再放下"],
+ ["spring","试戏：让一栋大楼跳起来"],
+ ["parade","开演：召集失重巡游"],
+ ["palm","压轴：一掌给楼下盖个手印"],
+ ["undo","收工：撤销掌印，重搭布景"]
+];
+let take=-1,grabDistance=0;
+const gripStart=new Vector3();
+const entry=document.createElement("button");
+const islandEntry=city&&new URLSearchParams(location.search).get("entry")==="island";
+entry.id="enter-spatial";
+const state={frames:0,locked:false,mode:null,anchor:false};
+window.meditationSpatial=state;
+Object.assign(entry.style,{position:"fixed",top:"7px",left:"50%",transform:"translateX(-50%)",zIndex:2147483646,background:"#172e32",color:"white",borderRadius:"12px",padding:"10px 18px"});
+const mode=new URLSearchParams(location.search).get("mode")==="vr"?"immersive-vr":"immersive-ar";
+entry.title="进入后，面向放置位置，按扳机或捏合固定。"; entry.textContent=mode==="immersive-ar"?"进入 MR · 放置场景":"进入 VR · 放置场景";
+entry.disabled=true;
+if(city&&new URLSearchParams(location.search).has("mode")){
+ const style=document.createElement("style");
+ style.textContent="html,body{background:transparent!important}body>*:not(#enter-spatial):not(script){visibility:hidden!important}#enter-spatial{top:50%!important;transform:translate(-50%,-50%)!important;border:0}";
+ document.head.append(style);
+}
+document.addEventListener("DOMContentLoaded",()=>document.body.append(entry));
+let source,renderer,session,anchor,space,stage,model,camera,pose,reset,placing=true,opening=false;
+const controls=[];
+let anchorOffset=null;
+let panorama=null;
+const panoramaOrigin=new Vector3(0,.39,1.2);
+let hitSource=null,placementEpoch=0,autoRequested=false;
+const anchorPose=new Matrix4(), resolvedPose=new Matrix4(), unit=new Vector3(1,1,1);
+const callbacks=new Map();
+const raf=window.requestAnimationFrame.bind(window),cancel=window.cancelAnimationFrame.bind(window);
+let nextId=0;
+window.worldRAF=fn=>{
+ const id=++nextId;
+ const item={fn,native:0}; callbacks.set(id,item);
+ if(!session&&!embeddedPark)item.native=raf(t=>{if(callbacks.delete(id))fn(t)});
+ return id;
+};
+window.worldCancel=id=>{const item=callbacks.get(id);if(item){cancel(item.native);callbacks.delete(id)}};
+function stepCallbacks(t){for(const [id,item] of [...callbacks])if(callbacks.delete(id))item.fn(t)}
+if(embeddedPark){
+ // During immersive presentation PICO suspends window RAF in the child frame.
+ // Drive the original loading screen as well as the game from the parent XR clock.
+ window.requestAnimationFrame=window.worldRAF;
+ window.cancelAnimationFrame=window.worldCancel;
+ window.parkPierRuntime={get scene(){return source?.scene},tick:stepCallbacks};
+}
+window.meditationCapture=(r,s)=>{
+ if(session && source?.renderer===r)return true;
+ if(!s?.isScene || !s.children.some(o=>o.isGroup)||s.children.length<3)return;
+ if(!source||s.children.length>source.scene.children.length){
+   source={scene:s,renderer:r};entry.disabled=false;
+   if(islandEntry&&!autoRequested){autoRequested=true;queueMicrotask(begin)}
+ }
+ return embeddedPark;
+};
+function label(text,x,action){
+ const c=document.createElement("canvas");c.width=384;c.height=96;
+ const ctx=c.getContext("2d");function paint(title){ctx.clearRect(0,0,384,96);ctx.fillStyle="rgba(25,50,52,.91)";ctx.beginPath();ctx.roundRect(1,1,382,94,39);ctx.fill();
+ ctx.fillStyle="#fff1d5";ctx.textAlign="center";ctx.font="40px sans-serif";ctx.fillText(title,192,62,370)} paint(text);
+ const mesh=new Mesh(new PlaneGeometry(.215,.054),new MeshBasicMaterial({map:new CanvasTexture(c),side:DoubleSide,transparent:true,depthTest:false,depthWrite:false}));
+ mesh.position.set(x,-.08,.28);stage.add(mesh);mesh.renderOrder=10000; controls.push({mesh,action}); return {mesh,rename(title){paint(title);mesh.material.map.needsUpdate=true}};
+}
+const returnToHost=window.history.back.bind(window.history);
+const fromCreation=new URLSearchParams(location.search).get("from")==="creation";
+const roomDoors={"memory":["lamp","借光室"],"film":["film","窗边室"],"skill-learning":["bell","铜作间"],"absorber":["leaf","育苗间"]};
+function enterCreationDoor(){
+ const role=window.meditationCity?.activeInterior?.(),door=roomDoors[role];
+ if(!door)return;
+ sessionStorage.setItem("creation.returnRoom",door[0]);const leave=returnToHost;
+ if(session)session.end().then(leave);else leave()
+}
+function enterIslandRoom(){
+ sessionStorage.setItem("creation.returnRoom","lamp");
+ session.end().then(returnToHost)
+}
+function programMenu(){
+ const options=[];
+ if(city){
+   const game=window.meditationCity;
+   if(game)options.push(...cityProgram(game,window.catIslandCatalogue));
+   if(fromCreation&&!islandEntry&&game)for(const [role,[,title]] of Object.entries(roomDoors)){
+     options.push(["进"+title,()=>{if(game.activeInterior?.()!==role)game.enterInterior(role);sessionStorage.setItem("creation.returnRoom",roomDoors[role][0]);session.end().then(returnToHost)}]);
+   }
+ }else{
+  options.push(...parkActions(document));
+ }
+ if(!options.length)return;
+ let list=options,i=0;const stack=[];
+ function submenu(next){
+   stack.push([list,i]);list=[...next,["返回上级",()=>{[list,i]=stack.pop()}]];i=0;
+ }
+ const choose=label(list[0][0],0,()=>{
+   const [name,run,children]=list[i];
+   if(children)submenu(children());else run();
+   state.lastAction=name;choose.rename(list[i][0]);
+ });
+ choose.mesh.position.y-=.152;
+ for(const delta of [-1,1]){
+   const button=label(delta<0?"上一项":"下一项",delta*.24,()=>{
+     i=(i+delta+list.length)%list.length;choose.rename(list[i][0]);
+   });button.mesh.position.y-=.152;
+ }
+ state.programs=options.length;
+ return items=>{list=items??options;i=0;stack.length=0;state.programs=list.length;choose.rename(list[0][0])};
+}
+function action(selector){document.querySelector(selector)?.click()}
+// The first city draw can precede resolution of its public simulation API.
+// Auto-entry may already have an XR session when the event catalogue arrives.
+window.addEventListener("meditation-city-ready",()=>{
+ if(!city||!session||!stage||state.programs)return;
+ const start=controls.length;
+ changeMenu=programMenu();
+ for(const {mesh} of controls.slice(start)){
+   if(islandEntry)mesh.position.y+=.36;
+   targets.push(mesh);
+ }
+});
+const planeNormal=new Vector3(), forward=new Vector3(), upAxis=new Vector3(0,1,0);
+function enterPose(frame,ref){
+ const view=frame.getViewerPose(ref);if(!view)return;
+ const t=view.transform,p=t.position,q=t.orientation;
+ const f=forward.set(0,0,-1).applyQuaternion(q);
+ if(islandEntry){
+   const hits=hitSource?frame.getHitTestResults(hitSource):[];
+   let surface;
+   for(const hit of hits){
+     const transform=hit.getPose(ref)?.transform;
+     if(transform&&planeNormal.copy(upAxis).applyQuaternion(transform.orientation).y>.966){surface=transform;break}
+   }
+   const floorDistance=f.y<-.06?-p.y/f.y:Infinity;
+   if(surface){stage.position.copy(surface.position);state.placement="surface"}
+   else if(floorDistance>0&&floorDistance<=4){
+     stage.position.copy(p).addScaledVector(f,floorDistance);stage.position.y=0;state.placement="floor";
+   }else{
+     f.y=0;if(f.lengthSq()<.001)f.set(0,0,-1);f.normalize();
+     stage.position.set(p.x+1.2*f.x,0,p.z+1.2*f.z);state.placement="floor";
+   }
+   stage.rotation.y=Math.atan2(-f.x,-f.z);return
+ }
+ f.y=0;if(f.lengthSq()<.001)f.set(0,0,-1);f.normalize();
+ stage.position.set(p.x+f.x*1.2,p.y-.39,p.z+f.z*1.2);
+ stage.rotation.y=Math.atan2(-f.x,-f.z);
+}
+async function lock(frame){
+ if(!placing)return;
+ placing=false;state.locked=true;
+ const epoch=session, attempt=++placementEpoch;
+ if(frame.createAnchor && typeof XRRigidTransform!=="undefined"){
+   try{
+     const p=stage.position,q=stage.quaternion;
+     const result=await frame.createAnchor(new XRRigidTransform({x:p.x,y:p.y,z:p.z},{x:q.x,y:q.y,z:q.z,w:q.w}),space);
+     if(epoch!==session||attempt!==placementEpoch||placing){result.delete();return}
+     anchor=result;anchorOffset=null;state.anchor=true;
+   }catch{/* local-floor keeps the pose fixed for this session. */}
+ }
+}
+function unlock(){placementEpoch++;anchor?.delete();anchor=null;anchorOffset=null;placing=true;state.anchor=false;state.locked=false}
+const pointer=new Raycaster(), aimRotation=new Quaternion();
+const intersections=[], targets=[];
+function pointedControl(frame,input){
+ const ray=frame.getPose(input.targetRaySpace,space);
+ if(!ray)return;
+ const t=ray.transform;
+ pointer.ray.origin.copy(t.position);
+ pointer.ray.direction.set(0,0,-1).applyQuaternion(aimRotation.copy(t.orientation));
+ return nearestButton();
+}
+function nearestButton(){
+ intersections.length=0;
+ pointer.intersectObjects(targets,false,intersections);
+ return intersections.find(hit=>hit.object.visible)?.object;
+}
+function updateFocus(frame){
+ for(const {mesh} of controls)mesh.userData.focused=false;
+ if(!placing)for(const input of session.inputSources){
+  const mesh=pointedControl(frame,input);
+  if(mesh)mesh.userData.focused=true;
+ }
+ state.focused=controls.some(({mesh})=>mesh.userData.focused);
+ for(const {mesh} of controls)mesh.material.color.setHex(mesh.userData.focused?0x80ffad:0xffffff);
+}
+function select(event){
+ if(playInput?.consumesSelect(event)||capturedInputs.has(event.inputSource)){
+   capturedInputs.delete(event.inputSource);return;
+ }
+ if(!space||!state.frames)return;
+ if(anchor&&!event.frame.getPose(anchor.anchorSpace,space))return;
+ if(placing){lock(event.frame);return}
+ const target=pointedControl(event.frame,event.inputSource);
+ controls.find(({mesh})=>mesh===target)?.action();
+}
+const inputNames={gaze:"视线瞄准",head:"头向瞄准",hand:"手部瞄准",controller:"手柄瞄准","transient-pointer":"系统选择射线"};
+function tell(value){
+ notice=value;noticeUntil=performance.now()+1650;
+}
+function worldTarget(ray){
+ if(!ray)return powers?.aim(null,null);
+ pointer.ray.copy(ray);
+ if(nearestButton())return powers?.aim(null,null);
+ return powers?.aim(ray.origin,ray.direction,tool);
+}
+function pulse(input){
+ const pulse=input?.gamepad?.hapticActuators?.[0];
+ if(pulse)void pulse.pulse(tool==="palm"?.42:.16,tool==="palm"?70:24).catch(()=>{});
+}
+function advanceTake(action){
+ if(scenes[take]?.[0]!==action)return;
+ take++;
+ if(take===scenes.length){playMenu.challenge("再拍一次");tell("杀青！整座城都是群演")}
+}
+function cast(ray,input){
+ if(!worldTarget(ray)||!powers.cast(tool))return false;
+ pulse(input);advanceTake(tool);return true;
+}
+function stopPlay(){
+ playInput?.cancel();powers?.cancelGrab();powers?.aim(null,null);
+}
+function setPlay(value){
+ stopPlay();notice="";aimKind="";feedbackUntil=0;
+ playMenu.show(value,state.locked,harbor?.visiting||harbor?.loading,controls);
+ if(value){
+   powers??=createDivineWorld(stage,source.scene);
+   playMenu.select(tool);playMenu.status();
+ }
+}
+function divineControls(){
+ playMenu=divineMenu(stage,label,setPlay,id=>{
+   stopPlay();tool=id;notice="";feedbackUntil=0;playMenu.select(id);
+ },()=>{
+   stopPlay();const ok=powers.undo();tell(ok===false?"还没有可撤销的动作":"已撤销上一步");
+   if(ok!==false)advanceTake("undo");
+ },()=>{
+   take=take<0||take===scenes.length?0:-1;
+   playMenu.challenge(take<0?"片场挑战":"退出挑战");
+ });
+ playInput=createDivineInput({
+   blocked:(frame,input)=>!!(input&&pointedControl(frame,input)),
+   aim:(ray,kind)=>{
+     aimKind=kind;
+     return worldTarget(ray);
+   },
+   begin:(ray,point,kind,input)=>{
+     if(tool==="palm"&&input?.hand)return false;
+     if(tool!=="grab")return cast(ray,input);
+     if(!worldTarget(ray)||!powers.grab(point))return false;
+     gripStart.copy(point);grabDistance=0;pulse(input);return true;
+   },
+   move:point=>{if(tool==="grab"){grabDistance=point.distanceTo(gripStart);powers?.drag(point)}},
+   end:cancelled=>{
+     if(tool!=="grab"||!powers)return;
+     if(cancelled)powers.cancelGrab();
+     else{powers.release();if(grabDistance>=.04)advanceTake("grab")}
+   },
+   palm:(ray,input)=>{if(tool==="palm")cast(ray,input)}
+ });
+ playMenu.show(false,false,false,controls);
+}
+// Original simulation callbacks run with the authored coordinate system. Input
+// events can arrive between eye frames, so restore the anchored transform here.
+function playEvent(event,start){
+ const input=event.inputSource;
+ if(start)capturedInputs.delete(input);
+ if(!playMenu?.opened||!state.locked)return;
+ const s=source.scene;
+ model.add(s);s.updateWorldMatrix(true,false);
+ try{
+   const consumed=start?playInput.selectStart(event,space):playInput.selectEnd(event,space);
+   if(consumed)capturedInputs.set(input,true);
+ }finally{model.remove(s);s.updateMatrixWorld(true)}
+}
+function cleanup(){
+ stopPlay();playMenu?.dispose();powers?.dispose();
+ playMenu=powers=playInput=null;tool="grab";take=-1;feedbackRevision=0;state.divine=null;
+ changeMenu=null;
+ harbor?.dispose();harbor=null;
+ panorama?.dispose();panorama=null;
+ hitSource?.cancel();hitSource=null;
+ renderer?.setAnimationLoop(null);renderer?.dispose();renderer?.forceContextLoss();renderer=null;
+ space?.removeEventListener("reset",reset);unlock();controls.splice(0).forEach(({mesh})=>{mesh.geometry.dispose();mesh.material.map.dispose();mesh.material.dispose()});
+ targets.length=0;state.focused=false;state.lastLocked=null;
+ session=null;space=null;stage=null;model=null;state.mode=null;state.frames=0;state.programs=0;
+ for(const [id,item] of callbacks)item.native=raf(t=>{if(callbacks.delete(id))item.fn(t)});
+ entry.disabled=false;entry.hidden=false;
+}
+async function begin(){
+ if(!source||opening||session)return;
+ opening=true;entry.disabled=true;
+ try{
+  if(!navigator.xr||!await navigator.xr.isSessionSupported(mode))throw Error("当前运行环境不支持所选 XR 模式");
+  session=await navigator.xr.requestSession(mode,{requiredFeatures:["local-floor"],optionalFeatures:islandEntry?["anchors","hit-test","hand-tracking"]:["anchors"]});
+  session.addEventListener("end",()=>queueMicrotask(cleanup),{once:true});
+  for(const item of callbacks.values())cancel(item.native);
+  renderer=new source.renderer.constructor({alpha:true,antialias:true,powerPreference:"high-performance"});
+  renderer.toneMapping=source.renderer.toneMapping;renderer.toneMappingExposure=source.renderer.toneMappingExposure;
+  renderer.outputColorSpace=source.renderer.outputColorSpace;
+  renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType("local-floor");renderer.xr.setFramebufferScaleFactor(.8);
+  await renderer.xr.setSession(session);space=renderer.xr.getReferenceSpace();
+  if(islandEntry&&session.requestHitTestSource){
+    const owner=session;
+    owner.requestReferenceSpace("viewer").then(viewer=>owner.requestHitTestSource({space:viewer,entityTypes:["plane"]})).then(source=>{
+      if(session===owner)hitSource=source;else source?.cancel()
+    }).catch(()=>{});
+  }
+  state.mode=mode;state.blend=session.environmentBlendMode;
+  if(mode==="immersive-ar"&&state.blend==="opaque")throw Error("当前设备未提供透视合成");
+  camera=new PerspectiveCamera(65,1,.025,120);stage=new Group();model=new Group();stage.add(model);
+  model.scale.setScalar(scale); model.position.z=city?-.32:0;
+  const world=new Scene();world.add(stage);world.environment=source.scene.environment;
+  panorama=createSurround(world,mode==="immersive-ar");
+  const panoramaButton=surroundControl(mode==="immersive-ar");
+  stage.add(panoramaButton.mesh);panoramaButton.mesh.scale.setScalar(.62);panoramaButton.mesh.position.set(.36,.12,.28);
+  controls.push({mesh:panoramaButton.mesh,action:()=>panoramaButton.rename(panorama.toggle())});
+  const placementLabel=label("捏合或按扳机放置",-.36,unlock);
+  label("场景大小",0,()=>{model.scale.setScalar(model.scale.x>scale*1.01?scale:scale*2.5);state.scale=model.scale.x;harbor?.scale(model.scale.x/scale)});
+  controls.at(-1).mesh.position.y-=.077;
+  label(city?"城市事件":"烟花演出",-.12,()=>action(city?"#street3-random-battle-btn":document.querySelector("#app.showing")?"#show-exit":"#show-button"));
+  label("声音",.12,()=>harbor?.visiting?harbor.sound():action(city?"#street3-audio":"#sound"));
+  label("退出空间",.36,()=>session.end());
+  changeMenu=programMenu();
+  let crossing;
+  if(islandEntry){
+    crossing=label("渡海去幻想乐园",0,()=>{harbor?.open()});crossing.mesh.position.set(0,.10,.28);
+    const door=label("进入借光室",-.36,enterIslandRoom);door.mesh.position.set(-.36,.10,.28);
+    for(const {mesh} of controls)mesh.position.y+=.36;
+  }
+  if(islandEntry)harbor=parkHarbor(stage,state,items=>changeMenu?.(items),source.scene);
+  if(islandEntry)divineControls();
+  targets.push(...controls.map(({mesh})=>mesh));
+  reset=()=>{if(!anchor)unlock()};space.addEventListener("reset",reset);
+  session.addEventListener("select",select);
+  if(islandEntry){
+    session.addEventListener("selectstart",e=>playEvent(e,true));
+    session.addEventListener("selectend",e=>playEvent(e,false));
+    session.addEventListener("visibilitychange",()=>{if(session?.visibilityState!=="visible")stopPlay()});
+  }
+  entry.hidden=true;entry.disabled=false;
+  renderer.setAnimationLoop((time,frame)=>{
+   if(!frame)return;
+   const view=frame.getViewerPose(space);if(!view){if(playMenu?.opened)stopPlay();return}
+   stepCallbacks(time);
+   harbor?.tick(time);
+   if(crossing&&crossing.last!==state.parkHarbor){crossing.last=state.parkHarbor;crossing.rename(harbor.visiting?"回到猫岛":harbor.loading?"取消渡海":state.parkHarbor==="retry"?"重试渡海":"渡海去幻想乐园")}
+   if(placing)enterPose(frame,space);
+   const prompt=state.locked?"重新放置":islandEntry?(state.placement==="surface"?"确认平面位置":"确认地板位置"):"捏合或按扳机放置";
+   if(state.lastPrompt!==prompt){placementLabel.rename(prompt);state.lastPrompt=prompt}state.lastLocked=state.locked;
+   if(anchor){const a=frame.getPose(anchor.anchorSpace,space);if(!a){if(playMenu?.opened)stopPlay();return}
+    anchorPose.fromArray(a.transform.matrix);
+    if(!anchorOffset){stage.updateMatrix();anchorOffset=anchorPose.clone().invert().multiply(stage.matrix)}
+    resolvedPose.multiplyMatrices(anchorPose,anchorOffset).decompose(stage.position,stage.quaternion,unit)}
+   if(playMenu)playMenu.show(playMenu.opened,state.locked,harbor.visiting||harbor.loading,controls);
+   stage.updateMatrixWorld(true);updateFocus(frame);
+   const s=source.scene;
+   panorama.tick(time,stage,panoramaOrigin);
+   state.landscapeDegrees=panorama.degrees;state.surroundMix=panorama.mix;
+   world.background=mode==="immersive-ar"?null:s.background;
+   world.environment=s.environment;renderer.setClearColor(0x152835,mode==="immersive-ar"?0:1);
+   // Reparent only for the eye render. Game simulation keeps its original coordinate system.
+   const lights=[];
+   s.traverseVisible(l=>{if(l.isPointLight||l.isSpotLight){lights.push([l,l.intensity,l.distance]);l.intensity*=model.scale.x**l.decay;l.distance*=model.scale.x}});
+   model.add(s);const parkScene=harbor?.attach();
+   try{
+     if(powers&&(playMenu.opened||powers.status.active)){
+       s.updateWorldMatrix(true,false);
+       powers.frame(time);
+       playInput.update(frame,space,time,playMenu.opened,view);
+       const data=powers.status;
+       state.divine={...data,open:playMenu.opened,mode:tool,input:aimKind,take};
+       const device=inputNames[aimKind]??"";
+       const now=performance.now();
+       if(data.actions!==feedbackRevision){feedbackRevision=data.actions;feedbackUntil=now+1700}
+       let hint=now<noticeUntil?notice:(data.heldId||now<feedbackUntil?data.message:"");
+       if(!hint&&tool==="palm"&&aimKind==="controller")hint="瞄准楼体，扣动扳机落掌";
+       if(!hint&&tool==="palm"&&aimKind==="transient-pointer")hint="看向楼体，捏合落掌";
+       if(!hint&&tool==="grab"&&aimKind==="controller")hint="对准居民或物件，按住扳机移动";
+       const line=scenes[take]?`第 ${take+1} 镜 · ${scenes[take][1]}`:[device,data.targetName].filter(Boolean).join(" · ");
+       playMenu.status(hint,line);
+       if(playMenu.opened){
+         const watching=!!data.heldId||(now<feedbackUntil&&["palm","spring","parade"].includes(data.lastAction));
+         playMenu.revealAction(watching,state.focused);
+       }
+     }else if(state.divine)state.divine.open=false;
+     renderer.render(world,camera);
+   }finally{powers?.afterFrame();harbor?.detach(parkScene);model.remove(s);for(const [l,intensity,distance] of lights){l.intensity=intensity;l.distance=distance} s.updateMatrixWorld(true)}
+   state.frames++;state.skyAlpha=mode==="immersive-ar"?0:1;state.orientation=stage.quaternion.toArray();state.position=stage.position.toArray();state.eye=[view.transform.position.x,view.transform.position.y,view.transform.position.z];
+  });
+ }catch(e){
+  if(session)await session.end().catch(()=>{});entry.textContent="重试 · "+e.message;entry.disabled=false;entry.hidden=false;
+ }finally{opening=false}
+}
+entry.onclick=begin;
+if(new URLSearchParams(location.search).get("from")==="creation"){
+ document.addEventListener("DOMContentLoaded",()=>{
+   const back=document.createElement("button");back.textContent="返回创世海湾";
+   Object.assign(back.style,{position:"fixed",top:"8px",left:"8px",zIndex:2147483646});back.onclick=returnToHost;document.body.append(back);
+   if(city){
+     const door=back.cloneNode(false);door.style.top="58px";door.onclick=enterCreationDoor;document.body.append(door);
+     const refresh=()=>{const d=roomDoors[window.meditationCity?.activeInterior?.()];door.hidden=!d;if(d)door.textContent="进入"+d[1]};
+     refresh();const watcher=setInterval(refresh,450);window.addEventListener("pagehide",()=>clearInterval(watcher),{once:true});
+   }
+ });
+}
