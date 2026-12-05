@@ -4,6 +4,17 @@ import {MeshoptDecoder} from "three/examples/jsm/libs/meshopt_decoder.module.js"
 import {lightForest} from "./forest-light.js";
 
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+export async function loadBakedRoom(signal){
+ const response=await fetch("nature/seated-room.glb",{signal});
+ if(!response.ok)throw Error("Room bundle "+response.status);
+ const bytes=await response.arrayBuffer();
+ const {scene}=await loader.parseAsync(bytes,new URL(".",response.url).href);
+ if(signal.aborted){release(scene);signal.throwIfAborted()}
+ scene.traverse(o=>{
+   if(o.material?.userData.drawState)Object.assign(o.material,o.material.userData.drawState);
+ });
+ return scene;
+}
 const nightLight={forest:.34,camp:.43,aurora:.42,stars:.40,fireworks:.42,citynight:.48};
 
 // Reuse the near tree's decoded cutout and GPU texture on the instanced distant

@@ -20,12 +20,24 @@ for name in ("cat-city","starlight"):
     out.mkdir(exist_ok=True)
     html=(raw/"index.html").read_text("utf8")
     if name=="cat-city":
+        marker="],linkedBattle=featuredBattles.find("
+        assert html.count(marker)==1
+        html=html.replace(marker,"],spatialCatalogue=(window.catIslandCatalogue={events:featuredBattles,buildings:BUILDING_LABELS,interiors:[...INTERIOR_ROLES]}),linkedBattle=featuredBattles.find(")
         js=next(raw.glob("*.js"))
-        (out/js.name).write_text(hook(js.read_text("utf8"))+"\n;{const load=window.createCatStreet;window.createCatStreet=async(...args)=>{const api=await load(...args);window.meditationCity=api;return api}};","utf8")
+        (out/js.name).write_text(hook(js.read_text("utf8"))+"\n;{const load=window.createCatStreet;window.createCatStreet=async(...args)=>{const api=await load(...args);window.meditationCity=api;window.dispatchEvent(new Event('meditation-city-ready'));return api}};","utf8")
     else:
         pat=r'window.starlightLoading.append\("([^"]+)",(\d+)\)'
         chunks=re.findall(pat,html)
         js=gzip.decompress(base64.b64decode("".join(x[0] for x in chunks))).decode()
+        # Identify the original animated characters for tabletop inspection, without
+        # changing their meshes, update functions, route timing or spatial sound.
+        for before,after in [
+            ('return $==="zombie"&&K.push(', 'return et.userData.parkActor=$,$==="zombie"&&K.push('),
+            ('lt=function(z){let W=new Yt;z.add(W),W.position.set(.43,2.1,-.18)',
+             'lt=function(z){let W=new Yt;W.userData.parkActor="roof-zombie";z.add(W),W.position.set(.43,2.1,-.18)')
+        ]:
+            assert js.count(before)==1, "Unexpected original park actor layout"
+            js=js.replace(before,after)
         enc=base64.b64encode(gzip.compress(hook(js).encode(),mtime=0)).decode()
         count=len(chunks); parts=iter(enc[i*len(enc)//count:(i+1)*len(enc)//count] for i in range(count))
         html=re.sub(pat,lambda _:f'window.starlightLoading.append("{next(parts)}",{len(enc)})',html)

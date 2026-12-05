@@ -3,6 +3,11 @@ import * as T from "three";
 // Periodic grains sampled at two scales. A single small mipmapped texture is
 // shared by the bank, stones and water for the lifetime of one destination.
 export function groundGrain(){
+ const steps=prepareGroundGrain();let step;
+ do{step=steps.next()}while(!step.done);
+ return step.value;
+}
+export function* prepareGroundGrain(){
  const size=128,bytes=new Uint8Array(size*size*4);
  let seed=50739;
  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -16,9 +21,12 @@ export function groundGrain(){
    };
  };
  const patches=field(8),chips=field(32);
- for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+ for(let y=0;y<size;y++){
+  if(y%8===0)yield;
+  for(let x=0;x<size;x++){
    const i=(y*size+x)*4;
    bytes[i]=255*patches(x,y);bytes[i+1]=255*chips(x,y);bytes[i+2]=255*random();bytes[i+3]=255;
+  }
  }
  const tex=new T.DataTexture(bytes,size,size);
  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter;

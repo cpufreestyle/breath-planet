@@ -55,5 +55,5 @@ export function makeAperture(root,eye){
    rim.material.uniforms.angle.value=angle;rim.material.uniforms.clock.value=t;
    rim.material.uniforms.strength.value=Math.min(1,amount*20,(1-amount)*20);
  }
- return {assign,update,disable(mat){if(patched.has(mat))patched.get(mat).value=0}};
+ return {assign,prepare,rim,update,disable(mat){if(patched.has(mat))patched.get(mat).value=0}};
 }

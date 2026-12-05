@@ -15,7 +15,7 @@ internal object SpatialWorldServer {
     private var server: ServerSocket?=null
     private val etags=java.util.concurrent.ConcurrentHashMap<String,String>()
     private val workers=Executors.newFixedThreadPool(4)
-    private val files=setOf("creation/index.html","creation/app.js","creation/park-island.glb","creation/library.flac","creation/workshop.flac","creation/greenhouse.flac","bridge.js","cat-city/index.html","starlight/index.html",
+    private val files=setOf("creation/entry.html","creation/index.html","creation/app.js","creation/park-island.glb","creation/library.flac","creation/workshop.flac","creation/greenhouse.flac","bridge.js","cat-city/index.html","starlight/index.html",
         "cat-city/cat-street-e05c76a37e768578.js","cat-city/cat-street-6300645e90d6aacd.bin",
         "cat-city/cat-voice-bcb3a451f008c7b5.mp3")
     private val natureFiles=setOf(
@@ -32,7 +32,7 @@ internal object SpatialWorldServer {
         "creation/nature/shore-atelier.glb",
         "creation/nature/deep-atelier.glb",
         "creation/nature/emperor_angelfish.glb","creation/nature/coast_land_rocks_03_lod2.glb",
-        "creation/nature/water-detail.png","creation/nature/evening-sky.jpg","creation/sound/shore.ogg","creation/sound/deep.ogg","creation/sound/stars.ogg",
+        "creation/nature/seated-room.glb","creation/nature/water-detail.png","creation/nature/evening-sky.jpg","creation/sound/shore.ogg","creation/sound/deep.ogg","creation/sound/stars.ogg",
         "creation/sound/forest.ogg","creation/sound/spring.ogg","creation/sound/camp.ogg","creation/sound/waves.ogg",
         "creation/sound/aurora.ogg","creation/sound/fireworks.ogg","creation/sound/citynight.ogg")
     @Synchronized private fun start(context: Context) {
@@ -105,9 +105,11 @@ internal object SpatialWorldServer {
         openUrl(context,world.folder,vr)
     }
     fun openCreation(context: Context,vr:Boolean=false,room:String="") { openUrl(context,"creation",vr,room) }
-    private fun openUrl(context: Context,folder:String,vr:Boolean,room:String=""){
+    fun openIsland(context: Context) { openUrl(context,"creation",false,island=true) }
+    private fun openUrl(context: Context,folder:String,vr:Boolean,room:String="",island:Boolean=false){
         start(context.applicationContext)
-        val url="http://127.0.0.1:"+PORT+"/xr/"+folder+"/index.html?mode="+(if(vr)"vr" else "mr")+(if(room in setOf("lamp","film","leaf","bell"))"&room="+room else "")+(if(folder=="creation")"#"+CreationStore.token else "")
+        val page=if(island)"entry.html" else "index.html"
+        val url="http://127.0.0.1:"+PORT+"/xr/"+folder+"/"+page+"?mode="+(if(vr)"vr" else "mr")+(if(room in setOf("lamp","film","leaf","bell"))"&room="+room else "")+(if(folder=="creation")"#"+CreationStore.token else "")
         val intent=Intent(Intent.ACTION_VIEW,Uri.parse(url)).setPackage("com.picoxr.browser")
         if(context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)

@@ -1,5 +1,6 @@
 import * as T from "three";
 import {hearthFlames,seatLog} from "./hearth.js";
+import {beachSurf} from "./beach-surf.js";
 import {woodlineTree,grassTuft} from "./woodline.js";
 import {groundGrain,stoneGeometry,surfaceGrain} from "./terrain-surface.js";
 
@@ -8,7 +9,7 @@ const rng=()=>{let n=6137;return()=>((n=Math.imul(n,1664525)+1013904223>>>0)/429
 const color=n=>new T.Color(n);
 
 /** Original, self-contained scenery. Metres; fixed horizon and no camera motion. */
-export function makeWildScene(theme){
+export function makeWildScene(theme,preparedGrain){
  if(!Object.hasOwn(palettes,theme))throw new Error("Unknown wild scene: "+theme);
  const root=new T.Group();root.name="wild-"+theme;
  const random=rng(),animated=[],ownedGeometry=new Set(),ownedMaterial=new Set();let disposed=false;
@@ -41,7 +42,7 @@ export function makeWildScene(theme){
    o.instanceMatrix.needsUpdate=true;o.computeBoundingSphere();root.add(o);return o;
  }
  const dark=theme==="forest"||theme==="camp";
- const grain=theme==="forest"?null:groundGrain();
+ const grain=theme==="forest"?null:preparedGrain??groundGrain();
  root.add(new T.HemisphereLight(dark?0xa5c1c5:0xfff3d5,dark?0x252e29:0x697658,dark?.9:.95));
  const sun=new T.DirectionalLight(theme==="camp"?0xb4bed9:0xffdfae,dark?.55:1.1);sun.position.set(-8,12,-9);root.add(sun);
  // A closed dome supplies the entire head-turn range, including below horizon.
@@ -126,48 +127,36 @@ export function makeWildScene(theme){
  }
  batch(rockGeo,standard(dark?0x334b45:0x7d9589),ridges);
 
- function water(pool){
-   const g=geometry(pool?new T.CircleGeometry(4.8,64):new T.PlaneGeometry(85,85,1,1));g.rotateX(-Math.PI/2);
-   const m=material(new T.ShaderMaterial({transparent:pool,uniforms:{t:{value:0},pool:{value:pool?1:0},grain:{value:grain}},
+ function springWater(){
+   const g=geometry(new T.CircleGeometry(4.8,64));g.rotateX(-Math.PI/2);
+   const m=material(new T.ShaderMaterial({transparent:true,uniforms:{t:{value:0},grain:{value:grain}},
      vertexShader:"varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-     fragmentShader:`varying vec3 p;uniform float t,pool;uniform sampler2D grain;
+     fragmentShader:`varying vec3 p;uniform float t;uniform sampler2D grain;
      void main(){vec2 q=p.xz;
-     vec3 grainA=texture2D(grain,q*.13+vec2(t*.006,0.)).rgb;
-     vec2 capillary=texture2D(grain,q*mat2(.18,.11,-.11,.18)-vec2(0.,t*.008)).rg;
-     float swell=sin(q.y*2.2+.58*sin(q.x*.64)+t*.63);
-     float facets=.52*grainA.r+.30*capillary.r+.18*capillary.g;
-     vec3 c=mix(vec3(.032,.128,.144),vec3(.105,.27,.26),facets);
-     float a=.76;
-     if(pool>.5){
+       vec3 grainA=texture2D(grain,q*.13+vec2(t*.006,0.)).rgb;
+       vec2 capillary=texture2D(grain,q*mat2(.18,.11,-.11,.18)-vec2(0.,t*.008)).rg;
+       float facets=.52*grainA.r+.30*capillary.r+.18*capillary.g;
+       vec3 c=mix(vec3(.032,.128,.144),vec3(.105,.27,.26),facets);
        float dist=length(q-vec2(-1.,-.9));
        float ring=sin(dist*15.-t*1.25+.6*grainA.r);
        c=mix(c,vec3(.23,.33,.23),smoothstep(2.4,4.,length(q))*.7);
        c+=vec3(.13,.16,.12)*smoothstep(.85,1.,ring)*exp(-dist*1.1)*(.3+.7*facets);
-       c+=vec3(.06,.11,.09)*smoothstep(.48,.82,facets);a=.49+.24*facets;
-     }else{
-       float line=q.y+2.1+.31*sin(.72*q.x)+.20*sin(t*.48+.36*q.x)+.19*(grainA.r-.5);
-       float ridge=fract((-line+.23*swell)*.45+.09*t);
-       float nearBreak=smoothstep(.74,.95,ridge)*(1.-smoothstep(.96,1.,ridge))*exp(-max(0.,-line)*.28);
-       float broken=.08+.92*smoothstep(.22,.76,grainA.r*.56+capillary.g*.44);
-       float fringe=(1.-smoothstep(.02,.31,abs(line)))*broken*(.31+.69*grainA.g);
-       c+=vec3(.08,.12,.11)*(swell*.25+facets);
-       c+=vec3(.46,.27,.12)*exp(-abs(q.x+.34*abs(q.y))*.40)*smoothstep(.60,.88,facets+.14*swell);
-       vec3 sand=mix(vec3(.36,.24,.15),vec3(.66,.51,.33),smoothstep(.12,1.1,line))*(.79+.27*grainA.g+.10*grainA.b);
-       c=mix(c,sand,smoothstep(.03,.27,line));c=mix(c,vec3(.74,.79,.71),clamp(fringe+.48*nearBreak*grainA.g,0.,.83));a=1.;
-     }
-     gl_FragColor=vec4(c,a);
-     #include <tonemapping_fragment>
-     #include <colorspace_fragment>
+       c+=vec3(.06,.11,.09)*smoothstep(.48,.82,facets);
+       gl_FragColor=vec4(c,.49+.24*facets);
+       #include <tonemapping_fragment>
+       #include <colorspace_fragment>
      }`}));
-   const o=mesh(g,m,0,pool?-.035:-.06,pool?-3:0);animated.push(t=>m.uniforms.t.value=t);return o;
+   mesh(g,m,0,-.035,-3);animated.push(t=>m.uniforms.t.value=t);
  }
  if(theme==="waves"){
-   water(false);
+   const surf=beachSurf(grain);
+   mesh(geometry(surf.geometry),material(surf.material),0,-.06,0);
+   animated.push(t=>surf.material.uniforms.time.value=t);
    const near=[];for(let i=0;i<11;i++)near.push([-5.8+i*.34,.05,-1.7+Math.sin(i)*.35,.35+random()*.25,.2+random()*.3,.4]);
    batch(rockGeo,rockMat,near).userData.coarseBank=true;
  }
  if(theme==="spring"){
-   water(true);const bank=[],pebbles=[];
+   springWater();const bank=[],pebbles=[];
    for(let i=0;i<34;i++){
      const a=i/34*Math.PI*2+.09*Math.sin(i*7),r=3.83+.35*Math.sin(3*a)+.12*Math.cos(7*a);
      const k=.47+.53*(.5+.5*Math.sin(5*a+.3));

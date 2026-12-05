@@ -1,5 +1,5 @@
 import * as T from "three";
-import {withAtelier} from "./atelier.js";
+import {withAtelier,loadBakedRoom} from "./atelier.js";
 import {makeNature} from "./nature.js";
 import {prepareRoomDetail} from "./room-detail.js";
 
@@ -8,10 +8,12 @@ import {makeWildScene} from "./wild-scenes.js";
 import {makeNightScene} from "./night-scenes.js";
 import {landscapes,familiar} from "./landscapes.js";
 import {createStoryEffect} from "./story-effects.js";
+import {prepareGroundGrain} from "./terrain-surface.js";
+import {prepareDestination} from "./destination-warmup.js";
 
-function landscape(theme,invalidate){
+function landscape(theme,invalidate,grain){
  if(familiar.includes(theme))return withAtelier(makeNature(theme,invalidate),theme,invalidate);
- const scene=["aurora","citynight","fireworks"].includes(theme)?makeNightScene(theme):makeWildScene(theme);
+ const scene=["aurora","citynight","fireworks"].includes(theme)?makeNightScene(theme,grain):makeWildScene(theme,grain);
  return withAtelier({root:scene.root,ready:true,error:"",update(t,bg,visible){scene.root.visible=visible;if(visible)scene.update(t)},dispose:scene.dispose},theme,invalidate);
 }
 
@@ -23,10 +25,46 @@ function sceneLights(group){
 
 const eye=new T.Vector3(.12,1.48,1.23), up=new T.Vector3(0,1,0);
 const smooth=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
-export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryChange){
+export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryChange,renderer,camera){
  const root=new T.Group(),room=new T.Group(),shell=new T.Group();scene.add(root);root.add(room);room.add(shell);root.visible=false;
  room.scale.setScalar(3.5);
  const gate=makeAperture(root,eye);
+ function createLandscape(key,fromRoom){
+   if(key!=="camp"&&key!=="fireworks"){
+     const result=landscape(key,invalidate);
+     if(!fromRoom||!mode)return result;
+     // Use the existing enclosure interval. These destinations keep their own
+     // readiness and opening schedule even if warming is interrupted or late.
+     let work=null,finished=false;
+     result.prepare=()=>{
+       if(finished||!result.ready||!roomDetail)return;
+       if(level>0||elapsed>=12.8){work?.return();finished=true;return}
+       work??=prepareDestination(renderer,camera,scene,result.root,room,gate,roomMaterials);
+       finished=work.next().done;
+     };
+     const release=result.dispose;
+     result.dispose=()=>{work?.return();release()};
+     return result;
+   }
+   const host=new T.Group();let detail=null,grain=null,prepared=false;
+   function* prepare(){
+     grain=yield* prepareGroundGrain();
+     warmTexture(grain);yield;
+     detail=landscape(key,invalidate,grain);
+     host.add(detail.root);
+     while(!detail.ready&&!detail.error)yield;
+     detail.root.visible=true;
+     if(fromRoom)while(!roomDetail)yield;
+     yield* prepareDestination(renderer,camera,scene,host,fromRoom?room:null,gate,roomMaterials);
+     prepared=true;
+   }
+   const work=prepare();
+   return {root:host,get ready(){return prepared&&detail.ready},get error(){return detail?.error},
+     get detail(){return detail?.detail??"loading"},
+     prepare(){if(!prepared)work.next()},
+     update(t,bg,visible){host.visible=visible;if(prepared)detail.update(t,bg,visible)},
+     dispose(){work.return();if(detail)detail.dispose();else grain?.dispose();host.removeFromParent()}};
+ }
  let voyage=null,roomCut=false,cutScene=null,closing=null;
  let story=null,storyActive=false,storyAmount=0,lastStoryKey="";
  function storyReady(){return active&&tracking&&!suspended&&!held&&!voyage&&!pending&&!holdUntilRoom&&level>=.999&&environment?.ready}
@@ -53,19 +91,53 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
  for(const [x,y,z,w,h,d] of [[.84,.385,0,.055,.77,1.18],[0,.385,.57,1.72,.77,.055],[0,.754,0,1.74,.045,1.18]]){
    const part=new T.Mesh(shellGeometry,shellMaterial);part.position.set(x,y,z);part.scale.set(w,h,d);simpleShell.add(part)
  }
+ let finishingRoom=null,roomRequest=null,bakeFailed=false;
+ const draftTextures=new Set();
+ function cancelRoomRequest(){roomRequest?.abort();roomRequest=null}
  function prepareStep(){
    if(roomDetail||!preparationRequested||document.hidden)return;
+   if(finishingRoom){
+     const {detail,work}=finishingRoom;
+     if(!work.next().done)return;
+     finishingRoom=null;attachRoom(detail);return;
+   }
+   const selected=pending??theme;
+   if(active&&!held&&mode&&(selected==="camp"||selected==="fireworks")&&!bakeFailed){
+     if(!roomRequest){
+       const controller=new AbortController();roomRequest=controller;
+       const timeout=setTimeout(()=>{bakeFailed=true;controller.abort()},4000);
+       loadBakedRoom(controller.signal).then(detail=>{
+         detail.userData.roomSource="baked";
+         building?.return();building=null;
+         for(const texture of draftTextures)texture.dispose();draftTextures.clear();
+         finishingRoom={detail,work:prepareDestination(renderer,camera,scene,null,detail,gate,roomMaterials,true)};
+         invalidate();
+       }).catch(()=>{if(!controller.signal.aborted)bakeFailed=true}).finally(()=>{
+         clearTimeout(timeout);if(roomRequest===controller)roomRequest=null;
+       });
+     }
+     return;
+   }
+   cancelRoomRequest();
    building??=prepareRoomDetail();
    const until=performance.now()+2;
    do{
      const step=building.next();
      if(step.done){
-       roomDetail=step.value;building=null;shell.remove(simpleShell);shell.add(roomDetail);
-       shellGeometry.dispose();shellMaterial.dispose();roomMaterials.delete(shellMaterial);
-       if(active){bindMaterials();roomAlpha(opacity);invalidate()}return
+       const detail=step.value;building=null;
+       if(active&&(theme==="camp"||theme==="fireworks")){
+         finishingRoom={detail,work:prepareDestination(renderer,camera,scene,null,detail,gate,roomMaterials,true)};
+       }else attachRoom(detail);
+       return;
      }
-     if(step.value?.isTexture){warmTexture(step.value);break}
+     if(step.value?.isTexture){draftTextures.add(step.value);warmTexture(step.value);break}
    }while(performance.now()<until);
+ }
+ function attachRoom(detail){
+   draftTextures.clear();
+   roomDetail=detail;shell.remove(simpleShell);shell.add(roomDetail);
+   shellGeometry.dispose();shellMaterial.dispose();roomMaterials.delete(shellMaterial);
+   if(active){bindMaterials();roomAlpha(opacity);invalidate()}
  }
  function warmRoom(wanted=true){
    preparationRequested=wanted;
@@ -79,16 +151,21 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
  let desiredAudio=false,suspended=false,roomMaterials=new Map(),origin=null,tracking=true;
  const temp=new T.Vector3(),rot=new T.Quaternion(),basis=new T.Matrix4(),stageNow=new T.Matrix4(),worldPose=new T.Matrix4(),unit=new T.Vector3(1,1,1);
  let anchored=false;
+ let lastRoomOpacity=null;
  function restoreMaterials(){
+   lastRoomOpacity=null;
    for(const [mat,original] of roomMaterials){gate.disable(mat);Object.assign(mat,original);mat.needsUpdate=true}roomMaterials.clear()
  }
  function bindMaterials(){
+   lastRoomOpacity=null;
    for(const group of [shell,art.group])group.traverse(obj=>{
      for(const mat of [].concat(obj.material||[]))if(!roomMaterials.has(mat))roomMaterials.set(mat,{opacity:mat.opacity,transparent:mat.transparent,depthWrite:mat.depthWrite});
    });
    if(roomCut)gate.assign(room,-1);
  }
  function roomAlpha(a){
+   if(lastRoomOpacity===a)return;
+   lastRoomOpacity=a;
    room.visible=a>.001;
    for(const [mat,original] of roomMaterials){
      mat.opacity=original.opacity*a;const blend=a<.999||original.transparent;
@@ -116,6 +193,7 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
    if(!xrMode)setPlace(eye,new T.Quaternion());refreshArt();mix(theme,0,false);invalidate()
  }
  function stop(stage){
+   cancelRoomRequest();
    clearStory();
    endVoyage();resetCut();active=false;root.visible=false;stage.add(art.group);restoreMaterials();environment?.dispose();environment=null;
    theme="shore";pending=null;phase="outside";level=0;bg=0;held=false;aligned=false;anchored=false;prevTime=null;mix(theme,0,false)
@@ -130,7 +208,7 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
    }else if(next==="room"){
      held=true;holdUntilRoom=true;pending=null;
    }else if(environment?.ready&&level>=.999&&next!==theme){
-     const scene=landscape(next,invalidate);root.add(scene.root);scene.root.visible=false;
+     const scene=createLandscape(next,false);root.add(scene.root);scene.root.visible=false;
      voyage={scene,to:next,request:next,time:0,progress:0,masked:false,fromLight:sceneLights(environment.root),toLight:sceneLights(scene.root)};
      voyage.toLight(0);
      held=false;holdUntilRoom=false;pending=null;
@@ -157,7 +235,9 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
    if(voyage){
      const v=voyage;
      const reversing=v.request!==v.to;
+     if(!reversing)v.scene.prepare?.();
      if(v.scene.ready&&!v.masked){
+       v.toLight=sceneLights(v.scene.root);
        gate.assign(environment.root,-1);gate.assign(v.scene.root,1);v.masked=true;
      }
      if(v.scene.ready||reversing)v.time=T.MathUtils.clamp(v.time+(reversing?-dt:dt)/5,0,1);
@@ -183,7 +263,8 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
    else {level=0;closing=null}
    const enclosed=smooth(2,10,elapsed);
    bg=smooth(2,10,elapsed);opacity=(.40+.60*enclosed)*(1-smooth(.82,1,level));
-   if(!environment&&!held&&elapsed>=6){environment=landscape(theme,invalidate);root.add(environment.root)}
+   if(!environment&&!held&&(elapsed>=6||theme==="camp"||theme==="fireworks")){environment=createLandscape(theme,true);root.add(environment.root)}
+   environment?.prepare?.();
    environment?.update(elapsed,bg,level>.00001);
    const cutting=level>.00001&&level<.99999;
    if(cutting!==roomCut){roomCut=cutting;gate.assign(room,cutting?-1:0)}
@@ -202,6 +283,6 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
    get active(){return active},get animated(){return active&&(!!pending||(!held&&!environment?.error)||elapsed<12||level>0)},
    audio(value){desiredAudio=value;if(active)mix(theme,level,value&&!suspended)},
    pause(value){suspended=value;resetClock();if(value)mix(theme,0,false);else invalidate()},
-   read(){return {theme,storyReady:!!storyReady(),storyActive,storyAmount,blenderDetail:environment?.detail??null,destination:voyage?.to||pending||null,portalProgress:voyage?.progress??level,phase,elapsed,roomOpacity:opacity,backgroundOpacity:bg,nature:level,paused:held,inside:active,origin,mode,tracking,modelReady:environment?.ready||false,assetError:environment?.error||""}}
+   read(){return {theme,roomSource:roomDetail?.userData.roomSource??(roomDetail?"procedural":"loading"),storyReady:!!storyReady(),storyActive,storyAmount,blenderDetail:environment?.detail??null,destination:voyage?.to||pending||null,portalProgress:voyage?.progress??level,phase,elapsed,roomOpacity:opacity,backgroundOpacity:bg,nature:level,paused:held,inside:active,origin,mode,tracking,modelReady:environment?.ready||false,assetError:environment?.error||""}}
  };
 }

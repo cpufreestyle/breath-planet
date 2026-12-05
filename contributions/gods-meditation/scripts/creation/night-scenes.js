@@ -2,9 +2,10 @@ import * as T from "three";
 import {woodlineTree} from "./woodline.js";
 import {groundGrain,bankRadius,tidalBank,stoneGeometry,surfaceGrain} from "./terrain-surface.js";
 import {headlands} from "./coastal-landscape.js";
+import {harborDistrict} from "./harbor-front.js";
 
 /** Original offline night environments; metres, y=0 ground, update in seconds. */
-export function makeNightScene(theme){
+export function makeNightScene(theme,preparedGrain){
  if(!["aurora","fireworks","citynight"].includes(theme))throw Error("Unknown night scene: "+theme);
  const root=new T.Group();root.name="night-"+theme;
  const geometries=new Set(),materials=new Set(),ticks=[];let dead=false,seed=923;
@@ -36,7 +37,7 @@ export function makeNightScene(theme){
  const starGeo=geo(new T.BufferGeometry());starGeo.setAttribute("position",new T.Float32BufferAttribute(points,3));starGeo.setAttribute("color",new T.Float32BufferAttribute(starColors,3));
  root.add(new T.Points(starGeo,mat(new T.PointsMaterial({vertexColors:true,size:.065,transparent:true,opacity:theme==="citynight"?.45:.75,depthWrite:false}))));
  // A small fixed observation bank anchors the near field in every direction.
- const grain=groundGrain();
+ const grain=preparedGrain??groundGrain();
  mesh(geo(tidalBank()),surfaceGrain(basic(theme==="aurora"?0x4c5b60:0x424a4c,{vertexColors:true}),grain),0,-.06,1.3);
  const stones=[];
  for(let i=0;i<34;i++){
@@ -62,52 +63,16 @@ export function makeNightScene(theme){
  const waterGeo=geo(new T.PlaneGeometry(90,90));waterGeo.rotateX(-Math.PI/2);
  const water=mesh(waterGeo,waterMat,0,-.12,0);water.renderOrder=5;ticks.push(t=>waterMat.uniforms.t.value=t);
 
- function glowMaterial(reflection=false){
-   const m=mat(new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{t:{value:0},reflection:{value:reflection?1:0}},
-     vertexShader:`uniform float t,reflection;varying vec3 shade;varying float height;void main(){vec4 p=vec4(position,1.);
-     #ifdef USE_INSTANCING
-       p=instanceMatrix*p;
-     #endif
-     shade=vec3(1.);
-     #ifdef USE_INSTANCING_COLOR
-       shade=instanceColor;
-     #endif
-     height=p.y;p.x+=reflection*.055*sin(p.y*13.+t*.48+p.z);gl_Position=projectionMatrix*modelViewMatrix*p;}`,
-     fragmentShader:`uniform float t,reflection;varying vec3 shade;varying float height;void main(){float a=mix(.82,.34,reflection);a*=1.-reflection*.20*(.5+.5*sin(height*26.+t*.55));gl_FragColor=vec4(shade,a);
-     #include <tonemapping_fragment>
-     #include <colorspace_fragment>
-     }`}));ticks.push(t=>m.uniforms.t.value=t);return m;
- }
+ let districtTexture=null;
  if(theme==="citynight"){
    const shore=geo(new T.RingGeometry(17.2,31,72));shore.rotateX(-Math.PI/2);mesh(shore,basic(0x22323a),0,-.095,0);
-   const buildings=[],windows=[],reflectedWindows=[],reflectedBuildings=[],promenade=[];
-   const boxGeo=geo(new T.BoxGeometry()),paneGeo=geo(new T.PlaneGeometry());
-   for(let i=0;i<52;i++){
-     const a=i/52*Math.PI*2,r=19+random()*6,x=Math.sin(a)*r,z=-Math.cos(a)*r,h=2+random()*6,w=.8+random()*.7,depth=1+random();
-     const facade=[0x283943,0x34414a,0x263840,0x3b4042,0x2c3c47][i%5];
-     buildings.push([x,h/2-.1,z,w,h,depth,-a,facade]);reflectedBuildings.push([x,-h/2-.14,z,w,h,depth,-a,0x152631]);
-     buildings.push([x,.27,z,w*1.45,.7,depth*1.2,-a,0x2c414a]);
-     if(i%4===0)buildings.push([x,h+.16,z,w*.6,.48,depth*.7,-a,0x314650]);
-     if(i%5===1)buildings.push([x,h+.38,z,w*.4,.98,depth*.52,-a,facade],[x,h+1.1,z,.055,.63,.055,-a,0x394349]);
-     // Each facade faces the water/observer. A literal mirrored position gives
-     // every lit window its own matching hue, width and horizontal location.
-     const nx=-Math.sin(a),nz=Math.cos(a),yaw=-a,cols=i%4===2?2:3,rows=Math.floor(h/.42);
-     for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
-       if(random()<.41)continue;
-       const offset=(col-(cols-1)*.5)*w*.26,px=x+nx*(depth/2+.012)+Math.cos(a)*offset,pz=z+nz*(depth/2+.012)+Math.sin(a)*offset,py=.22+row*.42;
-       const tint=[0xd4b78a,0xa7c3c6,0xd5cda7,0x839da9][Math.floor(random()*4)];
-       const litWidth=cols===2?.23:.12,height=i%5===1?.115:.19;
-       windows.push([px,py,pz,litWidth,height,1,yaw,tint]);reflectedWindows.push([px,-.24-py,pz,litWidth,height,1,yaw,tint]);
-     }
-     promenade.push([x*.86,.02,z*.86,.045,.06,.045,0,0xbcaa7b]);
-   }
-   batch(boxGeo,mat(new T.MeshStandardMaterial({color:0xffffff,roughness:.9})),buildings);
-   // Only the long broken lamp reflections resolve beyond the far bank.
-   // Keep a shallow, faint silhouette at the waterline for each building.
-   for(const b of reflectedBuildings){b[4]*=.19;b[1]=-.12-b[4]*.5}
-   batch(boxGeo,basic(0x69838e,{transparent:true,opacity:.13,depthWrite:false}),reflectedBuildings);
-   batch(paneGeo,glowMaterial(),windows);batch(paneGeo,glowMaterial(true),reflectedWindows);batch(boxGeo,glowMaterial(),promenade);
-   root.userData.litWindows=windows.length;root.userData.correspondingReflections=reflectedWindows.length;
+   const district=harborDistrict(random);districtTexture=district.texture;
+   const layout=geo(district.geometry);
+   mesh(layout,mat(district.land));
+   const reflected=mesh(layout,mat(district.reflection),0,-.24,0);reflected.scale.y=-1;
+   ticks.push(t=>district.reflection.uniforms.time.value=t);
+   root.userData.litWindows=district.litWindows;
+   root.userData.correspondingReflections=district.litWindows;
  }
  if(theme==="aurora"){
    for(let layer=0;layer<3;layer++){
@@ -163,5 +128,5 @@ export function makeNightScene(theme){
    batch(geo(new T.BoxGeometry()),basic(0xffffff),harbourLights);
  }
  Object.assign(root.userData,{theme,offline:true,originalProceduralMaterials:true});
- return {root,update(t){if(dead)return;for(const tick of ticks)tick(Number.isFinite(t)?t:0)},dispose(){if(dead)return;dead=true;root.removeFromParent();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());grain.dispose();root.clear();ticks.length=0}};
+ return {root,update(t){if(dead)return;for(const tick of ticks)tick(Number.isFinite(t)?t:0)},dispose(){if(dead)return;dead=true;root.removeFromParent();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());grain.dispose();districtTexture?.dispose();root.clear();ticks.length=0}};
 }

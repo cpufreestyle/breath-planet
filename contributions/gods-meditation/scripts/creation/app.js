@@ -91,7 +91,7 @@ function mainActions(){
  if(screen==="growth"){const done=w.scene[room==="lamp"?"street":"garden"];return [...(done?[]:[item("keep","留下这次生长",async()=>{await command("grow");go("room")})]),back("room",done?"回房间":"放弃推演")]}
  if(screen==="quiet")return [item("sound",muted?"听建筑配乐":"关闭配乐",toggle),
    ...(moreScenery?further:familiar).map(key=>item(key,landscapes[key],()=>chooseLandscape(key))),
-   item("scenery-page",moreScenery?"返回常用风景":"更多风景",()=>{moreScenery=!moreScenery;draw()}),
+   item("scenery-page",moreScenery?"返回常用风景":"更多风景",()=>{moreScenery=!moreScenery;refreshStory()}),
    item("room","留在房间",()=>chooseLandscape("room")),item("rise","起身",()=>{quiet=false;go("room")}),
    item("leave","保存离开",()=>{quiet=false;muted=true;go("home")}),
    ...(view.environment().storyReady?[item("story",STORIES[view.environment().theme][view.environment().storyActive?"undo":"action"],()=>view.toggleStory())]:[])];
@@ -160,8 +160,26 @@ for(const [id,mode] of [["mr","immersive-ar"],["vr","immersive-vr"]])$(id).oncli
 document.addEventListener("visibilitychange",()=>{if(document.hidden){sample.pause();musicKey=""}else if(db)draw()});
 window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
 (async()=>{try{db=await loadCatalog();world=db.catalog[localStorage.getItem("creation.last")]||listWorlds().at(-1);
- const returnRoom=sessionStorage.getItem("creation.returnRoom")||new URLSearchParams(location.search).get("room");sessionStorage.removeItem("creation.returnRoom");
- if(world&&Object.hasOwn(rooms,returnRoom)&&world.scene.buildings[rooms[returnRoom].track])await enter(returnRoom);
+ const params=new URLSearchParams(location.search);
+ const returnRoom=sessionStorage.getItem("creation.returnRoom")||params.get("room");sessionStorage.removeItem("creation.returnRoom");
+ if(params.get("door")==="island"&&Object.hasOwn(rooms,returnRoom)){
+   house=rooms[returnRoom].track;room=returnRoom;
+   if(!world?.scene.buildings[house]){
+     const next=createWorld(seeds[0],world?0:db.legacy);next.lastRoom=room;await save(next);
+   }
+   go("room");
+   try{await view.start("immersive-ar");draw()}
+   catch{
+     const entrance=document.createElement("button");
+     entrance.textContent="进入房间 · MR 透视";entrance.id="room-spatial-launch";
+     document.body.classList.add("room-launch");document.body.append(entrance);entrance.focus();
+     entrance.onclick=async()=>{
+       try{await view.start("immersive-ar");entrance.remove();document.body.classList.remove("room-launch");draw()}
+       catch{entrance.textContent="重新进入房间 · MR 透视"}
+     };
+   }
+ }
+ else if(world&&Object.hasOwn(rooms,returnRoom)&&world.scene.buildings[rooms[returnRoom].track])await enter(returnRoom);
  else{if(world&&sessionStorage.getItem("creation.voyage")===world.id)screen="port";draw()}
  sessionStorage.removeItem("creation.voyage")}catch(e){notify(e.message);note("title","无法打开世界存档")}})();
 

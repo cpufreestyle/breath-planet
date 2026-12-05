@@ -1,6 +1,8 @@
 import * as T from "three";
 import {makeScenery} from "./scenery.js";
+import {createSurround,surroundControl} from "../xr/surround.js";
 import {seatedEnvironment} from "./seated.js";
+import {further,landscapes} from "./landscapes.js";
 export function createView(canvas,onPick,onEnd,mix,onStoryChange){
  const render=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
  render.setPixelRatio(Math.min(devicePixelRatio,1.6));
@@ -12,8 +14,22 @@ export function createView(canvas,onPick,onEnd,mix,onStoryChange){
  let pendingFrame=0;
  function invalidate(){if(!session&&!document.hidden&&!pendingFrame)pendingFrame=requestAnimationFrame(t=>{pendingFrame=0;frameLoop(t);if(art.animated()||seat.animated)invalidate()})}
  const art=makeScenery(invalidate);stage.add(art.group);
- const seat=seatedEnvironment(scene,art,invalidate,mix,texture=>render.initTexture(texture),onStoryChange);
+ const seat=seatedEnvironment(scene,art,invalidate,mix,texture=>render.initTexture(texture),onStoryChange,render,camera);
  const menu=new T.Group();stage.add(menu);
+ let panorama=null,surroundButton=null;
+ function removeSurround(){
+   panorama?.dispose();surroundButton?.dispose();panorama=surroundButton=null;
+ }
+ function syncSurround(){
+   if(!session||!meditating){removeSurround();return}
+   if(!panorama){
+     const mr=immersiveMode==="immersive-ar";
+     panorama=createSurround(scene,mr);surroundButton=surroundControl(mr);
+     const mesh=surroundButton.mesh;seat.root.add(mesh);mesh.scale.setScalar(.68);
+     mesh.position.copy(seat.eye);mesh.position.y+=-.26+.34*.68;mesh.position.z+=-1.75+.78*.68;
+   }
+   surroundButton.mesh.visible=locked;
+ }
  const ray=new T.Raycaster(),screen=new T.Vector2(),rays=[],controllers=[],labels=[];
  const anchorMatrix=new T.Matrix4(), anchorBasis=new T.Matrix4(), anchored=new T.Matrix4(), uniform=new T.Vector3(1,1,1), unusedScale=new T.Vector3();
  let calibrated=false,tracked=false;
@@ -31,8 +47,29 @@ export function createView(canvas,onPick,onEnd,mix,onStoryChange){
  const resize=()=>{if(session)return;const b=canvas.getBoundingClientRect();if(!b.width||!b.height)return;
    const ratio=b.width/b.height;camera.aspect=ratio;camera.fov=Math.max(meditating?72:37,2*T.MathUtils.radToDeg(Math.atan(.416/ratio)));camera.updateProjectionMatrix();render.setSize(b.width,b.height,false);cameraHome()};
  new ResizeObserver(resize).observe(canvas);resize();
- let caption="",captionTimer=0,menuFolded=false;
- function clearMenu(){for(const m of menu.children){m.material.map.dispose();m.material.dispose();m.geometry.dispose()}labels.length=0;menu.clear()}
+ let caption="",captionTimer=0,menuFolded=false,captionMesh=null;
+ const labelPool=new Map();
+ let landscapeAtlas=null;
+ function paintLabel(ctx,text){
+   ctx.fillStyle="#163c3a";ctx.fillRect(0,0,512,112);ctx.fillStyle="#ffebc6";ctx.font="44px sans-serif";ctx.textAlign="center";ctx.fillText(text,256,73,480);
+ }
+ function landscapeLabels(){
+   if(landscapeAtlas)return landscapeAtlas;
+   const c=document.createElement("canvas");c.width=1024;c.height=448;
+   const ctx=c.getContext("2d");ctx.fillStyle="#163c3a";ctx.fillRect(0,0,c.width,c.height);
+   further.forEach((key,i)=>{ctx.save();ctx.translate(i%2*512,Math.floor(i/2)*112);paintLabel(ctx,landscapes[key]);ctx.restore()});
+   landscapeAtlas=new T.CanvasTexture(c);return landscapeAtlas;
+ }
+ function disposeLabel(m){if(m.material.map!==landscapeAtlas)m.material.map.dispose();m.material.dispose();m.geometry.dispose()}
+ function clearMenu(){
+   if(captionMesh)disposeLabel(captionMesh);
+   labels.length=0;captionMesh=null;menu.clear();
+   if(!session){for(const m of labelPool.values())disposeLabel(m);labelPool.clear();landscapeAtlas?.dispose();landscapeAtlas=null}
+ }
+ function dismissCaption(){
+   caption="";if(!captionMesh)return;
+   menu.remove(captionMesh);disposeLabel(captionMesh);captionMesh=null;invalidate()
+ }
  function storyCaption(){
    const lines=caption.match(/.{1,20}/gu);
    if(!lines)return;
@@ -42,12 +79,28 @@ export function createView(canvas,onPick,onEnd,mix,onStoryChange){
    lines.forEach((line,i)=>ctx.fillText(line,512,53+i*58));
    const width=1.42,height=width*c.height/c.width;
    const plaque=new T.Mesh(new T.PlaneGeometry(width,height),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),side:T.DoubleSide,depthTest:false,depthWrite:false}));
-   plaque.position.set(0,.04+height/2,.78);plaque.renderOrder=1000;menu.add(plaque)
+   plaque.position.set(0,.04+height/2,.78);plaque.renderOrder=1000;menu.add(plaque);captionMesh=plaque
  }
  function menuMesh(text,key,x,y){
-   const c=document.createElement("canvas");c.width=512;c.height=112;const ctx=c.getContext("2d");
-   ctx.fillStyle="#163c3a";ctx.fillRect(0,0,512,112);ctx.fillStyle="#ffebc6";ctx.font="44px sans-serif";ctx.textAlign="center";ctx.fillText(text,256,73,480);
-   const m=new T.Mesh(new T.PlaneGeometry(.46,.103),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),side:T.DoubleSide,transparent:true,depthTest:false,depthWrite:false}));
+   const id=JSON.stringify([key,text]);
+   let m=labelPool.get(id);
+   if(!m){
+     const tile=further.indexOf(key),geometry=new T.PlaneGeometry(.46,.103);
+     let map;
+     if(tile>=0&&landscapes[key]===text){
+       map=landscapeLabels();
+       const uv=geometry.attributes.uv;
+       for(let i=0;i<uv.count;i++)uv.setXY(i,(tile%2+uv.getX(i))/2,(3-Math.floor(tile/2)+uv.getY(i))/4);
+     }else{
+       const c=document.createElement("canvas");c.width=512;c.height=112;paintLabel(c.getContext("2d"),text);map=new T.CanvasTexture(c);
+     }
+     m=new T.Mesh(geometry,new T.MeshBasicMaterial({map,side:T.DoubleSide,transparent:true,depthTest:false,depthWrite:false}));
+     // Retain only the displayed labels and a bounded set of recent buttons.
+     if(labelPool.size>=48)for(const [old,mesh] of labelPool){
+       if(!mesh.parent){disposeLabel(mesh);labelPool.delete(old);break}
+     }
+     labelPool.set(id,m);
+   }
    m.position.set(x,y,.78);m.renderOrder=1000;m.userData.pick=key;menu.add(m);labels.push(m);
  }
  function setMenu(){
@@ -61,11 +114,12 @@ export function createView(canvas,onPick,onEnd,mix,onStoryChange){
    options.forEach(({title,key},i)=>menuMesh(title,key,((i%3)-1)*.48,-.035-Math.floor(i/3)*.112));indexTargets();
  }
  function select(k){if(!enabled)return;
+   if(k==="@surround"&&panorama){surroundButton.rename(panorama.toggle());invalidate();return}
    if(k==="@fold"||k==="@unfold"){menuFolded=k==="@fold";setMenu();invalidate();return}
    if(k==="@exit"){session?.end();return}if(k==="@move"){unlock();return}if(k&&k!=="@lock")onPick(k)}
  const pickList=[],intersections=[];
  function target(){intersections.length=0;ray.intersectObjects(pickList,false,intersections);return intersections[0]?.object}
- function indexTargets(){pickList.length=0;pickList.push(...labels);if(!meditating)pickList.push(...art.targets)}
+ function indexTargets(){pickList.length=0;pickList.push(...labels);if(!meditating)pickList.push(...art.targets);if(surroundButton?.mesh.visible&&locked&&session)pickList.push(surroundButton.mesh)}
  function pointer(e){
    const r=canvas.getBoundingClientRect();screen.set(2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height);
    ray.setFromCamera(screen,camera);return target();
@@ -107,6 +161,7 @@ export function createView(canvas,onPick,onEnd,mix,onStoryChange){
    const s=await navigator.xr.requestSession(mode,{requiredFeatures:["local-floor"],optionalFeatures:["anchors"]});session=s;
    s.addEventListener("visibilitychange",()=>seat.pause(document.hidden||s.visibilityState!=="visible"));
    s.addEventListener("end",()=>{
+     removeSurround();
      seat.pause(document.hidden);
      render.setAnimationLoop(null);space?.removeEventListener("reset",resetSpace);unlock();session=null;space=null;immersiveMode=null;stage.add(menu);if(meditating){seat.stop(stage);seat.start(null);seat.choose("room")}clearMenu();indexTargets();hovered.clear();aims.clear();
      scene.background=sky;render.setClearColor(sky,1);stage.visible=true;stage.position.set(0,0,0);stage.rotation.set(0,0,0);stage.scale.setScalar(1);cameraHome();onEnd();requestAnimationFrame(resize);
@@ -123,6 +178,9 @@ export function createView(canvas,onPick,onEnd,mix,onStoryChange){
  }
  document.addEventListener("visibilitychange",()=>{seat.pause(document.hidden||!!session&&session.visibilityState!=="visible");if(document.hidden){cancelAnimationFrame(pendingFrame);pendingFrame=0}else invalidate()});
  function frameLoop(t,frame){
+   if(session&&meditating&&immersiveMode){
+     const wasVisible=surroundButton?.mesh.visible;syncSurround();if(wasVisible!==surroundButton.mesh.visible)indexTargets();
+   }else if(panorama){removeSurround();indexTargets()}
    let valid=true;
    if(frame&&space){
      const v=frame.getViewerPose(space);stage.visible=!!v;
@@ -148,13 +206,19 @@ export function createView(canvas,onPick,onEnd,mix,onStoryChange){
      if(v&&locked)for(const input of session.inputSources){const m=point(frame,input);if(m)hovered.add(m.userData.pick)}
      for(const l of labels)l.material.color.setHex(hovered.has(l.userData.pick)?0x84ffb0:0xffffff);
    }
-   if(meditating)seat.advance(t,valid);art.tick(t/1000);render.render(scene,camera)
+   if(meditating)seat.advance(t,valid);
+   if(panorama){
+     panorama.tick(t,seat.root,seat.eye,valid&&seat.root.visible);
+     surroundButton.mesh.material.color.setHex(hovered.has("@surround")?0x84ffb0:0xffffff);
+     if(document.hidden||session.visibilityState==="hidden")panorama.silence();
+   }
+   art.tick(t/1000);render.render(scene,camera)
  }
- return {start,environment:()=>({...seat.read(),menuFolded:!!session&&meditating&&menuFolded}),chooseTheme:k=>seat.choose(k),toggleStory:seat.toggleStory,
+ return {start,environment:()=>({...seat.read(),landscapeDegrees:panorama?.degrees??180,surroundMix:panorama?.mix??0,menuFolded:!!session&&meditating&&menuFolded}),chooseTheme:k=>seat.choose(k),toggleStory:seat.toggleStory,
    storyMenu(options,text){
      buttons=options;
      clearTimeout(captionTimer);caption=text;setMenu();invalidate();
-     if(session&&text)captionTimer=setTimeout(()=>{caption="";if(session&&meditating){setMenu();invalidate()}},12000);
+     if(session&&text)captionTimer=setTimeout(dismissCaption,12000);
    },
    sound:v=>seat.audio(v),reposition:()=>{if(session)unlock()},end:()=>session?.end(),get mode(){return immersiveMode},get locked(){return locked},show(world,room,grow,options,quiet){
    const entering=!meditating&&quiet,leaving=meditating&&!quiet;
