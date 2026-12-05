@@ -13,6 +13,22 @@ internal class HandPlacementGesture {
         moved = false
     }
 
+    /**
+     * 刚用这只手捏起东西：把「按住」的起点定在捏住的那一点。
+     *
+     * 这样拿起之后不用再捏一次——手移动过再松开就放下；
+     * 没移动就松开（只是调整了一下姿势）不会误放。
+     */
+    fun beginGrab(position: Vector3?) {
+        if (position == null || !position.isFinite()) {
+            reset()
+            return
+        }
+        sawOpenHand = true
+        pressOrigin = position
+        moved = false
+    }
+
     fun update(strength: Float?, position: Vector3?): Boolean {
         if (strength == null || !strength.isFinite() || position == null || !position.isFinite()) {
             reset()

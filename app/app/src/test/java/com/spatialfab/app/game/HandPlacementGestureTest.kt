@@ -40,4 +40,18 @@ class HandPlacementGestureTest {
         assertFalse(gesture.update(0.9f, start))
         assertFalse(gesture.update(0.1f, start))
     }
+
+    @Test fun grabHandsOverPlacementToTheHandThatPickedItUp() {
+        // 左手拿起 → 移动过 → 左手松开就放下，不用再捏一次
+        gesture.beginGrab(start)
+        assertFalse(gesture.update(0.9f, start))
+        assertFalse(gesture.update(0.9f, moved))
+        assertTrue(gesture.update(0.15f, moved))
+    }
+
+    @Test fun grabWithoutMovementDoesNotDropTheItem() {
+        gesture.beginGrab(start)
+        assertFalse(gesture.update(0.9f, start))
+        assertFalse(gesture.update(0.15f, start))
+    }
 }

@@ -248,6 +248,10 @@ class RayPointerSource(private val referenceEntity: Entity) : IPointerSource {
         return HandSide.entries.mapNotNull { hands[it].pinchStrength }.maxOrNull() ?: 0f
     }
 
+    /** 某只手此刻的掌心位置（原始坐标，与放置手势同一套空间）。 */
+    internal fun handPalmPosition(hand: HandSide, now: Long): Vector3? =
+        handProbes?.takeIf { now - it.at <= POSE_TIMEOUT_MS }?.get(hand)?.palm?.fresh()?.position
+
     internal fun updatePlacementGesture(gesture: HandPlacementGesture, hand: HandSide, now: Long): Boolean {
         val sample = handProbes?.takeIf { now - it.at <= GESTURE_TIMEOUT_MS }?.get(hand)
         return gesture.update(sample?.pinchStrength, sample?.palm?.position)
