@@ -55,9 +55,11 @@ class RoomShellTest {
     }
 
     @Test
-    fun floor_stays_opaque() {
-        // 地板不透明：房间要有实体感，遗物要有立足处
-        assertTrue("floor 必须不透明", "floor" in RoomShellNodes.OPAQUE)
+    fun floor_is_transparent_but_rug_stays_opaque() {
+        // 地板跟着墙一起半透明：不透明的虚拟地板是一整块没贴图的灰板，
+        // 会把玩家真实的地板整片盖住，"嵌在真房间里"就变成"盖住真房间"。
+        // 地毯保持不透明，它给旧房间一个可辨认的落点参照。
+        assertTrue("floor 必须半透明", "floor" in RoomShellNodes.TRANSPARENT)
         assertTrue("rug 必须不透明", "rug" in RoomShellNodes.OPAQUE)
     }
 

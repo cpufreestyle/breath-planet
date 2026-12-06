@@ -56,6 +56,9 @@ class RoomAnchor {
     var floor: FloorPlacement? = null
         private set
 
+    internal var trackedFloor: FloorPlacement? = null
+        private set
+
     /** 扫描状态，供 UI / 广播查询。 */
     @Volatile
     var trackingState: String = "IDLE"
@@ -66,6 +69,27 @@ class RoomAnchor {
 
     /** 语义平面的最新快照：uuid -> 锚点。 */
     private val planes = HashMap<String, PlaneAnchor>()
+
+    internal fun frontTable(inSpace: Entity): FurnitureVolume? = planes.values.asSequence()
+        .filter { it.semantics == SemanticLabelType.TABLE && it.planeOrientation == PlaneOrientation.HORIZONTAL_UPWARD }
+        .mapNotNull { anchor ->
+            val transform = anchor.transform
+            val points = anchor.vertices.map { vertex ->
+                inSpace.convertPositionFrom(transform.position + transform.quaternion.rotateVector(vertex), null)
+            }
+            val center = inSpace.convertPositionFrom(transform.position, null)
+            if (!center.isFinite() || points.isEmpty() || points.any { !it.isFinite() }) return@mapNotNull null
+            val minX = points.minOf { it.x }
+            val maxX = points.maxOf { it.x }
+            val minZ = points.minOf { it.z }
+            val maxZ = points.maxOf { it.z }
+            if (maxX - minX < 0.20f || maxZ - minZ < 0.20f || center.z >= -0.35f) return@mapNotNull null
+            FurnitureVolume("真实桌面", Vector3(minX, center.y - 0.035f, minZ), Vector3(maxX, center.y, maxZ), true)
+        }
+        .minByOrNull { volume ->
+            val center = (volume.min + volume.max) * 0.5f
+            center.x * center.x + center.z * center.z
+        }
 
     /**
      * 启动平面扫描。
@@ -121,6 +145,8 @@ class RoomAnchor {
         scope?.cancel()
         scope = null
         planes.clear()
+        floor = null
+        trackedFloor = null
         if (trackingState != "START_FAILED") trackingState = "STOPPED"
     }
 
@@ -136,21 +162,27 @@ class RoomAnchor {
         var best: PlaneAnchor? = null
         var bestArea = 0f
         for (anchor in planes.values) {
-            if (!isFloorLike(anchor)) continue
+            if (!isUsableFloor(anchor.semantics, anchor.planeOrientation)) continue
             val size = anchor.boundingBoxSize
             val area = size.x * size.y
-            if (area > bestArea) {
+            val labeled = anchor.semantics == SemanticLabelType.FLOOR
+            val bestLabeled = best?.semantics == SemanticLabelType.FLOOR
+            if ((labeled && !bestLabeled) || (labeled == bestLabeled && area > bestArea)) {
                 bestArea = area
                 best = anchor
             }
         }
-        val anchor = best ?: return
+        val anchor = best ?: run {
+            trackedFloor = null
+            return
+        }
         val t = anchor.transform
         val placement = FloorPlacement(
             position = Vector3(t.position.x, t.position.y, t.position.z),
             yawDegrees = yawOf(t),
             sizeMeters = kotlin.math.sqrt(bestArea),
         )
+        trackedFloor = placement.takeIf { anchor.semantics == SemanticLabelType.FLOOR }
         floor = placement
         trackingState = "FLOOR_LOCKED"
         EventLog.anchorFloor(
@@ -162,14 +194,6 @@ class RoomAnchor {
             planes = planes.size,
         )
         onFloor(placement)
-    }
-
-    /** 是不是一块可以当地板用的朝上平面。 */
-    private fun isFloorLike(anchor: PlaneAnchor): Boolean {
-        val orientationOk = anchor.planeOrientation == PlaneOrientation.HORIZONTAL_UPWARD
-        val semanticsOk = anchor.semantics == SemanticLabelType.FLOOR ||
-            anchor.semantics == SemanticLabelType.UNKNOWN
-        return orientationOk && semanticsOk
     }
 
     /** 从变换里取 yaw（度）。EulerAngles 的分量是弧度，这里转成度。 */

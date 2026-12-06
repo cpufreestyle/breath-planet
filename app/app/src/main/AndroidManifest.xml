@@ -32,7 +32,12 @@
             </intent-filter>
 
             <meta-data android:name="pico.spatial.stage.id" android:value="BreathPlanetStage"/>
-            <meta-data android:name="pico.spatial.stage.style" android:value="3"/>
+            <!-- Stage style: 0=Automatic 1=Mixed(VST 混合) 2=Progressive 3=Full。
+                 必须是 1(Mixed)：Full 会用虚拟场景完全挡住真实环境，本作品
+                 "MR 而非 VR"的立身之本（透过墙看到自家房间、MR 寻物只留真实背景）
+                 都依赖 VST 透出。注意这跟"Full Space 空间状态"是两件事——
+                 空间状态由 SpatialStage.openStage(..., StageStyle.Mixed) 决定。 -->
+            <meta-data android:name="pico.spatial.stage.style" android:value="1"/>
         </activity>
 
         <meta-data android:name="icon.3d.list" android:resource="@array/icon_3d_list" />

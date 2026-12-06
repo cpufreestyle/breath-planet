@@ -24,15 +24,18 @@ internal class FocusHalo(private val root: Entity) {
     private var radius = 0f
     private var center = Vector3.ZERO
 
-    fun update(scene: SortScene, ray: AimRay?, now: Long) {
-        if (ray == null || !BreathApp.state.isSorting) {
+    fun update(scene: SortScene, ray: AimRay?, now: Long, canFind: Boolean) {
+        updateHeld(scene, now)
+        if (!BreathApp.state.isSorting) {
             clear()
-            updateHeld(scene, now)
             return
         }
         if (now >= nextQuery) {
             nextQuery = now + 45L
-            val next = RayDispatch.focusTarget(scene, ray)
+            val hit = ray?.let { RayDispatch.focusTarget(scene, it) }
+            if (canFind && hit != null) BreathApp.observeMrFocus(scene.relicIndexAt(hit))
+            val found = BreathApp.foundMrTarget?.takeIf { BreathApp.state.carried == null }
+            val next = found?.let(scene::relicEntity) ?: hit
             if (next != target) {
                 clear()
                 if (next != null) {
@@ -61,7 +64,6 @@ internal class FocusHalo(private val root: Entity) {
         }
         gold.setOpacity(fade * (0.64f + 0.16f * breath))
         ember.setOpacity(fade * (0.22f + 0.12f * breath))
-        updateHeld(scene, now)
     }
 
     fun clear() {

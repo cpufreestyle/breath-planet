@@ -222,6 +222,9 @@ fun BreathSpace(launchArgs: Bundle?) {
                         if (BreathApp.state.isSorting) requestGazeAccess()
                     },
                     onToggleMute = { BreathApp.toggleMute() },
+                    mrMode = BreathApp.mrMode,
+                    mrSurface = BreathApp.mrSurface,
+                    onMrModeChange = BreathApp::setMrMode,
                     onPutDown = { putDown("hud", SystemClock.elapsedRealtime()) },
                     contactHint = contactHint,
                     // 确认：优先对 VirtualAim 射线做 rayCast（模拟器可玩的真实拾取链路），
@@ -299,12 +302,12 @@ fun BreathSpace(launchArgs: Bundle?) {
             // 模拟器回调是"突发+长停顿"，dt 不设上限才能让用时等于真实墙钟（渲染停顿也是玩家真实等待）
             val dt = if (lastFrame[0] == 0L) 1f / 60f else (now - lastFrame[0]) / 1000f
             lastFrame[0] = now
-            BreathApp.tick(dt)
-            val state = BreathApp.state
-
             val pose = pointer.currentPose()
             val eyeRay = gaze.currentRay(now)
-            halo.update(scene, eyeRay ?: pointer.controllerRay() ?: VirtualAim.previewRay(now), now)
+            val virtualRay = VirtualAim.previewRay(now)
+            halo.update(scene, eyeRay ?: virtualRay ?: pointer.controllerRay(), now, canFind = eyeRay != null || virtualRay != null)
+            BreathApp.tick(dt)
+            val state = BreathApp.state
             // 注视 + 捏合：系统的空间点击有时不来，用眼睛射线自己选。
             // 手里空着 → 注视遗物捏合拿起；手里有东西 → 注视箱子捏合放进去。
             val pinch = pointer.pinchStrength(now)
@@ -315,9 +318,10 @@ fun BreathSpace(launchArgs: Bundle?) {
                         val relic = scene.relicIndexAt(focus)
                         val box = scene.boxIndexAt(focus)
                         val accepted = if (relic >= 0 && state.carried == null) {
-                            BreathApp.pick(relic, "gaze_pinch").also { picked ->
+                            val hand = pointer.pinchingHand(now)
+                            (hand != null && !pointer.grabInsideFurniture(scene, hand) && BreathApp.pick(relic, "gaze_pinch")).also { picked ->
                                 if (picked) {
-                                    carryHand = pointer.pinchingHand(now)
+                                    carryHand = hand
                                     handCarriedRelic = relic
                                     gestureLeft.reset()
                                     gestureRight.reset()
@@ -343,11 +347,12 @@ fun BreathSpace(launchArgs: Bundle?) {
             } else if (pinch < 0.5f) {
                 pinchLatched[0] = false
             }
-            if (state.carried == null) {
+            val currentCarry = BreathApp.state.carried
+            if (currentCarry == null) {
                 carryHand = null
                 carryController = null
             }
-            if (state.carried == null || state.carried != handCarriedRelic) {
+            if (currentCarry == null || currentCarry != handCarriedRelic) {
                 handCarriedRelic = null
                 gesturePlaceAt[0] = 0L
                 gestureLeft.reset()

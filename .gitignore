@@ -16,6 +16,7 @@ logs/screenshots-debug/
 !logs/.gitkeep
 # device-test APKs are distributed separately; keep the folder but not the binaries
 device-test/*.apk
+device-test/*.idsig
 logs/evidence-tmp.png
 app/app/src/main/assets/models/*.orig
 scripts/_probe_*.py

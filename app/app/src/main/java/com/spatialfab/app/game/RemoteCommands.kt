@@ -46,6 +46,7 @@ object RemoteCommands {
     const val ACTION_ALBUM = "com.spatialfab.app.ALBUM"
     const val ACTION_SHELL = "com.spatialfab.app.SHELL"
     const val ACTION_ANCHOR = "com.spatialfab.app.ANCHOR"
+    private const val ACTION_MR = "com.spatialfab.app.MR"
 
     private val mainScope = CoroutineScope(Dispatchers.Main.immediate)
 
@@ -55,6 +56,9 @@ object RemoteCommands {
                 when (intent.action) {
                     ACTION_STAGE -> if (!SpatialStage.alive) mainScope.launch { SpatialStage.open(ctx) }
                     ACTION_START -> BreathApp.start()
+                    ACTION_MR -> if ((ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                        BreathApp.setMrMode(intent.getBooleanExtra("enabled", true))
+                    }
                     ACTION_STEP -> BreathApp.confirm("remote_step")
                     ACTION_MUTE -> BreathApp.toggleMute()
                     ACTION_SCAN -> BreathApp.scene?.aimScan()?.forEach { Log.i("BREATH_", it) }
@@ -127,6 +131,7 @@ object RemoteCommands {
             addAction(ACTION_LIGHT)
             addAction(ACTION_SHELL)
             addAction(ACTION_ANCHOR)
+            addAction(ACTION_MR)
         }
         context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
     }

@@ -53,6 +53,14 @@ class SortGameTest {
     }
 
     @Test
+    fun sparse_scene_uses_relic_slots_not_loaded_count_as_index_limit() {
+        val partial = started.copy(total = 1)
+        assertEquals(31, partial.pick(31).carried)
+        assertEquals(Phase.Ended, partial.pick(31).sortInto(0).phase)
+        assertNull(partial.pick(32).carried)
+    }
+
+    @Test
     fun ends_when_all_sorted() {
         var s = started
         repeat(32) { i ->

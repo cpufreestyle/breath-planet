@@ -40,6 +40,20 @@ class BreathMetronomeTest {
     }
 
     @Test
+    fun cycle_boundary_is_signalled_once_after_period_stretches() {
+        val metronome = BreathMetronome()
+        metronome.noteSorted(0)
+        metronome.advance(2f)
+        metronome.noteSorted(1)
+        metronome.advance(2.19f)
+        assertFalse(metronome.beganCycle)
+        metronome.advance(0.02f)
+        assertTrue(metronome.beganCycle)
+        metronome.advance(0.01f)
+        assertFalse(metronome.beganCycle)
+    }
+
+    @Test
     fun placing_an_item_stretches_the_current_breath() {
         val m = BreathMetronome()
         m.noteSorted(0)

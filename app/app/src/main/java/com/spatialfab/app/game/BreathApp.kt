@@ -35,10 +35,47 @@ object BreathApp {
 
     /** 呼吸节拍。只在回合进行时推进，不写入 [SortState]。 */
     private val breath = BreathMetronome()
+    private val search = MrSearch()
+    var mrMode by mutableStateOf(false)
+        private set
+    var mrSurface by mutableStateOf<String?>(null)
+        private set
+    internal var foundMrTarget by mutableStateOf<Int?>(null)
+        private set
+
+    internal fun setMrMode(enabled: Boolean) {
+        val target = scene ?: return
+        if (target.relicCount() == 0 || state.isSorting || mrMode == enabled) return
+        mrMode = enabled
+        mrSurface = target.setMrMode(enabled)
+        update(SortState(total = state.total, muted = state.muted))
+        placementMap = emptyMap()
+        target.syncInteraction(state)
+        android.util.Log.i("BREATH_", "MR_MODE enabled=$enabled table=$mrSurface")
+    }
+
+    internal fun observeMrFocus(index: Int) {
+        if (!mrMode || state.carried != null || !search.markFound(index)) return
+        foundMrTarget = index
+        spatial?.stopSearchCue()
+        android.util.Log.i("BREATH_", "MR_FOUND target=$index")
+    }
+
+    private fun selectMrTarget(index: Int?) {
+        spatial?.stopSearchCue()
+        foundMrTarget = null
+        search.select(index)
+        scene?.showMrTarget(index)
+        if (index != null) android.util.Log.i("BREATH_", "MR_TARGET target=$index sorted=${state.sortedCount}")
+    }
 
     /** Stage 销毁时置 null，避免残留引用持有已销毁的实体。 */
     fun bindScene(target: SortScene?) {
         scene = target
+        mrMode = false
+        mrSurface = null
+        search.select(null)
+        foundMrTarget = null
         target?.let { update(state.copy(total = it.relicCount())) }
     }
 
@@ -77,7 +114,11 @@ object BreathApp {
         val fresh = state.startSort()
         update(fresh)
         placementMap = emptyMap()
-        scene?.reset()
+        if (mrMode) {
+            mrSurface = scene?.setMrMode(true)
+            selectMrTarget(null)
+            selectMrTarget(scene?.nextUnsorted(fresh.sortedSet))
+        } else scene?.reset()
         scene?.syncInteraction(state)
         breath.reset()
         spatial?.startPad()
@@ -86,10 +127,12 @@ object BreathApp {
 
     fun toggleMute() {
         update(state.toggleMute())
+        if (state.muted) spatial?.stopSearchCue()
     }
 
     /** 拿起一件遗物。场景侧的搬运在 [SortScene.onCarried] 里跟随射线/锚点。 */
     fun pick(index: Int, source: String): Boolean {
+        if (mrMode && (search.target != index || !search.found)) return false
         val entity = scene?.relicEntity(index) ?: return false
         val next = state.pick(index)
         if (next.carried == state.carried && next.phase == state.phase) return false
@@ -103,7 +146,7 @@ object BreathApp {
 
     /** 自动模式用：拿起第一件还没装箱的遗物。 */
     fun pickFirstUnsorted(source: String): Boolean {
-        for (i in 0 until state.total) {
+        for (i in 0 until SortState.TOTAL_RELICS) {
             if (!state.sortedSet.contains(i) && state.carried == null && pick(i, source)) return true
         }
         return false
@@ -126,6 +169,7 @@ object BreathApp {
             source = source,
         )
         scene?.dropInto(item, box)
+        if (mrMode) selectMrTarget(if (next.isSorting) scene?.nextUnsorted(next.sortedSet) else null)
         scene?.syncInteraction(state)
         // 空间随进度变暗：让 32 次装箱每一次都有环境反馈，而不是只在结尾突变
         scene?.applyProgress(next.sortedCount, next.total)
@@ -177,6 +221,9 @@ object BreathApp {
             EventLog.breathMetro(breath.sorted, breath.periodSec(), speed)
         }
         val lift = breath.advance(dt)
+        if (mrMode && state.carried == null) {
+            search.cue(breath.beganCycle, state.muted)?.let { spatial?.playSearchCue(it) }
+        }
         scene?.applyBreath(
             envLift = BreathMetronome.envLift(breath.sorted, lift),
             alphaLift = BreathMetronome.alphaLift(breath.sorted, lift),

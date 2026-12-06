@@ -21,12 +21,15 @@ class BreathMetronome {
 
     private var elapsed = 0f
     private var synced = -1
+    internal var beganCycle = false
+        private set
 
     fun reset() {
         active = false
         sorted = 0
         elapsed = 0f
         synced = -1
+        beganCycle = false
     }
 
     fun periodSec(count: Int = sorted): Float =
@@ -60,6 +63,7 @@ class BreathMetronome {
     fun advance(dt: Float): Float {
         val period = periodSec()
         elapsed += dt.coerceAtLeast(0f)
+        beganCycle = elapsed >= period
         if (period > 0f) elapsed %= period
         val phase = if (period <= 0f) 0f else elapsed / period
         active = true

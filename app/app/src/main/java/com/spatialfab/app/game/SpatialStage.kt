@@ -39,7 +39,7 @@ object SpatialStage {
         EventLog.stageOpen("request name=$STAGE_BREATH_ID")
         // 系统不回调时协程会一直挂着，加个超时把「没结果」也变成可见证据
         val result = withTimeoutOrNull(8000L) {
-            context.openStage(STAGE_BREATH_ID, StageStyle.Full, launchArgs, null)
+            context.openStage(STAGE_BREATH_ID, StageStyle.Mixed, launchArgs, null)
         }
         lastResult = when (result) {
             null -> "timeout"

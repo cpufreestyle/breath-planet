@@ -60,6 +60,8 @@ class SpatialAudioBus {
     /** 房间底噪：老屋的低频嗡鸣与窗缝气流，表现"这个房间本身"。 */
     private var roomToneAsset: AudioResource? = null
     private var roomTone: AudioPlayerController? = null
+    private var searchAsset: AudioResource? = null
+    private var searchCue: AudioPlayerController? = null
 
     /** 一次装箱会瞬时起多个音，超过上限的先关掉。 */
     private val transient = ArrayDeque<AudioPlayerController>()
@@ -79,6 +81,11 @@ class SpatialAudioBus {
             endSfx = load("round_end", loop = false, context)
             padAsset = load("breath_pad", loop = true, context)
             roomToneAsset = load("room_tone", loop = true, context)
+            runCatching {
+                val config = AudioResourceConfig("", AmbisonicsType.NONE, randomStart = false, loopEnable = false)
+                searchAsset = AudioResource.load("star_chime.wav", Uri.fromFile(stageToCache("star_chime", context)), context, config)
+                Log.i(TAG, "MR_CUE_ASSET via=file rate=48000 channels=1")
+            }.onFailure { Log.w(TAG, "MR_CUE_ASSET_FAIL", it) }
 
             target.root.components.set(
                 AmbientAudioComponent(1f, AmbientOrientationMode.POSITION_AND_ORIENTATION)
@@ -188,7 +195,40 @@ class SpatialAudioBus {
     }
 
     /** 拿起遗物：声音从那件遗物的位置发出；实体拿不到（场景未挂上）就退回 false。 */
-    fun playPick(entity: Entity?): Boolean = if (entity == null) false else playOn(entity, pickAsset)
+    fun playPick(entity: Entity?): Boolean {
+        if (entity == null) return false
+        return playOn(entity, pickAsset)
+    }
+
+    internal fun playSearchCue(index: Int) {
+        if (!ready || muted) return
+        val asset = searchAsset ?: return
+        val target = scene?.relicEntity(index) ?: return
+        val emitter = scene?.mrCueSource()
+        stopSearchCue()
+        runCatching {
+            val source = emitter ?: target
+            if (source.components.get<ObjectAudioComponent>() == null) {
+                source.components.set(objectAudio().apply { reverbVolume = 0f })
+            }
+            val xyz = source.convertPositionTo(com.pico.spatial.core.math.Vector3.ZERO, null)
+            val player = source.playAudio(asset)
+            searchCue = player
+            if (player != null) plays += 1
+            Log.i(
+                TAG,
+                "MR_CUE target=$index entity=${target.getName()} emitter=${source.getName()} " +
+                    "xyz=(${xyz.x},${xyz.y},${xyz.z}) via=file playing=${player?.isPlaying() == true}",
+            )
+        }.onFailure { Log.w(TAG, "MR_CUE_FAIL target=$index", it) }
+    }
+
+    internal fun stopSearchCue() {
+        val player = searchCue ?: return
+        searchCue = null
+        runCatching { player.stop() }
+        runCatching { player.close() }
+    }
 
     /** 装入箱子：声音从那个箱子的位置发出。 */
     fun playSort(boxIndex: Int): Boolean {
@@ -289,6 +329,7 @@ class SpatialAudioBus {
     }
 
     fun release() {
+        stopSearchCue()
         ready = false
         loadedVia = null
         plays = 0
@@ -299,7 +340,7 @@ class SpatialAudioBus {
         runCatching { roomTone?.close() }
         roomTone = null
         while (transient.isNotEmpty()) runCatching { transient.removeFirst().close() }
-        listOfNotNull(pickAsset, sortAsset, startSfx, endSfx, padAsset, roomToneAsset)
+        listOfNotNull(pickAsset, sortAsset, startSfx, endSfx, padAsset, roomToneAsset, searchAsset)
             .forEach { runCatching { it.close() } }
         pickAsset = null
         sortAsset = null
@@ -307,6 +348,7 @@ class SpatialAudioBus {
         endSfx = null
         padAsset = null
         roomToneAsset = null
+        searchAsset = null
         scene = null
     }
 

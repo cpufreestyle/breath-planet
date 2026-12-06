@@ -63,7 +63,7 @@ fun SortState.startSort(): SortState = SortState(
 fun SortState.pick(index: Int): SortState {
     if (phase != Phase.Sorting) return this
     if (carried != null) return this
-    if (index < 0 || index >= total) return this
+    if (index < 0 || index >= SortState.TOTAL_RELICS) return this
     if (sortedSet.contains(index)) return this
     return copy(carried = index)
 }

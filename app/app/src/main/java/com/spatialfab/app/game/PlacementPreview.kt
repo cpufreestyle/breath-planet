@@ -56,9 +56,9 @@ internal class PlacementPreview(private val parent: Entity) {
 
     private fun createOutline(): Entity {
         val material = UnlitMaterial.create().apply {
-            setBaseColor(Color4(1f, 0.74f, 0.40f, 1f))
+            setBaseColor(Color4(1f, 0.80f, 0.47f, 1f))
             setBlendingMode(BlendingMode.TRANSPARENT)
-            setOpacity(0.68f)
+            setOpacity(0.30f)
             setDepthWrite(false)
             setApplyToneMapping(false)
         }
@@ -79,7 +79,7 @@ internal class PlacementPreview(private val parent: Entity) {
     }
 
     private companion object {
-        const val LINE_WIDTH = 0.005f
+        const val LINE_WIDTH = 0.003f
         const val LINE_HEIGHT = 0.002f
     }
 }

@@ -7,11 +7,13 @@
 
 分组（三类动作）
     TRANSPARENT  墙体系 + 天花板 + 窗框门框 → 改半透明（opacity + BlendingMode.TRANSPARENT）
+                 地板 / 里屋地面 也在这里：不透明的地板是一整块没贴图的灰板，
+                 会把玩家真实的地板整片盖住，和「透过墙看到真房间」自相矛盾。
     HIDE         窗外景片 + 墙上的平面挂画 → 直接隐藏
     BAKED_BEAMS  烘焙光束 → 始终隐藏，改用窗边实时布光
                  理由：这些是零厚度的平面，墙一透明它们就成了「悬在真实房间里的画」；
                  窗户外面应该直接看到你家的真房间，而不是一张假的室外布景。
-    OPAQUE       地板 / 地毯 / 墙上的小摆件 → 不动
+    OPAQUE       地毯 / 墙上的小摆件 → 不动
 
 跑法
     python scripts/glb_shell_groups.py           # 打印统计
@@ -34,6 +36,8 @@ TRANSPARENT_MATERIALS = [
     'Material_1',   # 天花板
     'Material_2',   # 上半墙板
     'Material_3',   # 下半墙板
+    'Material_0',   # 地板（不透明会整片盖住真实地板）
+    'Material_4',   # 里屋地面（同上）
     'Material_5',   # 里屋隔断墙
     'Material_7',   # 踢脚线
     'Material_8',   # 门框 / 窗台
@@ -51,8 +55,6 @@ HIDE_MATERIALS = [
 ]
 # 保持原样
 OPAQUE_MATERIALS = [
-    'Material_0',   # 地板
-    'Material_4',   # 里屋地面
     'Material_23',  # 地毯
     'Material_6',   # 墙上的小摆件
     'Material_17', 'Material_18', 'Material_19', 'Material_20',
@@ -136,11 +138,11 @@ TEMPLATE = '''package com.spatialfab.app.game
  * - TRANSPARENT：墙体系 + 天花板 + 门窗框 → 改半透明，真房间从墙后透进来
  * - HIDE：窗外景片、墙上的平面挂画 → 隐藏，避免透视中出现悬浮的布景片。
  * - BAKED_BEAMS：三片烘焙光束 → 始终隐藏，改用窗边实时布光。
- * - OPAQUE：地板 / 地毯 / 墙上的小摆件 → 不动
+ * - OPAQUE：地毯 / 墙上的小摆件 → 不动
  */
 internal object RoomShellNodes {
 
-    /** 墙体系 + 天花板 + 门窗框——要改半透明。 */
+    /** 墙体系 + 天花板 + 门窗框 + 地板——要改半透明。 */
 %s
     /** 零厚度平面装饰。 */
 %s

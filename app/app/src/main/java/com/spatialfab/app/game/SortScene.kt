@@ -12,11 +12,14 @@ import com.pico.spatial.core.ecs.PointLightComponent
 import com.pico.spatial.core.ecs.SpotLightComponent
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.MeshResource
+import com.pico.spatial.core.ecs.resource.MaterialCullingMode
 import com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial
 import com.pico.spatial.core.ecs.resource.PhysicsMaterialResource
 import com.pico.spatial.core.ecs.resource.ShapeResource
+import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.EulerAngles
+import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.min
 
@@ -94,7 +97,9 @@ val RELIC_NAMES: List<String> =
 
 private class Relic(
     val entity: Entity,
+    val homeParent: Entity,
     val home: Vector3,
+    val originalRotation: Quat,
     val originalScale: Vector3,
     val carryScale: Float,
 )
@@ -127,6 +132,11 @@ class SortScene {
     private var dropAnim: DropAnim? = null
     private var furniture = FurnitureCollision(emptyList())
     private var furnitureVolumes = emptyList<FurnitureVolume>()
+    private var roomModel: Entity? = null
+    private var mrCueEntity: Entity? = null
+    private var mrMode = false
+    private var mrTableCenter = Vector3.ZERO
+    private var mrTarget: Int? = null
     private var placementPreview: PlacementPreview? = null
     private var carryLower = Vector3.ZERO
     private var carryUpper = Vector3.ZERO
@@ -158,6 +168,8 @@ class SortScene {
 
     fun relicEntity(index: Int): Entity? = relics.getOrNull(index)?.entity
 
+    internal fun nextUnsorted(sorted: Set<Int>): Int? = relics.indices.firstOrNull { relics[it] != null && it !in sorted }
+
     fun relicIndexAt(entity: Entity): Int {
         var current: Entity? = entity
         while (current != null && current != root) {
@@ -172,7 +184,7 @@ class SortScene {
     fun canSelect(entity: Entity, state: SortState): Boolean = when {
         !state.isSorting -> false
         state.carried != null -> boxIndexAt(entity) >= 0
-        else -> relicIndexAt(entity).let { it >= 0 && it !in state.sortedSet }
+        else -> relicIndexAt(entity).let { it >= 0 && it !in state.sortedSet && (!mrMode || it == mrTarget) }
     }
 
     /** 虚拟头显用：每件遗物/箱子的方位角（yaw/pitch 度，从眼睛 0,1.6,0 出发），供广播 SCAN 打印。 */
@@ -252,9 +264,11 @@ class SortScene {
                 }
             )
         }
+        hideTemplateLeftovers(model)
         holder.addChild(model)
         root.addChild(holder)
         roomHolder = holder
+        roomModel = model
         placementPreview = PlacementPreview(holder)
         val volumes = buildList {
             fun addMesh(label: String, entity: Entity?, supportsPlacement: Boolean = false) {
@@ -308,6 +322,8 @@ class SortScene {
         spawnBoxes(holder)
         // 壳体透光：墙 / 天花板改半透明，真房间从墙后透进来（"嵌在现实里的房间"）
         shell.apply(holder, shellAlpha)
+        val thinSheets = makeLeftSheetsDoubleSided(model, holder)
+        Log.i("BREATH_", "BOX_LEFT_SHEETS culling=NONE meshes=$thinSheets")
         val touched = IntArray(1)
         countMaterials(holder, touched)
         EventLog.modelMaterials("room", touched[0])
@@ -335,6 +351,7 @@ class SortScene {
      */
     private fun onFloorLocked(placement: RoomAnchor.FloorPlacement) {
         val holder = roomHolder ?: return
+        if (mrMode) return
         val applied = anchorApplied
         if (applied && lastPlacement == placement) return
         lastPlacement = placement
@@ -461,10 +478,9 @@ class SortScene {
             def.move?.let { target ->
                 entity.getParent()?.let { parent -> tc.position = parent.convertPositionFrom(target, root) }
             }
-            val home = tc.position
-            val originalScale = tc.scaleVector
+            val parent = entity.getParent() ?: return@forEachIndexed
             entity.addPickShape(def.radius)
-            relics[i] = Relic(entity, home, originalScale, carryScaleFor(def.radius * 2f))
+            relics[i] = Relic(entity, parent, tc.position, tc.quaternion, tc.scaleVector, carryScaleFor(def.radius * 2f))
             entityToRelic[entity] = i
         }
     }
@@ -478,13 +494,14 @@ class SortScene {
         }
         val (display, at, radius) = CRYSTAL_DEFS[slot]
         model.setName("Crystal_$slot")
-        model.components.get<TransformComponent>()?.apply {
+        val transform = (model.components.get<TransformComponent>() ?: TransformComponent().also { model.components.set(it) }).apply {
             position = at
             scaleVector = Vector3(1f, 1f, 1f)
         }
-        (roomHolder ?: root).addChild(model)
+        val parent = roomHolder ?: root
+        parent.addChild(model)
         model.addPickShape(radius)
-        relics[index] = Relic(model, at, Vector3(1f, 1f, 1f), 1f)
+        relics[index] = Relic(model, parent, at, transform.quaternion, transform.scaleVector, 1f)
         entityToRelic[model] = index
         EventLog.modelMaterials(display, materialCount(model))
     }
@@ -516,6 +533,7 @@ class SortScene {
                 setEmissiveColor(BOX_COLORS[i] * 0.25f)
                 setRoughness(0.5f)
                 setMetallic(0f)
+                if (SortBoxLayout.center(i).x <= -0.93f) setCullingMode(MaterialCullingMode.NONE)
             }
             val entity = Entity().apply {
                 setName("SortBox_${box.name}")
@@ -535,6 +553,121 @@ class SortScene {
             boxToIndex[entity] = i
         }
     }
+
+    private fun makeLeftSheetsDoubleSided(entity: Entity, holder: Entity): Int {
+        val materials = entity.components.get<ModelComponent>()?.materials
+        val count = if (materials != null && materials.size > 0) {
+            val bounds = entity.getVisualBounds(holder, recursive = false)
+            if (!bounds.isEmpty() && bounds.center.x < -0.93f &&
+                minOf(bounds.size.x, bounds.size.y, bounds.size.z) <= 0.012f
+            ) {
+                var changed = false
+                for (material in materials) {
+                    when (material) {
+                        is PhysicallyBasedMaterial -> material.setCullingMode(MaterialCullingMode.NONE)
+                        is UnlitMaterial -> material.setCullingMode(MaterialCullingMode.NONE)
+                        else -> continue
+                    }
+                    changed = true
+                }
+                if (changed) 1 else 0
+            } else 0
+        } else 0
+        return count + entity.getChildren().sumOf { makeLeftSheetsDoubleSided(it, holder) }
+    }
+
+    internal fun setMrMode(enabled: Boolean): String {
+        val holder = roomHolder ?: return "loading"
+        mrMode = enabled
+        reset()
+        val transform = holder.components.get<TransformComponent>() ?: return "loading"
+        if (!enabled) {
+            furniture = FurnitureCollision(furnitureVolumes + SortBox.entries.indices.map(SortBoxLayout::bounds))
+            anchorApplied = false
+            anchor.floor?.let(::onFloorLocked) ?: resetAnchor()
+            SortBox.entries.indices.forEach { index -> setBoxPosition(index, SortBoxLayout.center(index)) }
+            return "room"
+        }
+
+        val floor = anchor.trackedFloor?.let { root.convertPositionFrom(it.position, null).y } ?: ROOM_POSITION.y
+        transform.position = Vector3(0f, floor, 0f)
+        val table = anchor.frontTable(holder)
+        mrTableCenter = table?.let { Vector3((it.min.x + it.max.x) * 0.5f, it.max.y, (it.min.z + it.max.z) * 0.5f) }
+            ?: Vector3(0f, 0f, -1.40f)
+        val floorSurface = FurnitureVolume("地板", Vector3(-3f, -0.035f, -3f), Vector3(3f, 0f, 2f), true)
+        val boxOffset = Vector3(0f, 0f, 0.40f)
+        val boxVolumes = SortBox.entries.indices.map { index ->
+            setBoxPosition(index, SortBoxLayout.center(index) + boxOffset)
+            val bounds = SortBoxLayout.bounds(index)
+            bounds.copy(min = bounds.min + boxOffset, max = bounds.max + boxOffset)
+        }
+        furniture = FurnitureCollision(listOfNotNull(floorSurface, table) + boxVolumes)
+        return if (table != null) "tracked" else "fallback"
+    }
+
+    private fun setBoxPosition(index: Int, position: Vector3) {
+        boxEntity(index)?.components?.get<TransformComponent>()?.position = position
+    }
+
+    internal fun showMrTarget(index: Int?) {
+        mrTarget = index
+        if (index == null) {
+            mrCueEntity?.enabled = false
+            return
+        }
+        val relic = relics[index] ?: return
+        val holder = roomHolder ?: return
+        val transform = relic.entity.components.get<TransformComponent>() ?: return
+        val spot = mrSearchSpot(index, mrTableCenter)
+        relic.entity.enabled = true
+        // 包围盒与实体位置都在 holder 空间：整体平移，让底面正好落在落点上
+        val bounds = relic.entity.getVisualBounds(holder)
+        val current = relic.entity.convertPositionTo(Vector3.ZERO, holder)
+        val offset = if (bounds.isEmpty()) {
+            Vector3(spot.x - current.x, spot.y - current.y, spot.z - current.z)
+        } else {
+            Vector3(
+                spot.x - bounds.center.x,
+                spot.y - bounds.min.y + 0.006f,
+                spot.z - bounds.center.z,
+            )
+        }
+        transform.position = current + offset
+        val source = relic.entity.convertPositionTo(Vector3.ZERO, null)
+        // 落位后重算：声源要落在遗物现在的视觉中心，而不是移动前的旧包围盒
+        val visual = relic.entity.getVisualBounds(holder).center
+        updateMrCueEntity(holder, visual)
+        val emitter = mrCueEntity?.convertPositionTo(Vector3.ZERO, null)
+        Log.i(
+            "BREATH_",
+            "MR_TARGET_POSITION target=$index entity=${relic.entity.getName()} " +
+                "xyz=(${source.x},${source.y},${source.z}) visual=(${visual.x},${visual.y},${visual.z}) " +
+                "emitter=(${emitter?.x},${emitter?.y},${emitter?.z})",
+        )
+    }
+
+    /** 音频侧要拿到实体所在的空间来算视觉中心。 */
+    internal fun roomHolderForAudio(): Entity? = roomHolder
+
+    /**
+     * 提示音的专用声源：挂在遗物视觉中心，而不是模型枢轴。
+     *
+     * 遗物 GLB 的枢轴普遍在模型上方（衬衫的枢轴比视觉中心高 0.5m），
+     * 直接用遗物实体发声，头转过去听到的方位就偏了。
+     */
+    private fun updateMrCueEntity(holder: Entity, visual: Vector3) {
+        val emitter = mrCueEntity ?: Entity().apply {
+            setName("MrSearchCue")
+            components.set(TransformComponent())
+            holder.addChild(this)
+            mrCueEntity = this
+        }
+        emitter.components.get<TransformComponent>()?.position = visual
+        emitter.enabled = true
+    }
+
+    /** 提示音声源实体；未找到目标时为 null 或已禁用。 */
+    internal fun mrCueSource(): Entity? = mrCueEntity?.takeIf { it.enabled }
 
     internal fun logBoxLayout() {
         val holder = roomHolder ?: return
@@ -562,9 +695,8 @@ class SortScene {
         settleDropInstant()
         carried = relic
         carriedIndex = index
-        relic.entity.components.get<TransformComponent>()?.let {
-            val s = relic.carryScale
-            it.scaleVector = Vector3(relic.originalScale.x * s, relic.originalScale.y * s, relic.originalScale.z * s)
+        relic.entity.components.get<TransformComponent>()?.let { transform ->
+            if (!mrMode) transform.scaleVector = relic.originalScale * relic.carryScale
         }
         val holder = roomHolder ?: return
         val pivot = relic.entity.convertPositionTo(Vector3.ZERO, holder)
@@ -710,20 +842,38 @@ class SortScene {
         windowLight?.enabled = true
         lampNear?.enabled = true
         lampFar?.enabled = true
-        relics.forEach { relic ->
-            val entity = relic?.entity ?: return@forEach
+        roomModel?.enabled = true
+        mrTarget = null
+        val holder = roomHolder
+        relics.filterNotNull().forEach { relic ->
+            val entity = relic.entity
+            val transform = entity.components.get<TransformComponent>() ?: return@forEach
+            if (entity.getParent() != relic.homeParent) entity.setParent(relic.homeParent)
+            transform.position = relic.home
+            transform.quaternion = relic.originalRotation
+            transform.scaleVector = relic.originalScale
             entity.enabled = true
-            entity.components.get<TransformComponent>()?.let {
-                it.position = relic.home
-                it.scaleVector = relic.originalScale
+            if (mrMode && holder != null) {
+                val scale = entity.convertScaleTo(Vector3.ONE, holder)
+                val rotation = entity.convertRotationTo(Quat.identity(), holder)
+                if (entity.getParent() != holder) entity.setParent(holder)
+                transform.quaternion = rotation
+                transform.scaleVector = scale
+                val bounds = entity.getVisualBounds(holder)
+                if (!bounds.isEmpty()) {
+                    val size = maxOf(bounds.size.x, bounds.size.y, bounds.size.z)
+                    if (size > 0.30f) transform.scaleVector = scale * (0.30f / size)
+                }
+                entity.enabled = false
             }
         }
+        roomModel?.enabled = !mrMode
     }
 
     fun syncInteraction(state: SortState) {
         val canPick = state.isSorting && state.carried == null
         relics.forEachIndexed { index, relic ->
-            relic?.entity?.setInteractable(canPick && index !in state.sortedSet)
+            relic?.entity?.setInteractable(canPick && index !in state.sortedSet && (!mrMode || index == mrTarget))
         }
         boxEntities.forEach { it.setInteractable(state.isSorting && state.carried != null) }
     }
@@ -741,6 +891,26 @@ class SortScene {
         if (entity.getName() == name) return entity
         for (child in entity.getChildren()) findNamed(child, name)?.let { return it }
         return null
+    }
+
+    /**
+     * 隐藏建模工具留下的默认体。
+     *
+     * room.glb 的场景根节点里混着一个 Blender 默认立方体 `Cube`（2×2×2 米，浅灰无贴图）。
+     * 它不是 `room` 子树的一部分，所以壳体透光改造覆盖不到它：玩家会看到一整块
+     * 灰白色方板压在真实地板上，还挡在收纳箱前面。它跟作品内容无关，直接藏掉。
+     */
+    private fun hideTemplateLeftovers(model: Entity) {
+        val hidden = mutableListOf<String>()
+        for (child in model.getChildren()) {
+            if (child.getName() in TemplateLeftovers.NODES) {
+                child.enabled = false
+                hidden += child.getName()
+            }
+        }
+        if (hidden.isNotEmpty()) {
+            Log.i("BREATH_", "TEMPLATE_LEFTOVERS hidden=$hidden")
+        }
     }
 
     private fun countMaterials(entity: Entity, into: IntArray) {

@@ -13,15 +13,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.Divider
+import com.pico.spatial.ui.design.Switch
 import com.pico.spatial.ui.design.Text
 import com.spatialfab.app.game.BreathApp
 import com.spatialfab.app.game.Phase
@@ -54,6 +57,9 @@ fun BreathGameScreen(
     onOpenAlbum: (() -> Unit)? = null,
     onPutDown: (() -> Unit)? = null,
     contactHint: String? = null,
+    mrMode: Boolean = false,
+    mrSurface: String? = null,
+    onMrModeChange: ((Boolean) -> Unit)? = null,
 ) {
     Hud(
         state = state,
@@ -69,6 +75,9 @@ fun BreathGameScreen(
         onOpenAlbum = onOpenAlbum,
         onPutDown = onPutDown,
         contactHint = contactHint,
+        mrMode = mrMode,
+        mrSurface = mrSurface,
+        onMrModeChange = onMrModeChange,
     )
 }
 
@@ -86,6 +95,9 @@ private fun Hud(
     onOpenAlbum: (() -> Unit)?,
     onPutDown: (() -> Unit)?,
     contactHint: String?,
+    mrMode: Boolean,
+    mrSurface: String?,
+    onMrModeChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -95,11 +107,26 @@ private fun Hud(
             .padding(horizontal = 28.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // 静音开关：独占最上面一行
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (onMrModeChange != null) {
+                val enabled = !state.isSorting && state.total > 0
+                Row(
+                    modifier = Modifier.height(56.dp)
+                        .background(ChipBg, RoundedCornerShape(20.dp))
+                        .toggleable(mrMode, enabled = enabled, role = Role.Switch, onValueChange = onMrModeChange)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("MR 寻物", color = if (mrMode) Gold else Dim, fontSize = 16.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Switch(checked = mrMode, onCheckedChange = null, enabled = enabled)
+                }
+                Spacer(Modifier.weight(1f))
+            }
             Row(
                 modifier = Modifier
                     .height(56.dp)
@@ -128,7 +155,12 @@ private fun Hud(
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
             Text(
-                "$audioMode · ${if (stageHud) "全沉浸" else "平面窗口"}",
+                "$audioMode · ${when {
+                    mrMode && mrSurface == "tracked" -> "MR 寻物 · 已识别桌面"
+                    mrMode -> "MR 寻物 · 未识别桌面，使用地面布局"
+                    stageHud -> "房间模式"
+                    else -> "平面窗口"
+                }}",
                 color = Dim,
                 fontSize = 14.sp,
             )
@@ -182,7 +214,7 @@ private fun Hud(
         Spacer(Modifier.height(16.dp))
 
         when (state.phase) {
-            Phase.Idle -> StartCard(onStart = onStart, onPointerTap = onPointerTap, onAimTurn = onAimTurn)
+            Phase.Idle -> StartCard(onStart = onStart, onPointerTap = onPointerTap, onAimTurn = onAimTurn, mrMode = mrMode)
             Phase.Sorting -> SortingCard(state, onPointerTap, onAimTurn, onPutDown, contactHint)
             Phase.Ended -> EndCard(state = state, onStart = onStart, onPointerTap = onPointerTap, onAimTurn = onAimTurn)
         }
@@ -193,10 +225,11 @@ private fun Hud(
 }
 
 @Composable
-private fun StartCard(onStart: () -> Unit, onPointerTap: () -> Unit, onAimTurn: (Double, Double) -> Unit) {
+private fun StartCard(onStart: () -> Unit, onPointerTap: () -> Unit, onAimTurn: (Double, Double) -> Unit, mrMode: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            "看向遗物，等它高亮后捏合拿起。\n看向留下 / 捐赠 / 回收 / 丢弃中的一个箱子，再捏合放入。\n全部装完，灯会一盏一盏熄灭。",
+            if (mrMode) "听提示音，转头寻找遗物。\n注视到暖金双环后捏合拾取，装箱后继续找下一件。"
+            else "看向遗物，等它高亮后捏合拿起。\n看向留下 / 捐赠 / 回收 / 丢弃中的一个箱子，再捏合放入。\n全部装完，灯会一盏一盏熄灭。",
             color = Color.White,
             fontSize = 20.sp,
             textAlign = TextAlign.Center,
