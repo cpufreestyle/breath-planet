@@ -8,6 +8,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 import bpy
@@ -87,9 +88,9 @@ def material(name, color, tex="", rough=.78, metal=0, emission=0):
     return m
 
 
-plaster = material('Limewashed ivory', 'fffcf7', 'plaster')
-recess = material('Cool shade inside niche', 'bbb9ae','plaster')
-trim = material('Soft-edged cornice', 'eee8dc', 'plaster')
+plaster = material('Neutral grey limewash', 'e6f1ff', 'plaster')
+recess = material('Cool shade inside niche', 'b4bcc1','plaster')
+trim = material('Soft-edged cornice', 'dee7ed', 'plaster')
 woods = [material('Oiled walnut '+str(i), c, 'walnut', .53) for i,c in enumerate(
     ['f2e5d5','f9f0e2','e6d7c5','fff9eb','f0d9bb'])]
 endwood = material('Dark walnut endgrain','b69c7d','walnut',.54)
@@ -99,7 +100,7 @@ taupe = material('Weathered fawn linen','aca399','linen')
 sage = material('Woven muted teal','7b9492','linen')
 hem = material('Throw selvedge','617a79','linen')
 rug = material('Charcoal wool rug','625c55','linen',.95)
-curtain = material('Bronze unlined curtain','efdecd','curtain',.93)
+curtain = material('Bronze unlined curtain','f1e2d3','curtain',.93)
 sheer = material('Window voile','ffebc9','linen',.92,0,.19)
 glow = material('Daylight glazing','fff1cf','',.72,0,1.6)
 black = material('Patinated bronze','51483d','',.42,.55)
@@ -251,19 +252,39 @@ box('Window light, front',(-2.73,3.98,1.49),(1.86,.04,2.96),glow)
 box('Window light, side',(-3.73,1.87,1.49),(.04,4.23,2.96),glow)
 for y in [.0,.93,1.86,2.79,3.72]:
     box('Narrow mullion',(-3.66,y,1.46),(.045,.032,2.88),shade)
-for i,(start,width,phase) in enumerate([(-3.66,.53,.5),(-3.15,.60,1.4),(-2.57,.77,2.8)]):
+def drapery(u,v,width,seed,rail,hem):
+    # Unequally spaced pinches open into broad, skewed valleys. Extra drop
+    # folds out on the sill/floor and settles against it at a wavy hem.
+    t=1-v
+    warp=.15*sin(2*pi*u+seed)+.06*sin(5*pi*u+.4*seed)
+    phase=2*pi*(width/.197)*(u+.22*warp)+seed
+    phase+=t*(1.2*sin(3.2*u+seed)+.57*sin(5.4*u-seed))
+    wave=cos(phase)+.24*cos(2*phase+.48*sin(2*pi*u))
+    lip=t**8
+    depth=(.050+.030*t+.022*sin(3.7*pi*u+seed))*wave
+    depth-=lip*(.18+.065*sin(phase*.55+seed))+.04*sin(pi*t)
+    x=width*u+t*(.055*sin(phase*.40+seed)+.058*(u-.5))+.022*lip*sin(phase)
+    z=hem+(rail-hem)*(v**1.22)+lip*(.018+.017*cos(phase)+.020*sin(2*pi*u+seed)**2)
+    return x,depth,z
+
+for i,(start,width,phase) in enumerate([(-3.66,.79,.64),(-2.85,1.08,2.75)]):
     def front_drape(u,v):
-        a=u*2*pi*max(3,round(width/.12))+phase+.27*sin(v*pi*1.3+u*4)
-        return (start+width*u+.016*sin(a+.6)*(1-v),3.67+.08*cos(a)+.021*cos(2*a)-.03*(1-v)**4,
-                .47+2.27*v+.023*sin(a)*(1-v)**5)
-    grid('Pleated bronze curtain '+str(i+1),max(50,int(width*120)),16,front_drape,curtain)
-for j,(ystart,length,mt) in enumerate([(-.21,1.03,curtain),(.82,1.56,sheer),(2.38,1.42,curtain)]):
-    grid('Window return veil '+str(j),int(length*55),12,
-         lambda u,v:(-3.55+.054*cos(2*pi*u*length/.13+.2*sin(v*5)),ystart+u*length,
-                     .12+2.6*v+.017*cos(u*40)*(1-v)**6),mt)
+        dx,dy,z=drapery(u,v,width,phase,2.755,.515)
+        settle=(1-v)**9
+        # The heavy hem lies on the bench; the last few centimetres of
+        # cloth turn towards the room instead of hanging above the glazing.
+        z=z*(1-settle)+(.5125+.002*sin(12*u+phase))*settle
+        return start+dx,3.63+dy-.125*settle,z
+    grid('Pinch pleats resting on walnut sill '+str(i+1),int(70*width),19,front_drape,curtain)
+for j,(ystart,length,mt) in enumerate([(-.21,.98,curtain),(.78,1.43,sheer),(2.22,1.57,curtain)]):
+    def side_drape(u,v):
+        along,depth,z=drapery(u,v,length,.91+j*2.05,2.75,.012)
+        return -3.56-depth,ystart+along,z
+    grid('Pooled window return '+str(j),int(length*58),19,side_drape,mt)
 box('Built-in window seat',(-2.65,3.05,.244),(1.79,.96,.47),woods[2],.025)
 box('Window seat top',(-2.65,3.05,.48),(1.82,.94,.061),woods[1],.025)
 box('Bench cushion',(-3.18,3.18,.56),(.48,.68,.10),taupe,.046)
+box('Deep window sill behind curtain',(-2.73,3.745,.247),(1.92,.48,.496),woods[2],.004)
 
 
 def spow(x,p):
@@ -290,7 +311,10 @@ def bed_surface(u,v):
     else:
         b=(v-.77)/.23*pi*.88
         w,d,h=.944+.082*sin(b),1.004+.080*sin(b),.546-.176*(1-cos(b))
-    x=.12+w*nx
+    # The duvet widens towards the nearer corners while its head stays at
+    # the narrow upholstered headboard. Only change the silhouette in X.
+    foot=(1-ny)*.5
+    x=.12+w*nx*(1+.165*foot)
     y=2.09+d*ny
     ridge=(.008*sin(15*x+2.6*sin(2.3*y))+.005*sin(19*y-4*x)+.005*cos(9*x+5*y))
     gather=.011*sin(19*a+1.3*sin(7*a))*(.35+.65*cos(4*a+1)**2)
@@ -348,13 +372,13 @@ def throw_point(u,v):
     x+=math.copysign(.105*sin(spill*pi/2),f)
     y=1.52+.405*v+.016*sin(3.2*f+.6)+.009*sin(8*f+v*3)
     z=.611+.007*sin(9*f+3*v)+.004*sin(22*f-v)-.101*spill**1.9+.012*math.exp(-((v-.91)/.085)**2)
-    return (x,y,z)
+    return (.12+(x-.12)*(1+.165*(3.09-y)/2.0),y,z)
 
 grid('Loose sage throw',68,18,throw_point,sage)
 for v in [.026,.047,.947]:
     grid('Woven edge stripe',68,2,lambda u,t:tuple(Vector(throw_point(u,v+t*.007))+Vector((0,0,.0015))),hem)
-for i in range(76):
-    p=Vector(throw_point(i/75,0))
+for i in range(52):
+    p=Vector(throw_point(i/51,0))
     tube('Short throw fringe',[p,p+Vector((.001,-.014,-.001)),p+Vector((.004*sin(i),-.027,-.003))],.0017,sage,4)
 
 group('05 · Warm grey relief over headboard')
@@ -453,25 +477,36 @@ sunwash=material('Transmitted late morning light','ffe4b7','',.93,0,.36)
 sunwash['surface']='sunwash'
 def sun_opacity(p):
     x,y,z=p
-    axis=-1.73+.70*(1.9-y)+.69*z
-    across=x-axis
-    fade=max(0,min(1,(y+.52)/.92))*max(0,min(1,(3.64-y)/.2))
-    bands=.59*math.exp(-abs((across+.20)/.114)**3)+.32*math.exp(-abs((across-.24)/.051)**3)
-    return min(.68,(bands+.055*math.exp(-(across/.40)**2))*fade)
+    # A single interrupted shaft. Its projection follows the same direction
+    # on sill, apron and floor. Reflected illumination spreads up the wall.
+    if abs(y-3.453)<.001:
+        return .24*math.exp(-((x+1.72)/1.15)**2-((z-1.34)/1.09)**2)
+    axis=2.15+.36*(x+2.78)+.77*z
+    across=y-axis
+    shadow=.48+.52*min(1,abs((across-.135)/.031))
+    shaft=.62*math.exp(-abs((across+.012)/.153)**3)*shadow
+    fringe=.10*math.exp(-((across+.22)/.125)**2)
+    reach=min(1,max(0,(-.98-x)/.55))
+    return (shaft+fringe)*reach
 
 def sun_decal(name,us,vs,point):
     o=grid(name,us,vs,point,sunwash,False)
     col=o.data.color_attributes.new(name='Window transmittance',type='BYTE_COLOR',domain='POINT')
     for i,v in enumerate(o.data.vertices):
-        col.data[i].color=(1,1,1,sun_opacity(v.co))
+        col.data[i].color=(*sun_color(v.co),sun_opacity(v.co))
     o.visible_shadow=False
-sun_decal('Window shafts across floor',70,24,lambda u,v:(-3.64+2.25*u,-.40+3.02*v,.001))
+def sun_color(p):
+    return (.95,.96,1.) if abs(p.y-3.453)<.001 else (1.,.85,.64)
+sun_decal('Window shafts across floor',40,36,lambda u,v:(-3.64+2.39*u,1.55+1.65*v,.001))
 sun_decal('Window shafts on bench seat',48,9,lambda u,v:(-3.55+1.80*u,2.59+.91*v,.5113))
 sun_decal('Window shafts on bench apron',48,8,lambda u,v:(-3.54+1.78*u,2.568,.012+.490*v))
 sun_decal('Window shaft touching platform',28,23,lambda u,v:(-1.31+.62*u,.14+3.17*v,.2031))
+sun_decal('Sill bounce on headwall',16,13,lambda u,v:(-1.775+2.90*u,3.453,.127+2.55*v))
 sn=sunwash.node_tree
-sn.links.new(sn.nodes.new('ShaderNodeVertexColor').outputs['Alpha'],sn.nodes.get('Principled BSDF').inputs['Alpha'])
-next(n for n in sn.nodes if n.type=='VERTEX_COLOR').layer_name='Window transmittance'
+glass_light=sn.nodes.new('ShaderNodeVertexColor')
+glass_light.layer_name='Window transmittance'
+sn.links.new(glass_light.outputs['Alpha'],sn.nodes.get('Principled BSDF').inputs['Alpha'])
+sn.links.new(glass_light.outputs['Color'],sn.nodes.get('Principled BSDF').inputs['Base Color'])
 
 
 def physical_uv(o):
@@ -481,7 +516,7 @@ def physical_uv(o):
     typ=mat["surface"]
     scale={'linen':(.43,.43),'plaster':(1.76,1.76),'walnut':(1.68,.56),'curtain':(.57,.6)}.get(typ,(1.,1.))
     m=o.matrix_world
-    shift=(rng.uniform(0,1),rng.uniform(0,1))
+    shift=(.34,.16) if o.name=='Deep window sill behind curtain' else (rng.uniform(0,1),rng.uniform(0,1))
     for poly in geo.polygons:
         normal=m.to_3x3() @ poly.normal
         a=max(range(3),key=lambda i:abs(normal[i]))
@@ -520,9 +555,9 @@ def area(name, pos, target, energy, size, color):
     o.rotation_euler=(Vector(target)-Vector(pos)).to_track_quat('-Z','Y').to_euler()
 
 
-area('Warm west window',(-3.4,1.15,2.1),(.2,2.8,.9),300,2.55,(1,.88,.72))
+area('Warm west window',(-3.4,1.15,2.1),(.2,2.8,.9),355,2.35,(1,.91,.81))
 area('Soft daylight through sheer',(-2.73,3.38,2.0),(-.3,1.7,.5),78,1.42,(1,.88,.73))
-area('Bounce from open entry',(.0,-2.76,1.86),(.3,3.15,1.30),162,4.0,(.90,.94,1))
+area('Bounce from open entry',(.0,-2.76,1.86),(.3,3.15,1.30),114,4.0,(.91,.95,1))
 area('Diffused sunlight on floor',(-3.28,1.13,1.76),(-1.88,.94,.0),58,.52,(1,.83,.65))
 sc.world=bpy.data.worlds.new('Daylight exterior')
 sc.world.use_nodes=True
@@ -578,6 +613,22 @@ def hemisphere_visibility(pos,n):
         if hit[0] is not None:
             blocked+=(1-hit[3]/1.05)**1.5
     return 1-.68*blocked/8
+
+
+# Integrate the finite left window over its four quadrants. BVH rays keep
+# the surrounding furniture, cove and shelf reveals in the lighting bake.
+window_samples=[Vector((-3.35,y,z)) for y in (.52,2.13) for z in (1.03,2.44)]
+def window_irradiance(pos,n):
+    total=0.
+    origin=pos+n*.013
+    for window in window_samples:
+        ray=window-origin
+        distance=ray.length
+        inner=ray/distance
+        projected=max(0.,n.dot(inner))*max(0.,-inner.x)
+        if projected and tree.ray_cast(origin,inner,distance-.035)[0] is None:
+            total+=projected/(distance*distance+.8)
+    return min(1.2,3.1*total)
 
 
 def export_corners(geometry, coords, ns, subdivide):
@@ -642,17 +693,25 @@ for o in objects:
             b['normals'].append(n)
             b['uv'].append(tuple(uv))
             if key=='sunwash':
-                b['color'].append((1.,.81,.50,sun_opacity(pos)))
+                b['color'].append((*sun_color(pos),sun_opacity(pos)))
                 continue
             sample=tuple(round(c*22) for c in pos)+tuple(round(c*8) for c in n)
             if sample not in ao_cache:
-                ao_cache[sample]=hemisphere_visibility(pos,n)
-            ao=ao_cache[sample]
+                ao_cache[sample]=(hemisphere_visibility(pos,n),window_irradiance(pos,n))
+            ao,window=ao_cache[sample]
             if key=='linen':
                 ao=.50+.50*ao
             if o.name.startswith(('Overlapping gesso','Woven art ground')):
                 ao=1.
             val=indirect(pos,n)*ao
+            if key=='plaster':
+                # Keep the window shoulder light and the depth of the room
+                # neutral grey. The sill bounce is shared with the floor pass.
+                val*=.67+.87*window
+            elif key=='curtain':
+                val*=.91+.10*window+.12*max(0,-n.y)
+            else:
+                val*=.92+.28*window
             b['color'].append(tuple(min(1.,c*val) for c in mat["tint"])+(1.,))
         b['faces'].append(face)
     bpy.data.meshes.remove(me)
@@ -696,8 +755,8 @@ bpy.ops.export_scene.gltf(filepath=str(unpacked),export_format='GLB',use_selecti
     export_vertex_color='ACTIVE',export_attributes=False,export_extras=False,export_image_format='AUTO')
 packer=shutil.which('gltfpack')
 pack_command=[packer] if packer else [shutil.which('npm.cmd') or 'npm','exec','--yes','--package=gltfpack@1.3.0','--','gltfpack']
-subprocess.run(pack_command+['-i',str(unpacked),'-o',str(tmp),'-cc','-ce','ext','-km','-si','0.56',
-                             '-se','0.003','-vp','16','-vt','14'],check=True)
+subprocess.run(pack_command+['-i',str(unpacked),'-o',str(tmp),'-cc','-ce','ext','-km','-si','0.48',
+                             '-se','0.0035','-vp','15','-vt','13','-vc','7'],check=True)
 raw=tmp.read_bytes()
 doc=json.loads(raw[20:20+struct.unpack_from('<I',raw,12)[0]])
 prims=[p for m in doc['meshes'] for p in m['primitives']]
@@ -717,6 +776,8 @@ for poly in sunmesh.polygons:
         for i in poly.loop_indices:
             alphas.append(layer.data[i if layer.domain=='CORNER' else sunmesh.loops[i].vertex_index].color[3])
 assert min(alphas)==0 and .42<max(alphas)<.75 and len(set(round(a*255) for a in alphas))>35
+deflate_bytes=len(zlib.compress(raw,6))-6
+assert len(raw)<=878312 and deflate_bytes<=726573, (len(raw),deflate_bytes)
 tmp.replace(GLB)
 unpacked.unlink()
 manifest={'source':'art/blender/Seated-bedroom.blend','gltf':'xr/creation/nature/seated-room.glb',
@@ -724,6 +785,6 @@ manifest={'source':'art/blender/Seated-bedroom.blend','gltf':'xr/creation/nature
     'sourceMeshObjects':len(objects),'triangleCount':tris,'reimportedTriangleCount':rt,
     'materialBatches':len(prims),'embeddedImages':len(doc['images']),
     'sunwashAlphaRange':[min(alphas),max(alphas)],'extensionsRequired':doc.get('extensionsRequired',[]),
-    'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}
+    'bytes':len(raw),'deflate6Bytes':deflate_bytes,'sha256':hashlib.sha256(raw).hexdigest()}
 (QA/'asset.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
 print(json.dumps(manifest))
