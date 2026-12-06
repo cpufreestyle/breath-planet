@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 
 assets = Path("android/vr/src/main/assets").resolve()
 qa = Path("qa/bedroom")
-qa.mkdir(exist_ok=True)
+qa.mkdir(parents=True, exist_ok=True)
 class Assets(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(assets), **kwargs)
