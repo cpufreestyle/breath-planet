@@ -97,3 +97,38 @@ test("open palm requires downward travel over time and respects cooldown",()=>{
   assert.equal(f.record.palms,1);sample(220,.86);sample(280,.8);assert.equal(f.record.palms,1);
   f.blocked.add(f.hand);sample(2000,1);sample(2110,1);sample(2180,.92);assert.equal(f.record.palms,1);
 });
+
+test("system pinch works without exposed joints and sticks to its own ray",()=>{
+  const f=fixture(),intent={...f.intent,hand:f.hand.hand},e=f.event(intent);
+  f.frame.session.inputSources=[f.left,f.gaze,intent];f.tick(0);
+  assert(f.input.selectStart(e,f.space));
+  assert.deepEqual([f.record.aim,f.record.origin,f.record.grip],["transient-pointer",4,14]);
+  f.input.consumesSelect(e);f.input.selectEnd(e,f.space);
+  f.poses.delete(intent.gripSpace);
+  assert(f.input.selectStart(e,f.space));assert.equal(f.record.grip,4);
+  f.input.remove(intent);
+  assert.deepEqual(f.record.ends,[false,true]);
+  f.poses.delete(intent.targetRaySpace);
+  assert.equal(f.input.selectStart(e,f.space),false);
+});
+
+test("another hand's transient intent cannot redirect a controller trigger",()=>{
+  const f=fixture();f.frame.session.inputSources=[f.intent,f.left];f.tick(0);
+  assert(f.input.selectStart(f.event(f.left),f.space));
+  assert.deepEqual([f.record.aim,f.record.origin],["controller",1]);
+  f.input.remove(f.intent);assert.deepEqual(f.record.ends,[]);
+  f.input.remove(f.left);assert.deepEqual(f.record.ends,[true]);
+  f.frame.session.inputSources=[f.right];f.tick(16);
+  assert(f.input.selectStart(f.event(f.right),f.space));assert.equal(f.record.origin,2);
+});
+
+test("a tracked grip cannot jump to a ray when the grip pose drops out",()=>{
+  const f=fixture(),e=f.event(f.right);f.tick(0);
+  assert(f.input.selectStart(e,f.space));assert.equal(f.record.grip,12);
+  f.poses.delete(f.right.gripSpace);f.tick(70);
+  assert.equal(f.record.grip,12);assert.deepEqual(f.record.ends,[]);
+  f.poses.set(f.right.gripSpace,transform(13));f.tick(120);assert.equal(f.record.grip,13);
+  f.poses.delete(f.right.gripSpace);f.tick(280);assert.deepEqual(f.record.ends,[true]);
+  f.poses.set(f.right.gripSpace,transform(13));f.poses.delete(f.right.targetRaySpace);
+  assert.equal(f.input.selectStart(e,f.space),false);
+});

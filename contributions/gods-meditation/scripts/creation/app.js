@@ -136,7 +136,7 @@ function draw(){
  if(!db)return;
  actions=mainActions();
  const titles={home:"创世海湾",worlds:"我的世界",draft:seeds[seed],place:"把城放在这里",city:world?.seed,port:"海湾码头",door:names[house],room:rooms[room].name,edit:rooms[room].surface,preview:"预览改变",growth:room==="leaf"?"雨后的花槽":"亮窗旁的街角",quiet:"在窗边坐一会儿",themes:"图案与声音",media:kind==="music"?"试听配乐":"试挂纹样"};
- const hints={home:"为雨里的城市留一盏灯。",worlds:"选一座城，回到上次留下的街区。",draft:"先看街区，再决定在哪里落下它。",place:"窗口内确认即可建城，空间模式下朝向落点并按扳机。",city:"点一栋楼，或从码头出发。拖动可绕城观察。",door:"从门牌选房间；建筑改动可撤销。",room:"点桌上的物件，或在座位上坐下。",edit:"先预览，确认后世界才会改变。",growth:"从窗前望过去，居民停在亮起的街角。",quiet:chosenLandscape==="room"?"留在房间里，随时可以再选一处风景。":"目的地 · "+landscapes[chosenLandscape]+"。坐稳后环顾四周，或选择另一处风景。",preview:preview?.command?.type==="remove"?"移除物件会同步移除关联的街灯或植株。":"确认将保存当前预览；取消可还原。",media:candidate.startsWith("builtin:")?"正在预览随包候选。":"正在预览外部生成素材。",port:"原版世界保留游乐设施、事件与音效；返回可继续创世。"};
+ const hints={home:"为雨里的城市留一盏灯。",worlds:"选一座城，回到上次留下的街区。",draft:"先看街区，再决定在哪里落下它。",place:"窗口内确认即可建城，空间模式下朝向落点并按扳机。",city:"点一栋楼，或从码头出发。拖动可绕城观察。",door:"从门牌选房间；建筑改动可撤销。",room:"拖动环顾卧室，点窗榻编辑物件，或在床边坐下。",edit:"先预览，确认后世界才会改变。",growth:"从窗前望过去，居民停在亮起的街角。",quiet:chosenLandscape==="room"?"留在房间里，随时可以再选一处风景。":"目的地 · "+landscapes[chosenLandscape]+"。坐稳后环顾四周，或选择另一处风景。",preview:preview?.command?.type==="remove"?"移除物件会同步移除关联的街灯或植株。":"确认将保存当前预览；取消可还原。",media:candidate.startsWith("builtin:")?"正在预览随包候选。":"正在预览外部生成素材。",port:"原版世界保留游乐设施、事件与音效；返回可继续创世。"};
  if(screen==="growth"&&room==="leaf")hints.growth="看雨水沿花槽流过，新叶在相邻位置展开。";
  note("path",world?world.seed+" / "+(inRoom()?names[house]:"海湾街区"):"猫岛 · 梦幻海湾");note("title",titles[screen]||"");note("hint",hints[screen]||"");
  renderActions();

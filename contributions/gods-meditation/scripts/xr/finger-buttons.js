@@ -3,7 +3,8 @@ import {Vector3} from "three";
 // All court buttons are children of the tabletop anchor, parallel to its XY plane.
 // Require a fingertip approach from in front, then release before another press.
 export function createFingerButtons(){
- const tip=new Vector3(),thumb=new Vector3(),hands=new WeakMap();
+ const tip=new Vector3(),thumb=new Vector3();
+ let hands=new WeakMap();
  function sample(source,frame,space,stage,controls,now){
    if(!source.hand||!frame.getJointPose)return;
    const get=name=>{
@@ -25,5 +26,6 @@ export function createFingerButtons(){
    if(z>.008||track.ready!==button||now<track.until)return;
    track.ready=null;track.until=now+380;button.action();
  }
- return {sample,consumed:(source,now)=>now<(hands.get(source)?.until??0)};
+ return {sample,consumed:(source,now)=>now<(hands.get(source)?.until??0),
+   remove:source=>hands.delete(source),reset(){hands=new WeakMap()}};
 }

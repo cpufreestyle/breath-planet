@@ -1,4 +1,5 @@
 import * as T from "three";
+import {makeFireworkParticles} from "./firework-particles.js";
 import {woodlineTree} from "./woodline.js";
 import {groundGrain,bankRadius,tidalBank,stoneGeometry,surfaceGrain} from "./terrain-surface.js";
 import {headlands} from "./coastal-landscape.js";
@@ -99,27 +100,12 @@ export function makeNightScene(theme,preparedGrain){
    batch(geo(woodlineTree(true,735,[0x414641,0x1e3638,0x354d4a])),basic(0xffffff,{vertexColors:true,side:T.DoubleSide}),pines);
  }
  if(theme==="fireworks"){
-   const directions=[],seeds=[],origins=[],tints=[],tails=[];
-   const centres=[[-4,9,-18],[7,12,-23],[-13,11,-21],[12,11,15]];
-   const colours=[0xffbd5f,0x6ce4d8,0xe99fde,0xa6d28b];
-   function spark(k,dir,tail,brightness){const c=new T.Color(colours[k]);directions.push(...dir);origins.push(...centres[k]);seeds.push(k*4.3,brightness);tints.push(c.r,c.g,c.b);tails.push(tail)}
-   for(let k=0;k<4;k++){
-     spark(k,[0,0,0],-1,1);
-     for(let i=0;i<96;i++){
-       const a=random()*6.28,z=random()*2-1,r=Math.sqrt(1-z*z),dir=[Math.cos(a)*r,z,Math.sin(a)*r],brightness=random();
-       for(let j=0;j<8;j++)spark(k,dir,j,brightness);
-     }
-   }
-   const g=geo(new T.BufferGeometry());g.setAttribute("position",new T.Float32BufferAttribute(directions,3));g.setAttribute("origin",new T.Float32BufferAttribute(origins,3));g.setAttribute("timing",new T.Float32BufferAttribute(seeds,2));g.setAttribute("tint",new T.Float32BufferAttribute(tints,3));g.setAttribute("tail",new T.Float32BufferAttribute(tails,1));
-   const m=mat(new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{t:{value:0}},
-     vertexShader:`attribute vec3 origin,tint;attribute vec2 timing;attribute float tail;uniform float t;varying vec3 shade;varying float alpha;
-     void main(){float age=mod(t+timing.x,19.);float trailAge=max(0.,age-max(tail,0.)*.12);float u=clamp(trailAge/7.,0.,1.);float r=4.9*(1.-exp(-u*2.5));vec3 p=origin+position*r;p.y-=u*u*2.;
-     alpha=smoothstep(.0,1.1,age)*(1.-smoothstep(4.,7.,age))*(.78+.15*timing.y)*(1.-max(tail,0.)*.09);shade=tint;
-     if(tail<0.){p=origin;alpha=smoothstep(0.,.8,age)*(1.-smoothstep(1.2,3.,age))*.8;shade=mix(tint,vec3(1.,.94,.76),.6);}
-     vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;gl_PointSize=tail<0.?9.:clamp((tail<.5?125.:85.)/max(1.,-mv.z),2.,6.);}`,
-     fragmentShader:`varying vec3 shade;varying float alpha;void main(){float glow=1.-smoothstep(.08,.5,length(gl_PointCoord-.5));gl_FragColor=vec4(shade,alpha*glow);}`
-   }));const sparks=new T.Points(g,m);sparks.frustumCulled=false;root.add(sparks);ticks.push(t=>m.uniforms.t.value=t);
+   const particles=makeFireworkParticles(geo,mat);
+   root.add(...particles.layers);
+   ticks.push(particles.update);
    // A scatter of low harbour lights follows the natural headland silhouette.
+   // Keep their original layout when the independent firework seed changes.
+   seed=455706921;
    const harbourLights=[];
    for(const bearing of [-.95,.24,1.6,3.3,4.6])for(let j=0;j<6;j++){
      const a=bearing+random()*.15,r=21+random()*1.4;

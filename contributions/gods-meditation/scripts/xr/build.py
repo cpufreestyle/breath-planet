@@ -23,6 +23,12 @@ for name in ("cat-city","starlight"):
         marker="],linkedBattle=featuredBattles.find("
         assert html.count(marker)==1
         html=html.replace(marker,"],spatialCatalogue=(window.catIslandCatalogue={events:featuredBattles,buildings:BUILDING_LABELS,interiors:[...INTERIOR_ROLES]}),linkedBattle=featuredBattles.find(")
+        # PICO's pre-immersive browser can pause window RAF while the page
+        # remains visible. A startup yield must not gate creation of the XR session.
+        for callback in ("y","i"):
+            wait=f"await new Promise({callback}=>requestAnimationFrame({callback}))"
+            assert html.count(wait)==1
+            html=html.replace(wait,f"await new Promise({callback}=>window.islandBootFrame({callback}))")
         js=next(raw.glob("*.js"))
         city_js=js.read_text("utf8")
         # Expose the same actors and building meshes used by the original game.
@@ -50,7 +56,27 @@ for name in ("cat-city","starlight"):
         ]:
             assert js.count(before)==1, "Unexpected original park actor layout"
             js=js.replace(before,after)
+        # Forward the original ignition, reset and simulation step to the tabletop host.
+        for before, after in [
+            ("function S(tt){let{x:st", "function S(tt){window.parkFireworks?.burst(tt);let{x:st"),
+            ("function F(tt){s=0,o=0,r=0,a=11632162", "function F(tt){window.parkFireworks?.clear();s=0,o=0,r=0,a=11632162"),
+            ("Q(st,rt,nt);let ot=null,Z=0", "window.parkFireworks?.step(J);Q(st,rt,nt);let ot=null,Z=0"),
+        ]:
+            assert js.count(before) == 1, "Unexpected original park firework layout"
+            js = js.replace(before, after)
         enc=base64.b64encode(gzip.compress(hook(js).encode(),mtime=0)).decode()
         count=len(chunks); parts=iter(enc[i*len(enc)//count:(i+1)*len(enc)//count] for i in range(count))
         html=re.sub(pat,lambda _:f'window.starlightLoading.append("{next(parts)}",{len(enc)})',html)
-    (out/"index.html").write_text(add_bridge(html),"utf8")
+    if name=="cat-city":
+        # Let the island's first instructions paint while its renderer downloads.
+        # Keep the bridge ahead of all original game scripts and RAF hooks.
+        head='''<head><link rel="preload" as="script" href="/xr/bridge.js">
+<script>if(new URLSearchParams(location.search).get("entry")==="island")document.documentElement.dataset.islandBoot=""</script>
+<style>#island-lesson{display:none}html[data-island-boot],html[data-island-boot] body{background:transparent!important}
+html[data-island-boot] body>:not(script):not(#island-lesson):not(#enter-spatial){visibility:hidden}
+html[data-island-boot] #island-lesson:not([hidden]){display:block;visibility:visible!important;position:fixed;z-index:2147483645;inset:auto 5% auto;top:28%;margin:0;text-align:center;color:#ffefd3;font:600 clamp(18px,3vmin,28px)/1.55 system-ui,sans-serif;text-shadow:0 1px 5px #10262a,0 1px 2px #10262a;pointer-events:none}</style>'''
+        lesson='<p id="island-lesson" role="status">猫岛正在展开<br>看向桌面或地板，准备捏合放置</p>'
+        html=html.replace("<head>",head,1).replace("<body>","<body>"+lesson+'<script src="/xr/bridge.js"></script>',1)
+    else:
+        html=add_bridge(html)
+    (out/"index.html").write_text(html,"utf8")

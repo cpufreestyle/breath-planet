@@ -7,7 +7,7 @@ export function* prepareDestination(renderer,camera,scene,destination,room,gate,
  stage.matrixWorldAutoUpdate=false;
  const entries=[];
  function add(node,role){
-   if(node.material&&!nodes.has(node)){nodes.add(node);entries.push([node,role])}
+   if(node.material&&!node.userData.bedroomHit&&!nodes.has(node)){nodes.add(node);entries.push([node,role])}
  }
  destination?.traverse(node=>add(node,"destination"));
  room?.traverse(node=>add(node,"room"));

@@ -36,8 +36,8 @@ export function makeScenery(invalidate){
    }
    box(h,0x78604c,0,.095,.182,.078,.19,.018);hit(h,"house:"+id);
  }
- function streetLight(x,z,color){
-   cyl(group,0x5e665d,x,.15,z,.014,.3,.014);ball(group,color,x,.31,z,.067,.075,.067);
+ function streetLight(x,z,color,parent=group){
+   cyl(parent,0x5e665d,x,.15,z,.014,.3,.014);ball(parent,color,x,.31,z,.067,.075,.067);
  }
  function harbour(scene,growing,seed){
    const warm=seed==="秋日铜声",morning=seed==="海湾晨光";
@@ -59,24 +59,42 @@ export function makeScenery(invalidate){
    person=new T.Group();group.add(person);cyl(person,0xb57c5f,0,.04,0,.032,.08,.032);ball(person,0xf1cfab,0,.098,0,.04,.04,.04);
    person.position.set(-.81,0,.27);previewWalk=!!growing||scene.street;
  }
- let artMaterial;
+ let artMaterial,fixture,artwork;
+ function bedroom(enabled){
+   if(!fixture)return;
+   if(enabled)fixture.removeFromParent();else group.add(fixture);
+   if(artwork){
+     artwork.position.set(...(enabled?[-2.5/3.5,.51/3.5,-2.96/3.5]:[-.12,.35,-.18]));
+     artwork.scale.setScalar(enabled?.48:1);
+   }
+   for(const node of targets){
+     if(node.userData.bedroomHit)node.layers.set(enabled?0:1);
+     else if(!node.userData.artHit)node.layers.set(enabled?1:0);
+   }
+ }
  function interior(id,room,scene){
+   fixture=new T.Group();group.add(fixture);
    const idx=id==="leaf"?2:id==="bell"?1:0,col=facades[idx];
-   box(group,0x796657,0,-.025,0,1.72,.08,1.16);
-   for(let i=0;i<15;i++)box(group,i%2?0xcdad87:0xc5a27e,-.80+i*.114,.023,0,.11,.023,1.14);
-   box(group,col,-.82,.38,0,.06,.72,1.16);
-   for(const [x,width] of [[-.63,.33],[.63,.33]])box(group,col,x,.38,-.53,width,.72,.06);
-   box(group,col,0,.14,-.53,.99,.24,.06);box(group,col,0,.68,-.53,1,.13,.06);
-   for(let i=0;i<5;i++)box(group,0x705948,-.46+i*.23,.45,-.53,.016,.38,.065);
-   box(group,0x705948,0,.42,-.53,.99,.018,.065);box(group,0xdfcba8,0,.265,-.50,1.04,.031,.16);
-   windowMesh=box(group,0x94b2a9,0,.45,-.59,.98,.34,.012);
-   if(scene.street)streetLight(.28,-.565,tones[(scene.rooms.lamp.style||1)-1]);
-   const table=new T.Group();group.add(table);box(table,0xb18762,-.12,.32,-.18,.74,.046,.38);
+   box(fixture,0x796657,0,-.025,0,1.72,.08,1.16);
+   for(let i=0;i<15;i++)box(fixture,i%2?0xcdad87:0xc5a27e,-.80+i*.114,.023,0,.11,.023,1.14);
+   box(fixture,col,-.82,.38,0,.06,.72,1.16);
+   for(const [x,width] of [[-.63,.33],[.63,.33]])box(fixture,col,x,.38,-.53,width,.72,.06);
+   box(fixture,col,0,.14,-.53,.99,.24,.06);box(fixture,col,0,.68,-.53,1,.13,.06);
+   for(let i=0;i<5;i++)box(fixture,0x705948,-.46+i*.23,.45,-.53,.016,.38,.065);
+   box(fixture,0x705948,0,.42,-.53,.99,.018,.065);box(fixture,0xdfcba8,0,.265,-.50,1.04,.031,.16);
+   windowMesh=box(fixture,0x94b2a9,0,.45,-.59,.98,.34,.012);
+   if(scene.street)streetLight(.28,-.565,tones[(scene.rooms.lamp.style||1)-1],fixture);
+   const table=new T.Group();fixture.add(table);box(table,0xb18762,-.12,.32,-.18,.74,.046,.38);
    for(const x of [-.42,.17])for(const z of [-.32,-.035])box(table,0x86654c,x,.17,z,.032,.32,.032);
    hit(table,"object");
-   const chair=new T.Group();group.add(chair);cyl(chair,0x9d7351,.36,.16,.22,.25,.11,.25);cyl(chair,0x685443,.36,.075,.22,.12,.15,.12);hit(chair,"sit");
+   const chair=new T.Group();fixture.add(chair);cyl(chair,0x9d7351,.36,.16,.22,.25,.11,.25);cyl(chair,0x685443,.36,.075,.22,.12,.15,.12);hit(chair,"sit");
+   // The bench and bed remain selectable before the user creates an object.
+   for(const [key,x,y,z,w,h,d] of [["object",-2.65,.46,-3.03,1.78,.28,.92],["sit",.12,.38,-2.04,1.94,.52,2.26]]){
+     const pick=box(group,0,x/3.5,y/3.5,z/3.5,w/3.5,h/3.5,d/3.5);
+     pick.visible=false;pick.userData.bedroomHit=true;pick.layers.set(1);hit(pick,key);
+   }
    if(!room.style)return;
-   const o=new T.Group();group.add(o);o.position.set(-.12,.35,-.18);o.rotation.y=room.turn*Math.PI/4;
+   const o=new T.Group();artwork=o;group.add(o);o.position.set(-.12,.35,-.18);o.rotation.y=room.turn*Math.PI/4;
    const hue=room.image.startsWith("builtin:")?Number(room.image.at(-1)):room.style-1,c=tones[hue];
    let art;
    if(id==="lamp"){
@@ -89,10 +107,10 @@ export function makeScenery(invalidate){
      box(o,0x6a5143,0,.20,0,.025,.40,.025);box(o,0xad8b61,0,.40,0,.4,.023,.024);
      for(let i=0;i<3;i++){const x=-.15+i*.15;box(o,0xa58d71,x,.36,0,.006,.08,.006);art=cyl(o,c,x,.24,0,.041,.16+i*.036,.041)}
    }else{box(o,0x79604b,0,.18,0,.42,.35,.034);art=box(o,c,0,.18,.022,.37,.30,.012)}
-   artMaterial=material(c).clone();art.material=artMaterial;hit(o,"object");
+   artMaterial=material(c).clone();art.material=artMaterial;hit(o,"object");o.traverse(node=>node.userData.artHit=true);
  }
- return {group,targets,animated:()=>!!person&&previewWalk,show(scene,roomId,growing,seed){
-   group.clear();targets.length=0;person=null;windowMesh=null;
+ return {group,targets,bedroom,animated:()=>!!person&&previewWalk,show(scene,roomId,growing,seed){
+   group.clear();targets.length=0;person=null;windowMesh=null;fixture=null;artwork=null;
    artMaterial?.dispose();artMaterial=null;
    if(roomId)interior(roomId,scene.rooms[roomId],scene);else harbour(scene,growing,seed)
  },texture(tex){if(artMaterial){artMaterial.map=tex;artMaterial.color.set(0xffffff);artMaterial.needsUpdate=true}},

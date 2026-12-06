@@ -14,6 +14,16 @@ function sourceKind(source){
  return source.hand?"hand":"controller";
 }
 
+// An OS intent belongs to one selection. A continuous gaze source may aim
+// either hand. Never use a second hand's transient intent to aim the first.
+export function systemAimSource(frame,ref,source){
+ if(source?.targetRayMode==="transient-pointer")return source;
+ for(const candidate of frame.session.inputSources){
+   if(candidate.targetRayMode==="gaze"&&pose(frame,candidate.targetRaySpace,ref))return candidate;
+ }
+ return null;
+}
+
 // All coordinates are in the session's reference space. The borrowed Ray and
 // Vector3 arguments are valid only during their callback. No gaze history is kept.
 export function createDivineInput({aim,begin,move,end,palm,blocked=()=>false}){
@@ -21,6 +31,7 @@ export function createDivineInput({aim,begin,move,end,palm,blocked=()=>false}){
  const hands=new Map(),events=new WeakMap(),controllerMotion=new WeakMap();
  const motionDirection=new Vector3();
  let holder=null,nativeOwner=null,confirmed=false,aimSource=null,pointerHand=null;
+ let motionSpace=null;
  let enabled=false,hasHead=false,lastTime=0,lastGood=0,palmReadyAt=0;
  function setRay(out,t){
    out.origin.copy(t.position);out.direction.set(0,0,-1).applyQuaternion(t.orientation).normalize();
@@ -52,13 +63,9 @@ export function createDivineInput({aim,begin,move,end,palm,blocked=()=>false}){
    const sources=frame.session.inputSources;
    // An OS gaze-pinch intent is already targeted at its selected item. A
    // separate gaze source can instead aim a conventional tracked hand's pinch.
-   let selected=preferred?.targetRayMode==="transient-pointer"?preferred:null;
+   let selected=systemAimSource(frame,ref,preferred);
    let position=selected&&pose(frame,selected.targetRaySpace,ref);
-   if(!position)for(const s of sources){
-     if(s.targetRayMode!=="gaze"&&s.targetRayMode!=="transient-pointer")continue;
-     const t=pose(frame,s.targetRaySpace,ref);
-     if(t){selected=s;position=t;break}
-   }
+   if(preferred?.targetRayMode==="transient-pointer"&&!position)return null;
    if(!position&&preferred){selected=preferred;position=pose(frame,preferred.targetRaySpace,ref)}
    if(!position&&!preferred)for(const s of sources){
      const t=pose(frame,s.targetRaySpace,ref);
@@ -66,19 +73,26 @@ export function createDivineInput({aim,begin,move,end,palm,blocked=()=>false}){
    }
    aimSource=position?selected:null;
    if(position){setRay(ray,position);return sourceKind(selected)}
+   if(preferred?.targetRayMode==="tracked-pointer"&&!preferred.hand)return null;
    if(hasHead){ray.copy(headRay);return "head"}
    return null;
  }
- function gripPoint(frame,ref,source){
-   if(source.hand){
+ function gripPoint(frame,ref,source,continuing=false){
+   if(source.hand&&(!continuing||motionSpace==="joints")){
      const a=joint(frame,ref,source,"thumb-tip"),b=joint(frame,ref,source,"index-finger-tip");
-     if(a&&b)return handPoint.copy(a).lerp(b,.5);
-     return null;
+     if(a&&b){motionSpace="joints";return handPoint.copy(a).lerp(b,.5)}
+     // An OS selection can expose a hand object while withholding joint poses.
+     // It still carries its own grip/ray. A skeletal pinch must keep both tips.
+     if(continuing||source.targetRayMode!=="transient-pointer")return null;
    }
-   const grip=pose(frame,source.gripSpace,ref);
-   if(grip)return handPoint.copy(grip.position);
+   if(!continuing||motionSpace==="grip"){
+     const grip=pose(frame,source.gripSpace,ref);
+     if(grip){motionSpace="grip";return handPoint.copy(grip.position)}
+     if(continuing)return null;
+   }
    const target=pose(frame,source.targetRaySpace,ref);
    if(!target)return null;
+   motionSpace="ray";
    return handPoint.set(0,0,-.35).applyQuaternion(target.orientation).add(target.position);
  }
  function start(frame,ref,source,time){
@@ -90,7 +104,7 @@ export function createDivineInput({aim,begin,move,end,palm,blocked=()=>false}){
  }
  function finish(cancelled){
    if(!holder)return;
-   holder=nativeOwner=null;confirmed=false;
+   holder=nativeOwner=motionSpace=null;confirmed=false;
    end(cancelled);
  }
  function cancel(){
@@ -160,7 +174,7 @@ export function createDivineInput({aim,begin,move,end,palm,blocked=()=>false}){
      let present=false;
      for(const source of sources){
        if(source===holder)present=true;
-       if(source.hand)sampleHand(frame,ref,source,time);
+       if(source.hand&&source.targetRayMode==="tracked-pointer")sampleHand(frame,ref,source,time);
      }
      for(const source of hands.keys()){
        let found=false;for(const item of sources)if(item===source){found=true;break}
@@ -169,7 +183,7 @@ export function createDivineInput({aim,begin,move,end,palm,blocked=()=>false}){
      if(holder){
        // A source may have acquired the hold inside sampleHand above.
        if(!present)for(const s of sources)if(s===holder){present=true;break}
-       const point=present&&gripPoint(frame,ref,holder);
+       const point=present&&gripPoint(frame,ref,holder,true);
        if(point){lastGood=time;move(point)}
        else if(!present||time-lastGood>trackingGrace)finish(true);
      }else{
@@ -188,7 +202,7 @@ export function createDivineInput({aim,begin,move,end,palm,blocked=()=>false}){
    selectEnd(event,ref){
      const source=event.inputSource;
      if(holder===source){
-       const point=gripPoint(event.frame,ref,source);
+       const point=gripPoint(event.frame,ref,source,true);
        if(point&&confirmed)move(point);
        // A normal XR release dispatches select before selectend. Losing a
        // system gesture can dispatch selectend alone, even with a valid pose.
@@ -199,6 +213,11 @@ export function createDivineInput({aim,begin,move,end,palm,blocked=()=>false}){
    consumesSelect(event){
      if(holder===event.inputSource)confirmed=true;
      return events.get(event.inputSource)===true;
+   },
+   remove(source){
+     if(holder===source)finish(true);
+     hands.delete(source);events.delete(source);controllerMotion.delete(source);
+     if(pointerHand===source)pointerHand=null;
    },
    cancel
  };

@@ -20,4 +20,7 @@ test("direct poke needs an open hand, approach and withdrawal before a second ac
  for(let i=0;i<5;i++)point(.002);
  assert.equal(calls,1);point(.045);point(-.003);assert.equal(calls,2);
  mesh.visible=false;point(.05);point(.001);assert.equal(calls,2);
+ mesh.visible=true;point(.04);hit.reset();point(.003);assert.equal(calls,2);
+ point(.04);hit.remove(source);point(.003);assert.equal(calls,2);
+ point(.04);point(.003);assert.equal(calls,3);
 });

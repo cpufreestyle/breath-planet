@@ -9,9 +9,14 @@ export async function loadBakedRoom(signal){
  if(!response.ok)throw Error("Room bundle "+response.status);
  const bytes=await response.arrayBuffer();
  const {scene}=await loader.parseAsync(bytes,new URL(".",response.url).href);
- if(signal.aborted){release(scene);signal.throwIfAborted()}
+ if(signal.aborted){releaseModel(scene);signal.throwIfAborted()}
  scene.traverse(o=>{
-   if(o.material?.userData.drawState)Object.assign(o.material,o.material.userData.drawState);
+   for(const mat of [].concat(o.material??[])){
+     if(mat.userData.drawState)Object.assign(mat,mat.userData.drawState);
+     // The bedroom depth prepass already selects the nearest face throughout
+     // the MR fade. Three can submit double-sided furniture in a single pass.
+     if(!mat.transparent)mat.forceSinglePass=true;
+   }
  });
  return scene;
 }
@@ -39,7 +44,7 @@ function dressDistantTrees(base,leafMap){
  });
 }
 
-function release(tree){
+export function releaseModel(tree){
  const geometry=new Set(),materials=new Set();
  tree.removeFromParent();
  tree.traverse(node=>{
@@ -68,14 +73,14 @@ export function withAtelier(base,theme,invalidate){
      const bytes=await response.arrayBuffer();
      if(disposed||state!=="loading")return;
      const result=await loader.parseAsync(bytes,new URL(".",response.url).href);
-     if(disposed||state!=="loading"){release(result.scene);return}
+     if(disposed||state!=="loading"){releaseModel(result.scene);return}
      model=result.scene;
      const materials=new Set();
      model.traverse(node=>{for(const mat of [].concat(node.material||[]))materials.add(mat)});
      const propSurface=[...materials].find(m=>m.name==="Glade_PropSurface");
      const textured=[...materials].filter(m=>m.name.startsWith("Boughs ")||m.name.startsWith("Grove bark ")||m.name==="Glade_Canopy"||m.name==="Glade_Bark");
      if(!propSurface?.map||!propSurface.normalMap||!propSurface.roughnessMap||textured.some(m=>!m.map)){
-       release(model);model=null;throw Error("Incomplete landscape surface atlas")
+       releaseModel(model);model=null;throw Error("Incomplete landscape surface atlas")
      }
      if(theme==="forest")updateLight=lightForest(model,base.root);
      else{
@@ -95,5 +100,5 @@ export function withAtelier(base,theme,invalidate){
  return {root:base.root,get ready(){return base.ready&&state!=="loading"},get error(){return base.error},
    get detail(){return state},
    update(t,bg,visible){base.update(t,bg,visible);if(model)model.visible=visible;if(visible&&updateLight)updateLight(t)},
-   dispose(){disposed=true;clearTimeout(timer);controller.abort();if(model)release(model);base.dispose()}};
+   dispose(){disposed=true;clearTimeout(timer);controller.abort();if(model)releaseModel(model);base.dispose()}};
 }

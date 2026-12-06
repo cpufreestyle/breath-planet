@@ -1,5 +1,6 @@
 import {BoxGeometry, Box3, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, Vector3} from "three";
 import {GLTFLoader} from "three/examples/jsm/loaders/GLTFLoader.js";
+import {parkFireworks} from "./park-fireworks.js";
 
 export function parkActions(doc,inspect){
  const el=id=>doc.getElementById(id);
@@ -124,16 +125,23 @@ export function parkHarbor(stage,state,changeMenu,cityScene){
    for(const m of [].concat(o.material||[]))disposables.add(m);
  });for(const item of disposables)item.dispose();disposables.clear()}
  // This is the user's Dream Bay funfair model at the entrance to the full park.
- new GLTFLoader().load("/xr/creation/park-island.glb",({scene:model})=>{
+ let previewFrames=0,previewRequested=false;
+ function requestPreview(){
+   previewRequested=true;
+   new GLTFLoader().load("/xr/creation/park-island.glb",({scene:model})=>{
    if(disposed){releasePreview(model);return}
    const bounds=new Box3().setFromObject(model),center=bounds.getCenter(new Vector3()),size=bounds.getSize(new Vector3());
    const k=.72/Math.max(size.x,size.z);
    model.scale.setScalar(k);model.position.set(1.59-center.x*k,-bounds.min.y*k,-.45-center.z*k);
    preview=model;preview.visible=!visiting;harbor.add(model);
- },undefined,()=>{});
+   },undefined,()=>{});
+ }
  function close(){
+   if(loading){frame?.remove();frame=null;live=null}
    inspect(null);visiting=false;loading=false;if(preview)preview.visible=true;
    const doc=frame?.contentDocument;
+   if(doc?.getElementById("app")?.classList.contains("showing"))doc.getElementById("show-exit")?.click();
+   frame?.contentWindow?.parkFireworks?.clear();
    if(doc?.getElementById("sound")?.getAttribute("aria-pressed")==="true")doc.getElementById("sound").click();
    changeMenu(null);state.parkHarbor="anchored";
  }
@@ -149,6 +157,8 @@ export function parkHarbor(stage,state,changeMenu,cityScene){
  }
  function tick(time){
    tide.value=time*.001;coast.tick();
+   // Give placement and passthrough the first three presented frames.
+   if(!previewRequested&&!visiting&&!loading&&++previewFrames>3)requestPreview();
    if(!loading&&!visiting)return;
    live=frame?.contentWindow?.parkPierRuntime;
    live?.tick(frame.contentWindow.performance.now());
@@ -165,6 +175,7 @@ export function parkHarbor(stage,state,changeMenu,cityScene){
      const matrixType=Object.getPrototypeOf(live.scene.matrixWorld);
      if(!matrixType.determinantAffine)Object.defineProperty(matrixType,"determinantAffine",{value:Matrix4.prototype.determinantAffine});
      coast.park(live.scene);coast.tick();
+     frame.contentWindow.parkFireworks ??= parkFireworks(live.scene);
      actors.clear();
      live.scene.traverse(node=>{
        const kind=node.userData.parkActor;
@@ -184,10 +195,11 @@ export function parkHarbor(stage,state,changeMenu,cityScene){
    if(visiting)state.parkTime=Math.round((time-elapsed)/1000);
  }
  return {open,tick,get visiting(){return visiting},get loading(){return loading},
+   get audible(){return frame?.contentDocument?.getElementById("sound")?.getAttribute("aria-pressed")==="true"},
    sound(){frame?.contentDocument?.getElementById("sound")?.click()},
    attach(){if(visiting&&live?.scene){park.add(live.scene);return live.scene}},
    detach(scene){if(scene){park.remove(scene);scene.updateMatrixWorld(true)}},
    scale(k){harbor.scale.setScalar(k)},
-   dispose(){disposed=true;coast.dispose();inspect(null);harbor.removeFromParent();frame?.remove();waterGeo.dispose();waterMat.dispose();if(preview)releasePreview(preview);box.dispose();for(const m of materials)m.dispose()}
+   dispose(){disposed=true;coast.dispose();inspect(null);harbor.removeFromParent();frame?.contentWindow?.parkFireworks?.dispose();frame?.remove();waterGeo.dispose();waterMat.dispose();if(preview)releasePreview(preview);box.dispose();for(const m of materials)m.dispose()}
  };
 }

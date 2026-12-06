@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 const threeModule:string="three";
-const {BoxGeometry,Group,Mesh,MeshBasicMaterial,Scene}=await import(threeModule);
+const {BoxGeometry,Group,Mesh,MeshBasicMaterial,Scene,Vector3,Matrix4}=await import(threeModule);
 const {createDivineWorld}=await import(new URL("../scripts/xr/divine-world.js",import.meta.url).href);
 
 function fixture(){
@@ -73,4 +73,36 @@ test("undo, cancellation, lost targets and session exit clear the current trial"
     assert.equal(world.status.trial,null);assert.ok(world.startTrial("bell","clock"));
   }finally{dispose()}
   assert.equal(scene.getObjectByName("divine-session-effects"),undefined);
+});
+
+test("palm and court verdicts stage colored bursts and clear pending particles on withdrawal",()=>{
+  const {world,scene,person,frame,dispose}=fixture();
+  try{
+    const batch=scene.getObjectByName("divine-action-particles");
+    const aim=()=>world.aim(new Vector3(-12,16,10),new Vector3(0,-11,-14).normalize(),"palm");
+    assert.ok(aim());
+    assert.ok(world.cast("palm"));
+    frame(100);assert.equal(batch.count,24);
+    frame(102);assert.ok(batch.count>=65);
+    frame(100);assert.ok(batch.count>=100);
+    assert.ok(world.undo());assert.equal(batch.count,0);
+    frame(100);assert.equal(batch.count,0);
+    for(let i=0;i<8;i++){assert.ok(aim());assert.ok(world.cast("palm"))}
+    frame(310);assert.ok(batch.count>=100&&batch.count<=128);
+    world.reset();frame(400);assert.equal(batch.count,0);
+
+    for(const verdict of ["press","pardon"]){
+      assert.ok(world.startTrial("orbit","courier"));
+      for(let i=0;i<10;i++)frame();
+      assert.ok(world.decideTrial(verdict));
+      frame(100);assert.equal(batch.count,20);
+      frame(210);assert.ok(batch.count>50);
+      assert.ok(batch.instanceColor.getX(0)>0);
+      const matrix=new Matrix4();
+      batch.getMatrixAt(0,matrix);
+      assert.ok(new Vector3().setFromMatrixPosition(matrix).distanceTo(person.position)<8);
+      frame(1300);assert.equal(batch.count,0);
+      assert.ok(world.cancelTrial());frame(200);assert.equal(batch.count,0);
+    }
+  }finally{dispose()}
 });

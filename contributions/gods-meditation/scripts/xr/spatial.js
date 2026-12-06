@@ -3,12 +3,14 @@ import {Scene,Group,PerspectiveCamera,Vector3,Matrix4,Quaternion,CanvasTexture,M
 import {cityProgram} from "./city-program.js";
 import {parkHarbor,parkActions} from "./park-harbor.js";
 import {createSurround,surroundControl} from "./surround.js";
-import {createDivineInput} from "./divine-input.js";
+import {createDivineInput,systemAimSource} from "./divine-input.js";
+import {bindSpatialSelection} from "./selection.js";
 import {createDivineWorld} from "./divine-world.js";
 import {divineMenu,cases} from "./divine-menu.js";
 import {createDivineSteward} from "./divine-steward.js";
 import {openStewardSetup} from "./steward-setup.js";
 import {createFingerButtons} from "./finger-buttons.js";
+import {islandLesson} from "./island-lesson.js";
 const city=location.pathname.includes("cat-city"), scale=city?.010:.009;
 const embeddedPark=!city&&new URLSearchParams(location.search).get("harbor")==="1";
 // Three's attribute uploader tests typed arrays with instanceof. The original
@@ -18,6 +20,11 @@ if(embeddedPark&&window.parent!==window){
  for(const type of ["Float32Array","Float64Array","Int8Array","Uint8Array","Uint8ClampedArray","Int16Array","Uint16Array","Int32Array","Uint32Array"])window[type]=parent[type];
 }
 let harbor=null,changeMenu=null;
+let lesson=null;
+function bootLesson(message){
+ const node=document.getElementById("island-lesson");
+ if(node){node.hidden=!message;if(message)node.textContent=message}
+}
 let playMenu=null,powers=null,playInput=null,tool="grab",aimKind="",notice="",noticeUntil=0;
 let feedbackRevision=0,feedbackUntil=0;
 const capturedInputs=new WeakMap();
@@ -32,7 +39,7 @@ let take=-1,grabDistance=0;
 const gripStart=new Vector3();
 const verdictStart=new Vector3(),verdictMove=new Vector3();
 let drawingVerdict=false,pageEpoch=0,steward=null,draft="",recognition=null,stewardEpoch=0,nextCase=0;
-let fingerButtons=null,resumeDesk=false;
+let fingerButtons=null,selection=null,resumeDesk=false;
 let currentHearing="",hearingSince=0;
 let servantState={reply:"仆人候命。可以问案情，也可以交给我办。",source:"offline",action:null,executed:false,busy:false};
 const caseNames={wind:"逆风送信",orbit:"失重听证",bell:"钟楼还债"};
@@ -55,6 +62,7 @@ document.addEventListener("DOMContentLoaded",()=>document.body.append(entry));
 let source,renderer,session,anchor,space,stage,model,camera,pose,reset,placing=true,opening=false;
 const controls=[];
 let anchorOffset=null;
+let anchorLostAt=null;
 let panorama=null;
 const panoramaOrigin=new Vector3(0,.39,1.2);
 let hitSource=null,placementEpoch=0,autoRequested=false;
@@ -62,10 +70,21 @@ const anchorPose=new Matrix4(), resolvedPose=new Matrix4(), unit=new Vector3(1,1
 const callbacks=new Map();
 const raf=window.requestAnimationFrame.bind(window),cancel=window.cancelAnimationFrame.bind(window);
 let nextId=0;
+// PICO can expose a visible page before it starts delivering window RAF.
+// End this timer fallback as soon as the first city scene is captured.
+window.islandBootFrame=fn=>{
+ if(!islandEntry||source){raf(fn);return}
+ let complete=false;
+ const run=t=>{if(!complete){complete=true;clearTimeout(timeout);cancel(id);fn(t)}};
+ const id=raf(run),timeout=setTimeout(()=>run(performance.now()),120);
+};
 window.worldRAF=fn=>{
  const id=++nextId;
  const item={fn,native:0}; callbacks.set(id,item);
- if(!session&&!embeddedPark)item.native=raf(t=>{if(callbacks.delete(id))fn(t)});
+ if(!session&&!embeddedPark){
+   const run=t=>{if(callbacks.delete(id))fn(t)};
+   if(islandEntry&&!source)window.islandBootFrame(run);else item.native=raf(run);
+ }
  return id;
 };
 window.worldCancel=id=>{const item=callbacks.get(id);if(item){cancel(item.native);callbacks.delete(id)}};
@@ -82,6 +101,7 @@ window.meditationCapture=(r,s)=>{
  if(!s?.isScene || !s.children.some(o=>o.isGroup)||s.children.length<3)return;
  if(!source||s.children.length>source.scene.children.length){
    source={scene:s,renderer:r};entry.disabled=false;
+   if(islandEntry&&!autoRequested)bootLesson("猫岛已就绪 · 准备进入空间");
    if(islandEntry&&!autoRequested){autoRequested=true;queueMicrotask(begin)}
  }
  return embeddedPark;
@@ -187,10 +207,11 @@ async function lock(frame){
    }catch{/* local-floor keeps the pose fixed for this session. */}
  }
 }
-function unlock(){placementEpoch++;anchor?.delete();anchor=null;anchorOffset=null;placing=true;state.anchor=false;state.locked=false}
+function unlock(){selection?.update(false);placementEpoch++;anchor?.delete();anchor=null;anchorLostAt=null;anchorOffset=null;placing=true;state.anchor=false;state.locked=false}
 const pointer=new Raycaster(), aimRotation=new Quaternion();
 const intersections=[], targets=[];
 function pointedControl(frame,input){
+ if(islandEntry)input=systemAimSource(frame,space,input)??input;
  const ray=frame.getPose(input.targetRaySpace,space);
  if(!ray)return;
  const t=ray.transform;
@@ -218,8 +239,10 @@ function select(event){
    capturedInputs.delete(event.inputSource);return;
  }
  if(!space||!state.frames)return;
- if(anchor&&!event.frame.getPose(anchor.anchorSpace,space))return;
- if(placing){lock(event.frame);return}
+ if(placing){
+   if(event.frame.getPose(event.inputSource.targetRaySpace,space))lock(event.frame);
+   return;
+ }
  const target=pointedControl(event.frame,event.inputSource);
  controls.find(({mesh})=>mesh===target)?.action();
 }
@@ -373,7 +396,7 @@ function divineControls(){
        if(!target||!powers.startTrial(tool,target.id))return false;
        pulse(input);return true;
      }
-     if(tool==="palm"&&input?.hand)return false;
+     if(tool==="palm"&&input?.hand&&input.targetRayMode==="tracked-pointer")return false;
      if(tool!=="grab")return cast(ray,input);
      if(!worldTarget(ray)||!powers.grab(point))return false;
      gripStart.copy(point);grabDistance=0;pulse(input);return true;
@@ -413,6 +436,9 @@ function playEvent(event,start){
  }finally{model.remove(s);s.updateMatrixWorld(true)}
 }
 function cleanup(){
+ selection?.dispose();selection=null;
+ lesson?.dispose();lesson=null;
+ bootLesson("看向桌面或地板，准备重新放置猫岛");
  fingerButtons=null;
  pageEpoch++;stewardEpoch++;stopListening();steward?.cancel();servantState.busy=false;
  stopPlay();playMenu?.dispose();powers?.dispose();
@@ -441,9 +467,10 @@ async function begin(){
   renderer.outputColorSpace=source.renderer.outputColorSpace;
   renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType("local-floor");renderer.xr.setFramebufferScaleFactor(.8);
   await renderer.xr.setSession(session);space=renderer.xr.getReferenceSpace();
+  const viewer=await session.requestReferenceSpace("viewer");
   if(islandEntry&&session.requestHitTestSource){
     const owner=session;
-    owner.requestReferenceSpace("viewer").then(viewer=>owner.requestHitTestSource({space:viewer,entityTypes:["plane"]})).then(source=>{
+    owner.requestHitTestSource({space:viewer,entityTypes:["plane"]}).then(source=>{
       if(session===owner)hitSource=source;else source?.cancel()
     }).catch(()=>{});
   }
@@ -455,12 +482,13 @@ async function begin(){
   panorama=createSurround(world,mode==="immersive-ar");
   const panoramaButton=surroundControl(mode==="immersive-ar");
   stage.add(panoramaButton.mesh);panoramaButton.mesh.scale.setScalar(.62);panoramaButton.mesh.position.set(.36,.12,.28);
-  controls.push({mesh:panoramaButton.mesh,action:()=>panoramaButton.rename(panorama.toggle())});
+  const audible=()=>harbor?.visiting?harbor.audible:document.querySelector(city?"#street3-audio":"#sound")?.getAttribute("aria-pressed")==="true";
+  controls.push({mesh:panoramaButton.mesh,action:()=>panoramaButton.rename(panorama.toggle(audible()))});
   const placementLabel=label("捏合或按扳机放置",-.36,unlock);
   label("场景大小",0,()=>{model.scale.setScalar(model.scale.x>scale*1.01?scale:scale*2.5);state.scale=model.scale.x;harbor?.scale(model.scale.x/scale)});
   controls.at(-1).mesh.position.y-=.077;
   label(city?"城市事件":"烟花演出",-.12,()=>action(city?"#street3-random-battle-btn":document.querySelector("#app.showing")?"#show-exit":"#show-button"));
-  label("声音",.12,()=>harbor?.visiting?harbor.sound():action(city?"#street3-audio":"#sound"));
+  label("声音",.12,()=>{if(harbor?.visiting)harbor.sound();else action(city?"#street3-audio":"#sound");if(!audible())panorama.silence()});
   label("退出空间",.36,()=>session.end());
   changeMenu=programMenu();
   let crossing;
@@ -471,28 +499,33 @@ async function begin(){
   }
   if(islandEntry)harbor=parkHarbor(stage,state,items=>changeMenu?.(items),source.scene);
   if(islandEntry)divineControls();
+  if(islandEntry)lesson=islandLesson(stage);
   targets.push(...controls.map(({mesh})=>mesh));
-  reset=()=>{if(!anchor)unlock()};space.addEventListener("reset",reset);
-  session.addEventListener("select",select);
-  if(islandEntry){
-    session.addEventListener("selectstart",e=>playEvent(e,true));
-    session.addEventListener("selectend",e=>playEvent(e,false));
-    session.addEventListener("visibilitychange",()=>{if(session?.visibilityState!=="visible")stopPlay()});
-  }
+  selection=bindSpatialSelection(session,{
+    tracked:frame=>!!frame.getPose(viewer,space)&&(!anchor||!!frame.getPose(anchor.anchorSpace,space)),
+    start:event=>playEvent(event,true),select,end:event=>playEvent(event,false),
+    interrupt(){fingerButtons?.reset();stopPlay()},
+    remove(input){fingerButtons?.remove(input);playInput?.remove(input);capturedInputs.delete(input)}
+  });
+  reset=()=>{selection.update(false);if(!anchor)unlock()};space.addEventListener("reset",reset);
   entry.hidden=true;entry.disabled=false;
+  bootLesson("");
   renderer.setAnimationLoop((time,frame)=>{
    if(!frame)return;
-   const view=frame.getViewerPose(space);if(!view){if(playMenu?.opened)stopPlay();return}
+   const view=frame.getViewerPose(space);if(!view){selection.update(false);return}
    stepCallbacks(time);
    harbor?.tick(time);
+   lesson?.update(time,state.locked,state.parkHarbor,playMenu?.opened);
    if(crossing&&crossing.last!==state.parkHarbor){crossing.last=state.parkHarbor;crossing.rename(harbor.visiting?"回到猫岛":harbor.loading?"取消渡海":state.parkHarbor==="retry"?"重试渡海":"渡海去幻想乐园")}
    if(placing)enterPose(frame,space);
    const prompt=state.locked?"重新放置":islandEntry?(state.placement==="surface"?"确认平面位置":"确认地板位置"):"捏合或按扳机放置";
    if(state.lastPrompt!==prompt){placementLabel.rename(prompt);state.lastPrompt=prompt}state.lastLocked=state.locked;
-   if(anchor){const a=frame.getPose(anchor.anchorSpace,space);if(!a){if(playMenu?.opened)stopPlay();return}
+   if(anchor){const a=frame.getPose(anchor.anchorSpace,space);if(!a){selection.update(false);anchorLostAt??=time;if(time-anchorLostAt>=1200)unlock();return}
+    anchorLostAt=null;
     anchorPose.fromArray(a.transform.matrix);
     if(!anchorOffset){stage.updateMatrix();anchorOffset=anchorPose.clone().invert().multiply(stage.matrix)}
     resolvedPose.multiplyMatrices(anchorPose,anchorOffset).decompose(stage.position,stage.quaternion,unit)}
+   selection.update(true);
    if(resumeDesk&&playMenu&&state.locked){
      resumeDesk=false;setPlay(true);visitPage("steward");
      if(draft)reply("口谕已备好，点「交给仆人」传令。");
@@ -515,7 +548,7 @@ async function begin(){
      if(powers&&(playMenu.opened||powers.status.active)){
        s.updateWorldMatrix(true,false);
        powers.frame(time);
-       playInput.update(frame,space,time,playMenu.opened,view);
+       playInput.update(frame,space,time,playMenu.opened&&state.locked,view);
        const data=powers.status;
        state.divine={...data,open:playMenu.opened,mode:tool,input:aimKind,take,page:playMenu.page,steward:servantState};
        const device=inputNames[aimKind]??"";
@@ -552,7 +585,7 @@ async function begin(){
    state.frames++;state.skyAlpha=mode==="immersive-ar"?0:1;state.orientation=stage.quaternion.toArray();state.position=stage.position.toArray();state.eye=[view.transform.position.x,view.transform.position.y,view.transform.position.z];
   });
  }catch(e){
-  if(session)await session.end().catch(()=>{});entry.textContent="重试 · "+e.message;entry.disabled=false;entry.hidden=false;
+  if(session)await session.end().catch(()=>{});bootLesson("空间尚未开启 · 可点下方按钮重试");entry.textContent="重试 · "+e.message;entry.disabled=false;entry.hidden=false;
  }finally{opening=false}
 }
 entry.onclick=begin;

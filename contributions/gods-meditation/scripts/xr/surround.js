@@ -88,8 +88,10 @@ export function createSurround(scene,passthrough){
  const sky=new Mesh(skyGeo,skyMaterial);sky.frustumCulled=false;sky.renderOrder=-10000;sky.visible=false;scene.add(sky);
  const sound=transitionSound();
  let full=false,travel=0,mix=0,last=null;
- function toggle(){
-   full=!full;sound.play(full,transitionMs*Math.abs(Number(full)-travel)/1000);return full;
+ function toggle(audible=true){
+   full=!full;
+   if(audible)sound.play(full,transitionMs*Math.abs(Number(full)-travel)/1000);else sound.close();
+   return full;
  }
  function tick(time,anchor,center,visible=true){
    const dt=last===null?0:Math.max(0,Math.min(90,time-last));last=time;

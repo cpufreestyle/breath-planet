@@ -1,5 +1,5 @@
 import * as T from "three";
-import {withAtelier,loadBakedRoom} from "./atelier.js";
+import {withAtelier,loadBakedRoom,releaseModel} from "./atelier.js";
 import {makeNature} from "./nature.js";
 import {prepareRoomDetail} from "./room-detail.js";
 
@@ -84,7 +84,7 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
  }
  function endVoyage(){voyage?.scene.dispose();voyage=null}
  function resetCut(){roomCut=false;cutScene=null;gate.update(0,0)}
- let roomDetail=null,building=null,preparationRequested=false,queued=false;
+ let roomDetail=null,depthShell=null,building=null,preview=false;
  // A just-seated player always has four walls and a roof, even if detail is still preparing.
  const shellGeometry=new T.BoxGeometry(),shellMaterial=new T.MeshStandardMaterial({color:0xd6c5a7,roughness:1});
  const simpleShell=new T.Group();shell.add(simpleShell);
@@ -95,25 +95,25 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
  const draftTextures=new Set();
  function cancelRoomRequest(){roomRequest?.abort();roomRequest=null}
  function prepareStep(){
-   if(roomDetail||!preparationRequested||document.hidden)return;
+   if(roomDetail||!active||document.hidden)return;
    if(finishingRoom){
      const {detail,work}=finishingRoom;
      if(!work.next().done)return;
      finishingRoom=null;attachRoom(detail);return;
    }
-   const selected=pending??theme;
-   if(active&&!held&&mode&&(selected==="camp"||selected==="fireworks")&&!bakeFailed){
+   if(!bakeFailed){
      if(!roomRequest){
        const controller=new AbortController();roomRequest=controller;
-       const timeout=setTimeout(()=>{bakeFailed=true;controller.abort()},4000);
+       const timeout=setTimeout(()=>{if(roomRequest===controller){bakeFailed=true;controller.abort();invalidate()}},12000);
        loadBakedRoom(controller.signal).then(detail=>{
+         if(controller.signal.aborted||roomRequest!==controller){releaseModel(detail);return}
          detail.userData.roomSource="baked";
          building?.return();building=null;
          for(const texture of draftTextures)texture.dispose();draftTextures.clear();
          finishingRoom={detail,work:prepareDestination(renderer,camera,scene,null,detail,gate,roomMaterials,true)};
          invalidate();
-       }).catch(()=>{if(!controller.signal.aborted)bakeFailed=true}).finally(()=>{
-         clearTimeout(timeout);if(roomRequest===controller)roomRequest=null;
+       }).catch(()=>{if(roomRequest===controller)bakeFailed=true}).finally(()=>{
+         clearTimeout(timeout);if(roomRequest===controller){roomRequest=null;invalidate()}
        });
      }
      return;
@@ -136,16 +136,23 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
  function attachRoom(detail){
    draftTextures.clear();
    roomDetail=detail;shell.remove(simpleShell);shell.add(roomDetail);
-   shellGeometry.dispose();shellMaterial.dispose();roomMaterials.delete(shellMaterial);
-   if(active){bindMaterials();roomAlpha(opacity);invalidate()}
- }
- function warmRoom(wanted=true){
-   preparationRequested=wanted;
-   if(!wanted||queued||roomDetail||document.hidden)return;
-   queued=true;
-   // Ordinary room rendering stays demand-driven while preparation takes short idle slices.
-   const next=()=>{queued=false;if(!active)prepareStep();if(!active&&preparationRequested&&!roomDetail)warmRoom()};
-   if(globalThis.requestIdleCallback)requestIdleCallback(next,{timeout:80});else setTimeout(next,16)
+   if(detail.userData.roomSource==="baked"){
+     // XR passthrough needs the alpha of the nearest surface. Material-sorted
+     // transparent batches alone also blend the far wall through the mattress.
+     depthShell=detail.clone(true);
+     const bySide=new Map(),overlays=[];
+     depthShell.traverse(node=>{
+       if(!node.isMesh)return;
+       if(node.material.transparent){overlays.push(node);return}
+       const side=node.material.side;
+       if(!bySide.has(side))bySide.set(side,new T.MeshBasicMaterial({side,colorWrite:false,depthWrite:true}));
+       node.material=bySide.get(side);node.userData.roomDepth=true;node.renderOrder=-100;
+     });
+     // Light shafts and sheer overlays must never occlude their receiving surfaces.
+     for(const node of overlays)node.removeFromParent();
+     depthShell.visible=false;shell.add(depthShell);
+   }
+   if(active){refreshArt();invalidate()}
  }
  let active=false,aligned=false,theme="shore",pending=null,elapsed=0,level=0,opacity=.4,bg=0,phase="outside",held=false,holdUntilRoom=false,environment=null,prevTime=null,mode=null;
  let desiredAudio=false,suspended=false,roomMaterials=new Map(),origin=null,tracking=true;
@@ -159,6 +166,7 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
  function bindMaterials(){
    lastRoomOpacity=null;
    for(const group of [shell,art.group])group.traverse(obj=>{
+     if(obj.userData.roomDepth||obj.userData.bedroomHit)return;
      for(const mat of [].concat(obj.material||[]))if(!roomMaterials.has(mat))roomMaterials.set(mat,{opacity:mat.opacity,transparent:mat.transparent,depthWrite:mat.depthWrite});
    });
    if(roomCut)gate.assign(room,-1);
@@ -167,6 +175,7 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
    if(lastRoomOpacity===a)return;
    lastRoomOpacity=a;
    room.visible=a>.001;
+   if(depthShell)depthShell.visible=room.visible&&a<.999;
    for(const [mat,original] of roomMaterials){
      mat.opacity=original.opacity*a;const blend=a<.999||original.transparent;
      if(blend!==mat.transparent){mat.transparent=blend;mat.depthWrite=blend?false:original.depthWrite;mat.needsUpdate=true}
@@ -179,23 +188,40 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
  }
  function stageMatrix(stage){return stageNow.compose(stage.position,stage.quaternion,unit)}
  function updatePlace(view,stage,locked){
-   if(!aligned)setPlace(view.transform.position,view.transform.orientation);
+   if(!aligned||(!locked&&anchored))setPlace(view.transform.position,view.transform.orientation);
    if(locked){
      if(!anchored){root.updateMatrix();basis.copy(stageMatrix(stage)).invert().multiply(root.matrix);anchored=true}
      worldPose.multiplyMatrices(stageMatrix(stage),basis).decompose(root.position,root.quaternion,temp);
    }else anchored=false;
  }
- function refreshArt(){if(!active)return;room.add(art.group);bindMaterials();roomAlpha(opacity)}
+ function refreshArt(){if(!active)return;art.bedroom(roomDetail?.userData.roomSource==="baked");room.add(art.group);bindMaterials();roomAlpha(opacity)}
  function resetClock(){prevTime=null}
- function start(xrMode){
-   preparationRequested=true;closing=null;
+ function start(xrMode,previewOnly=false){
+   preview=previewOnly;closing=null;
    active=true;aligned=false;anchored=false;root.visible=true;mode=xrMode;elapsed=0;level=0;bg=0;opacity=.4;phase="room";prevTime=null;held=false;holdUntilRoom=false;pending=null;
+   if(preview){held=true;opacity=xrMode==="immersive-ar"?.4:1;phase="preview"}
    if(!xrMode)setPlace(eye,new T.Quaternion());refreshArt();mix(theme,0,false);invalidate()
  }
- function stop(stage){
-   cancelRoomRequest();
+ function stop(stage,unload=false){
+   // Sitting down, standing up and opening XR keep the same room. Only
+   // crossing its door cancels a pending download, decode or GPU warmup.
+   if(unload){
+     cancelRoomRequest();
+     if(finishingRoom){finishingRoom.work.return();releaseModel(finishingRoom.detail);finishingRoom=null}
+     building?.return();building=null;
+     for(const texture of draftTextures)texture.dispose();
+     draftTextures.clear();bakeFailed=false;
+   }
    clearStory();
    endVoyage();resetCut();active=false;root.visible=false;stage.add(art.group);restoreMaterials();environment?.dispose();environment=null;
+   if(unload&&roomDetail){
+     if(depthShell){
+       const mats=new Set();
+       depthShell.traverse(node=>{if(node.material)mats.add(node.material)});
+       depthShell.removeFromParent();mats.forEach(mat=>mat.dispose());depthShell=null;
+     }
+     releaseModel(roomDetail);roomDetail=null;shell.add(simpleShell);
+   }
    theme="shore";pending=null;phase="outside";level=0;bg=0;held=false;aligned=false;anchored=false;prevTime=null;mix(theme,0,false)
    notifyStory();
  }
@@ -228,7 +254,7 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
    tracking=canTrack;root.visible=canTrack;
    if(!canTrack||suspended){resetClock();mix(theme,0,false);notifyStory();return}
    const dt=prevTime===null?0:Math.max(0,Math.min(1,(t-prevTime)/1000));prevTime=t;
-   prepareStep();elapsed+=dt;
+   prepareStep();if(preview)return;elapsed+=dt;
    // Hold inside the complete room while the chosen environment loads or fails.
    if(environment&&!environment.ready&&elapsed>13)elapsed=13;
    // Only transitions begun during enclosure return through the room.
@@ -279,10 +305,18 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
      story.update(elapsed,smooth(0,1,storyAmount));if(!storyActive&&storyAmount===0)clearStory()}
    notifyStory();
  }
- return {root,eye,start,stop,warmRoom,beforeArt:restoreMaterials,choose,advance,updatePlace,refreshArt,resetClock,toggleStory,
-   get active(){return active},get animated(){return active&&(!!pending||(!held&&!environment?.error)||elapsed<12||level>0)},
+ return {root,eye,start,stop,beforeArt:restoreMaterials,choose,advance,updatePlace,refreshArt,resetClock,toggleStory,
+   get loadingHint(){
+     if(!active||!tracking||suspended||held)return "";
+     if(voyage&&!voyage.scene.ready)return "下一处风景正在准备 · 可继续环顾眼前的风景";
+     if(environment?.error)return "风景暂未就绪 · 可从菜单另选一处";
+     if(level===0&&!environment?.ready)return "坐稳后环顾房间 · 可从菜单选择风景";
+     return "";
+   },
+   get bedroomLight(){return active&&roomDetail?.userData.roomSource==="baked"?1-level:0},
+   get active(){return active},get animated(){if(preview)return active&&!roomDetail&&!roomRequest;return active&&(!!pending||(!held&&!environment?.error)||elapsed<12||level>0)},
    audio(value){desiredAudio=value;if(active)mix(theme,level,value&&!suspended)},
    pause(value){suspended=value;resetClock();if(value)mix(theme,0,false);else invalidate()},
-   read(){return {theme,roomSource:roomDetail?.userData.roomSource??(roomDetail?"procedural":"loading"),storyReady:!!storyReady(),storyActive,storyAmount,blenderDetail:environment?.detail??null,destination:voyage?.to||pending||null,portalProgress:voyage?.progress??level,phase,elapsed,roomOpacity:opacity,backgroundOpacity:bg,nature:level,paused:held,inside:active,origin,mode,tracking,modelReady:environment?.ready||false,assetError:environment?.error||""}}
+   read(){return {theme,roomSource:roomDetail?.userData.roomSource??(roomDetail?"procedural":"loading"),storyReady:!!storyReady(),storyActive,storyAmount,blenderDetail:environment?.detail??null,destination:voyage?.to||pending||null,portalProgress:voyage?.progress??level,phase,elapsed,roomOpacity:opacity,backgroundOpacity:bg,nature:level,paused:held,inside:active&&!preview,roomPreview:active&&preview,origin,mode,tracking,modelReady:environment?.ready||false,assetError:environment?.error||""}}
  };
 }

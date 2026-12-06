@@ -1,37 +1,24 @@
-"""Bake the authored room once, retaining its full meshes, procedural textures and draw state."""
-import json
-import subprocess
-import tempfile
+"""Build the editable bedroom and offline room bundle using one two-thread CPU lease."""
+import argparse
+import os
 from pathlib import Path
-from playwright.sync_api import sync_playwright
-root=Path(__file__).resolve().parents[2]
-destination=root/'android/vr/src/main/assets/xr/creation/nature/seated-room.glb'
-source="""
-import {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js';
-import {prepareRoomDetail} from './scripts/creation/room-detail.js';
-window.bake=async()=>{
- const generator=prepareRoomDetail();let item;do{item=generator.next()}while(!item.done);
- const group=item.value;
- for(const mesh of group.children){
-   const m=mesh.material;
-   m.userData.drawState={transparent:m.transparent,opacity:m.opacity,depthWrite:m.depthWrite,
-     side:m.side,polygonOffset:m.polygonOffset,polygonOffsetFactor:m.polygonOffsetFactor,polygonOffsetUnits:m.polygonOffsetUnits};
- }
- const bytes=await new GLTFExporter().parseAsync(group,{binary:true,onlyVisible:false});
- return new Promise(resolve=>{let reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(new Blob([bytes]))});
-};
-"""
-with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
- path=Path(temp)/'bake.js'
- options={'stdin':{'contents':source,'resolveDir':str(root)},'bundle':True,'outfile':str(path)}
- subprocess.run(['node','-e','require("esbuild").buildSync('+json.dumps(options)+')'],cwd=root,check=True)
- browser=pw.chromium.launch(channel='chrome',args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
- page=browser.new_page();page.add_script_tag(path=path)
- import base64
- raw=base64.b64decode(page.evaluate("bake()"))
- assert raw[:4]==b'glTF'
- descriptor=json.loads(raw[20:20+int.from_bytes(raw[12:16],'little')])
- assert len(descriptor['images'])==6 and all('drawState' in m['extras'] for m in descriptor['materials'])
- destination.write_bytes(raw)
- print(len(raw),destination.stat().st_size,len(descriptor['meshes']))
- browser.close()
+import shutil
+import subprocess
+import sys
+
+
+root = Path(__file__).resolve().parents[2]
+parser = argparse.ArgumentParser()
+parser.add_argument("--render", action="store_true", help="Also render the seated reference view")
+parser.add_argument("--blender", default=os.getenv("BLENDER_EXE") or shutil.which("blender")
+                    or "D:/blender-5.2.3-windows-x64/blender.exe")
+args = parser.parse_args()
+factory = Path(os.getenv("LOCALAPPDATA", ".")) / "CodexResourceFactory/resource_factory.py"
+job = [args.blender, "-b", "--factory-startup", "-t", "2", "--python-exit-code", "1",
+       "-P", "art/blender/seated_bedroom.py"]
+if args.render:
+    job.extend(["--", "--render"])
+if factory.is_file():
+    job = [sys.executable, str(factory), "run", "--owner", "codex", "--task",
+           "seated-bedroom-blender", "--cpu-slots", "2", subprocess.list2cmdline(job)]
+subprocess.run(job, cwd=root, check=True)

@@ -181,5 +181,5 @@ export function makeTrial(kind,target,root,now){
     material.dispose();
     if(context&&context.state!=="closed")void context.close().catch(()=>{});
   }
-  return {target,state,decide,update,dispose};
+  return {target,state,scene,decide,update,dispose};
 }

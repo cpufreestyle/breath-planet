@@ -4,6 +4,7 @@ import {
   RingGeometry, ShaderMaterial, TubeGeometry, Vector3
 } from "three";
 import {acceptsTrialTarget,makeTrial,trialScripts} from "./divine-trials.js";
+import {createActionParticles} from "./action-particles.js";
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const ease=x=>x*x*(3-2*x);
@@ -60,6 +61,7 @@ function makeRelief(){
 
 export function createDivineWorld(stage,cityScene){
   const root=new Group();root.name="divine-session-effects";
+  const particles=createActionParticles(root);
   const ringGeometry=new RingGeometry(.84,1,48);ringGeometry.rotateX(-Math.PI/2);
   const ringMaterial=new MeshBasicMaterial({color:0xffcf78,transparent:true,opacity:.94,side:DoubleSide,depthWrite:false});
   const focus=new Mesh(ringGeometry,ringMaterial);root.add(focus);focus.visible=false;
@@ -184,6 +186,7 @@ export function createDivineWorld(stage,cityScene){
     held.desired.y=clamp(held.desired.y,.45,42);return true;
   }
   function removeEvent(e){
+    particles.clear(e);
     e.visual?.removeFromParent();e.rubble?.dispose();
   }
   function store(e){
@@ -240,7 +243,8 @@ export function createDivineWorld(stage,cityScene){
       const actors=targets.filter(t=>t!==target&&t.kind!=="building"&&active(t.object))
         .map(t=>({t,d:bounds(t,bbox).getCenter(center).distanceToSquared(pivot)}))
         .sort((a,b)=>a.d-b.d).slice(0,3).map(item=>item.t);
-      store({mode,target,actors:[target,...actors],pivot,start:time});
+      const event={mode,target,actors:[target,...actors],pivot,start:time};
+      store(event);particles.play(event,mode,pivot,3.6,time,ray.direction);
       say(mode,"失重巡游开场，队伍绕一圈就回家");return true;
     }
     if(target.kind!=="building"||!["palm","spring"].includes(mode))return false;
@@ -253,14 +257,17 @@ export function createDivineWorld(stage,cityScene){
         springGeometry=new TubeGeometry(new CatmullRomCurve3(turns),48,.035,5,false);
       }
       const visual=new Mesh(springGeometry,gold);visual.position.copy(base);visual.scale.set(size.x*.64,.001,size.z*.64);
-      root.add(visual);store({mode,target,base,height:size.y,start:time,visual});
+      const event={mode,target,base,height:size.y,start:time,visual};
+      root.add(visual);store(event);
+      particles.play(event,mode,base,clamp(Math.max(size.x,size.z)*.56,2.8,7),time,ray.direction);
       say(mode,"弹簧楼开始鞠躬，稍后归位");return true;
     }
     const radius=clamp(Math.max(size.x,size.z)*.48,2.5,6);
     // Point the fingers into the street, beyond the collapsed facade.
     const site=new Vector3(base.x,Math.max(.02,base.y),bbox.max.z+radius*1.10);
     site.y=streetHeight(site,radius)+.12;
-    store({mode,target,base,height:size.y,start:time,...craterAt(site,radius)});
+    const event={mode,target,base,height:size.y,start:time,...craterAt(site,radius)};
+    store(event);particles.play(event,mode,site,radius,time,ray.direction);
     say(mode,"掌印落地，大楼塌成矮墩；可撤回");return true;
   }
   function startTrial(kind,targetId){
@@ -275,10 +282,17 @@ export function createDivineWorld(stage,cityScene){
   }
   function decideTrial(choice){
     if(!trial?.decide(choice))return false;
+    const {position,scale}=trial.scene;
+    temp.copy(position);
+    if(trial.state.kind==="orbit")temp.x-=1.1*scale.x;
+    if(trial.state.kind==="bell")temp.y+=1.9*scale.x;
+    else temp.y+=.28*scale.x;
+    particles.play(trial,choice,temp,Math.max(2.8,scale.x*1.75),time,new Vector3(choice==="press"?1:-1,0,0));
     say("trial-"+choice,trial.state.prompt);updateFlags();return true;
   }
   function cancelTrial(){
     if(!trial)return false;
+    particles.clear(trial);
     trial.dispose();trial=null;say("trial-cancel","已收回裁决，街区恢复原状");updateFlags();return true;
   }
   function undo(){
@@ -288,6 +302,7 @@ export function createDivineWorld(stage,cityScene){
     removeEvent(e);status.undos++;say("undo","刚才的变化已撤回");updateFlags();return true;
   }
   function reset(){
+    particles.clear();
     if(trial){trial.dispose();trial=null}
     held=null;selection=null;focus.visible=false;
     for(const e of events)removeEvent(e);events.length=0;updateFlags();status.message="街区已复原";status.lastAction="reset";
@@ -353,6 +368,7 @@ export function createDivineWorld(stage,cityScene){
     for(let i=0;i<events.length;i++){
       const e=events[i],age=Math.max(0,(time-e.start)*.001);
       if(e.finished)continue;
+      if(!active(e.target.object)){particles.clear(e);continue}
       if((e.mode==="parade"&&age>5.6)||(e.mode==="spring"&&age>3.4)){e.finished=true;if(e.visual)e.visual.visible=false;continue}
       if(e.mode==="drop"){
         goal.copy(e.origin);goal.y+=(e.floor-e.origin.y)*ease(clamp(age/.55,0,1));moveTo(e.target,goal);
@@ -373,11 +389,11 @@ export function createDivineWorld(stage,cityScene){
         bbox.copy(target.baseBox);
         if(byNode.has(target))bbox.applyMatrix4(target.move);
         const ending=trial.update(now,bbox,shiftTrialTarget);
-        if(ending){trial.dispose();trial=null;say("trial-complete",ending)}
+        if(ending){particles.clear(trial);trial.dispose();trial=null;say("trial-complete",ending)}
       }
     }
     if(held){moveTo(held.target,held.desired);focus.position.copy(held.desired);focus.visible=true}
-    renderMoves();updateFlags();
+    particles.update(time);renderMoves();updateFlags();
   }
   function afterFrame(){
     for(const t of originals){
@@ -390,6 +406,7 @@ export function createDivineWorld(stage,cityScene){
   }
   function dispose(){
     afterFrame();reset();root.removeFromParent();
+    particles.dispose();
     ringGeometry.dispose();ringMaterial.dispose();stoneGeo.dispose();stoneMat.dispose();springGeometry?.dispose();gold.dispose();stampMaterial.dispose();
     relief?.geometry.dispose();relief?.material.dispose();
   }
