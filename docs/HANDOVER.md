@@ -1,7 +1,17 @@
 # 交接文档 · 清空 · MR（原 Breath Planet）
 
-> 更新：2026-12-05 07:40 · 仓库：https://github.com/cpufreestyle/breath-planet
+> 更新：2026-12-05 · 仓库：https://github.com/cpufreestyle/breath-planet
 > 面向：换到 Windows 电脑后继续开发 / 现场真机测试的人
+
+## 最新交接：MR 寻物（已有模拟器验证，真机待验）
+
+- 空间 HUD 新增「MR 寻物」，开局前可切换，关闭时恢复原房间。开启后隐藏虚拟房间壳体，当前遗物依次出现在正前桌面、左前、右前、侧方；未识别到桌面时回退到正前近地落点。
+- `SpatialAudioBus` 用 48 kHz 单声道 file 源在目标遗物视觉中心发出提示音。周期跟随 `BreathMetronome`；注视命中即停声并亮暖金双环，装箱后切到下一件。拾取仍靠注视后捏合，用拿起物品的同一只手松开放置，无可见瞄准射线。
+- 拿起时，淡金轮廓与松手落点共用表面判定；`SortScene.updateCarry` 仍按包围盒夹紧桌面高度。模拟器记录 `BOX_LEFT_SHEETS culling=NONE meshes=23`；双面实际观感待真机确认。
+- **白块修复**：`room.glb` 场景根节点里混了一个 Blender 默认立方体 `Cube`（2×2×2 米、无贴图灰色材质，不在 `room` 子树内，与壳体透光/碰撞体无关），`SortScene.attachRoom` 新增 `TemplateLeftovers` 名单在挂载模型前隐藏它；模拟器截图确认白块消失。顺带把地板（`Material_0`）、里屋地面（`Material_4`）从不透明组改成半透明组，使「透过墙看到真实房间」时地板也透光，不被整块灰板挡住；地毯等小摆件仍保持不透明。
+- 当前本地 Debug 候选包：`app/app/build/outputs/apk/debug/app-debug.apk`（47,330,660 字节），SHA256 `b431c707996b917ec70aadf9d707e3455a103cb57faaee438a9f1762723ee64b`。`testDebugUnitTest` 60/60 全绿，`assembleDebug` 成功。PICO 模拟器恢复快照时出现 Vulkan 错误并退出，当前候选包未重跑模拟器验证。
+- 上一版候选包（SHA256 前缀 `7b5f1cff`）在 PICO Emulator 6.3.0 验证了无参数冷启动、`table=fallback` 和白块消失。原房间自动回合 `SORT_END sorted=32/32 elapsedSec=98`；MR 首件以虚拟注视和确认验证，命中后一整拍内不再提示，装箱后切到下一件，前后两件的 `MR_CUE xyz` 均与各自的 `MR_TARGET_POSITION emitter` 一致。FPS 工具判定模拟器不适用，未取样。
+- **未覆盖 `device-test/BreathPlanet-MR-device.apk`**：它仍是下文的旧基线包，不含本批功能。真机复验请安装上述候选包，按 [验收清单](DEVICE-CHECKLIST.md#8-mr-寻物候选包) 确认真实桌面、双耳方向感、捏合松手放置和渲染效果后，再覆盖交付包并同步两份文档中的交付包 SHA256。
 
 ## 零、先读这段（2026-12-04 重大变更）
 
@@ -16,7 +26,7 @@
 
 **明天真机测试用的是「清空 · MR」**。如果看到任何文档还在讲呼吸星球/点星，那是旧文档，以本文件为准。
 
-**今天要装的包（唯一正确的一个）**
+**已归档的旧基线包（复验 MR 寻物请用上方候选包）**
 
 ```
 device-test/BreathPlanet-MR-device.apk
@@ -52,7 +62,7 @@ PICO Space Program 2026 参赛项目，**PICO Spatial 空间应用赛道**
 | **自动一轮跑完 32/32** | `ITEM_PICKED` → `ITEM_SORTED` → `SORT_END sorted=32/32 elapsedSec=101` |
 | 环境随进度变暗 | `env=0.748 → 0.35`，`ROOM_TONE sorted=32/32 vol=0.082` |
 | 模型加载 | `MODEL_LOADED crystal_0/1/2 elapsedMs=2970/898/2568` |
-| 壳体透光参数 | `SHELL_APPLIED nodes=44 materials=36 hidden=8 alpha=0.28`（节点数应为 44） |
+| 壳体透光参数 | `SHELL_APPLIED nodes=44 materials=36 hidden=8 alpha=0.28`（节点数应为 44，此为旧基线包数值，候选包的最新壳体参数见「最新交接」） |
 | **多窗口** | HUD 点「▣ 遗物手账」→ `WINDOW_OPEN id=breath_album`，手账列出 32 件及去向 |
 | **静音开关** | 「有声 · 点击静音」→「已静音 · 点击恢复」（`pico-cli interact` 实测翻转） |
 | 连续两轮 | 两次冷启动均 `sorted=32/32`，0 次 `FATAL EXCEPTION` |
@@ -126,7 +136,7 @@ cd app
 $env:JAVA_HOME = "C:\Program Files\Microsoft\jdk-17.0.18.8-hotspot"
 $env:ANDROID_HOME = "D:\android-sdk"
 .\gradlew.bat :app:assembleDebug
-.\gradlew.bat :app:testDebugUnitTest    # 期望 27/27 全绿
+.\gradlew.bat :app:testDebugUnitTest    # 当前工作区基线 60/60
 ```
 
 产物：`app\build\outputs\apk\debug\app-debug.apk`（约 45.6MB）
@@ -209,7 +219,7 @@ APK 内已确认含 `lib/arm64-v8a/libgodotopenxrvendors.so`（PICO vendor 扩�
 已加锥形最近拾取：射线未命中时，在 `CONE_PICK_ANGLE_DEG = 12°` 锥角内选夹角最小的目标；
 回合未开始时「开始」按钮优先。**这个容错对真机同样有价值**（手抖一点也能点中）。
 
-## 五、明天真机测试（2026-12-05 10:00，PICO Space Pro / OS 6）
+## 五、旧基线真机测试流程（PICO Space Pro / OS 6）
 
 **权威清单：`docs/DEVICE-CHECKLIST.md`**（Windows 侧出品，已按清空·MR 写好）。
 本节只补三件它没覆盖的事。

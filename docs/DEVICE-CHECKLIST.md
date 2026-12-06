@@ -1,6 +1,7 @@
 # 真机验收清单（PICO Space Pro / PICO OS 6）
 
 > 给去真机的同学看的，不需要懂代码，照着勾就行。
+> 第 1–7 节保留旧包基线。验收新增的「MR 寻物」和无射线手势请按第 8 节安装候选包。
 
 ## 0. 前提（务必先确认）
 
@@ -98,7 +99,7 @@ adb shell am start -n com.spatialfab.app/.platform.LaunchActivity
       确认不了整个创意就塌了。
 - [ ] **窗外看到的是你家真房间吗？**（不是一张假的室外布景）
 - [ ] **壳体透光生效了吗？** `adb logcat | grep BREATH_` 看
-      `SHELL_APPLIED nodes=44 materials=36 hidden=8 alpha=0.28`——节点数少于 44 就是没生效
+      `SHELL_APPLIED nodes=44 materials=36 hidden=8 alpha=0.28`——节点数少于 44 就是没生效（此为旧基线包数值，候选包见第 8 节）
 - [ ] **透明度合适吗？** 现场调，不用重打包：
       `adb shell am broadcast -a com.spatialfab.app.SHELL --ef alpha 0.2`（0.15~0.35 之间试）；
       觉得太透就调大，调好记下数值
@@ -157,7 +158,7 @@ adb shell am start -n com.spatialfab.app/.platform.LaunchActivity
 | 自动一轮跑完 32/32 | `STAGE_AUTO_ROUND reason=round` → `SORT_END sorted=32/32 elapsedSec=100` |
 | 连续两轮 | 两次冷启动均 `sorted=32/32`，0 次 `FATAL EXCEPTION` |
 | HUD 挂载 | `HUD_MOUNT id=breath_hud state=attached pos=0,1.35,-1.2` |
-| 壳体透光 | `SHELL_APPLIED nodes=44 materials=36 hidden=8 alpha=0.28`（节点数正是 44） |
+| 壳体透光 | `SHELL_APPLIED nodes=44 materials=36 hidden=8 alpha=0.28`（节点数正是 44，此为旧基线包数值，候选包见第 8 节） |
 | 房间模型 | `MODEL_LOADED path=models/room.glb elapsedMs=7272` |
 | 环境随进度变暗 | `ROOM_TONE sorted=8/32 vol=0.433` → `16/32 vol=0.316` → `24/32 vol=0.199` → `32/32 vol=0.082` |
 | 空间音频 | `SPATIAL_AUDIO ready=true sources=4 via=file`，`room_tone(loop) playing=true` |
@@ -182,3 +183,35 @@ pico-cli interact query --package com.spatialfab.app --format json \
 # 点一次后再查，文案应变
 pico-cli interact act --package com.spatialfab.app --text "点击静音" --action click
 ```
+
+## 8. MR 寻物候选包
+
+### 装包与取证
+
+- 当前本地 Debug 候选包：`app/app/build/outputs/apk/debug/app-debug.apk`，47,330,660 字节，构建成功、单测 60/60 通过。PICO 模拟器恢复快照时出现 Vulkan 错误并退出，尚未对当前候选包重跑模拟器验证。
+- 候选包 SHA256：`b431c707996b917ec70aadf9d707e3455a103cb57faaee438a9f1762723ee64b`（含白块修复：`room.glb` 根节点里的 Blender 默认立方体 `Cube` 已隐藏，地板/里屋地面改为半透明）。
+- 当前交付文件 `device-test/BreathPlanet-MR-device.apk` 仍是旧包，SHA256：`d0dbae6b412b4b50ae0298ad54cc0417da74bd83d2a6bdd2f9d89abb9358e2b7`。通过真机验收后才替换交付文件，并更新本文件和 `docs/HANDOVER.md` 中的交付包校验值。
+
+在仓库根目录执行。先用 `adb devices -l` 确认头显为 `device`；若不是下列序列号，替换成实际的 PICO Space Pro 序列号。不要重启共享 ADB 服务。
+
+```bash
+adb devices -l
+serial=PB311XKGL4160155B
+adb -s "$serial" install -r app/app/build/outputs/apk/debug/app-debug.apk
+adb -s "$serial" shell pm grant com.spatialfab.app com.picovr.permission.HAND_TRACKING
+adb -s "$serial" shell pm grant com.spatialfab.app com.picovr.permission.SPATIAL_DATA
+adb -s "$serial" shell am force-stop com.spatialfab.app
+adb -s "$serial" shell am start -W -n com.spatialfab.app/.platform.LaunchActivity
+adb -s "$serial" logcat -v threadtime -s BREATH_:I
+```
+
+### 真机逐项勾选
+
+- [ ] **两种模式**：回合前在空间 HUD 开启「MR 寻物」，只有真实背景、遗物和箱子，不显示虚拟房间壳体；关闭后恢复房间模式。
+- [ ] **真实桌面**：先扫描正前方桌面，再开始寻物，日志为 `MR_MODE enabled=true table=tracked`；查看首件是否落在桌面，后续遗物是否分别出现在左前、右前、侧方。未识别桌面时应落在近地位置，日志为 `table=fallback`。
+- [ ] **空间音频**：目标未找到时，转头听提示音的左右方位变化；`MR_CUE_ASSET via=file rate=48000 channels=1`，同一件的 `MR_CUE ... xyz` 与 `MR_TARGET_POSITION ... emitter` 一致。注视命中亮起暖金双环并停止提示音；装箱后坐标切到下一件，提示音随呼吸周期变慢。
+- [ ] **拾取与放置**：没有可见瞄准射线；注视并捏合拾取，用拾取物品的同一只手松开放置。手持下压时遗物不穿桌，松手前出现的淡金轮廓与实际落点一致。
+- [ ] **左侧薄片**：在原房间模式绕看收纳箱左侧（场景局部 `x < -0.93f`），薄片正反面均可见；日志有 `BOX_LEFT_SHEETS culling=NONE`。
+- [ ] **白块与透光**：原房间模式下不再出现无贴图的灰白大平板；日志有 `TEMPLATE_LEFTOVERS hidden=[Cube]` 和 `SHELL_APPLIED nodes=49 materials=38 hidden=11 alpha=0.28`。实地确认墙和地板不会盖住真实房间。
+
+上一版候选包（SHA256 前缀 `7b5f1cff`）在 PICO Emulator 6.3.0 验证了无参数冷启动、两种模式切换和 `table=fallback`。原房间自动回合 `32/32`（98 秒）；MR 模式用 `SCAN` 读取当次角度后模拟注视和确认，日志依次出现 `MR_FOUND`、`FOCUS_HALO`、`ITEM_PICKED`、`PLACEMENT_PREVIEW state=shown` 和首件装箱。命中后超过一个 4 秒周期没有再发出目标 0 提示；装箱后 `MR_CUE` 切到目标 1，两件的声源坐标均与其绑定坐标一致，节拍从 `4.00s` 变为 `4.40s`。模拟器不代替真实手势、双耳听感、透光或 FPS 验收；FPS 工具在模拟器上返回 `SKIPPED`。
