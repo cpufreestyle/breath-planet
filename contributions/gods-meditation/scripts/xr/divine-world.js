@@ -3,6 +3,7 @@ import {
   CatmullRomCurve3, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Object3D, Ray, Raycaster,
   RingGeometry, ShaderMaterial, TubeGeometry, Vector3
 } from "three";
+import {acceptsTrialTarget,makeTrial,trialScripts} from "./divine-trials.js";
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const ease=x=>x*x*(3-2*x);
@@ -66,9 +67,9 @@ export function createDivineWorld(stage,cityScene){
   const gold=new MeshBasicMaterial({color:0xe6ab58});
   const stampMaterial=new MeshBasicMaterial({color:0xffcc72,transparent:true,opacity:.36,side:DoubleSide,depthWrite:false});
   let springGeometry=null;
-  let relief=null,targets=[],selection=null,held=null,time=0,nextQuery=0,attached=false;
+  let relief=null,targets=[],selection=null,held=null,trial=null,time=0,nextQuery=0,attached=false;
   const events=[],byNode=new Map(),originals=[];
-  const status={targetId:null,targetKind:null,targetName:null,heldId:null,lastAction:null,message:"",actions:0,undos:0,available:0,effects:0,active:false};
+  const status={targetId:null,targetKind:null,targetName:null,heldId:null,trial:null,lastAction:null,message:"",actions:0,undos:0,available:0,effects:0,active:false};
   const inverseCity=new Matrix4(),transform=new Matrix4(),parentTransform=new Matrix4(),delta=new Matrix4(),partMatrix=new Matrix4();
   const occlusionRay=new Raycaster(),occlusionHits=[];
   const ray=new Ray(),hit=new Vector3(),center=new Vector3(),size=new Vector3(),temp=new Vector3(),goal=new Vector3();
@@ -118,7 +119,8 @@ export function createDivineWorld(stage,cityScene){
   function updateFlags(){
     status.targetId=selection?.id??null;status.targetKind=selection?.kind??null;
     status.targetName=selection?.name??null;status.heldId=held?.target.id??null;
-    status.effects=events.reduce((n,e)=>n+Number(!e.finished),0);status.active=!!(selection||held||status.effects);
+    status.trial=trial?.state??null;
+    status.effects=events.reduce((n,e)=>n+Number(!e.finished),trial?1:0);status.active=!!(selection||held||status.effects);
   }
   function say(action,message){status.lastAction=action;status.message=message;status.actions++}
   function aim(origin,direction,mode="grab"){
@@ -127,12 +129,13 @@ export function createDivineWorld(stage,cityScene){
     if(!origin||!direction){updateFlags();return null}
     refresh();ray.origin.copy(origin).applyMatrix4(inverseCity);
     ray.direction.copy(direction).transformDirection(inverseCity);
-    const buildings=mode==="palm"||mode==="spring";
+    const buildings=mode==="palm"||mode==="spring"||mode==="bell";
     let nearest=Infinity,bestScore=Infinity;
     for(const t of targets){
       if(!active(t.object))continue;
       bounds(t,bbox);
       if((t.kind==="building")!==buildings)continue;
+      if(Object.hasOwn(trialScripts,mode)&&!acceptsTrialTarget(mode,t))continue;
       bbox.getCenter(center);
       // Enlarge the acceptance cone for tiny miniature residents. Direct hits
       // always outrank assisted hits; a small hysteresis avoids target chatter.
@@ -169,7 +172,7 @@ export function createDivineWorld(stage,cityScene){
     return {kind:selection.kind,id:selection.id,name:selection.name,point:focus.position.clone().applyMatrix4(cityScene.matrixWorld)};
   }
   function startGrab(worldPoint){
-    if(!worldPoint||!selection||selection.kind==="building"||held)return false;
+    if(!worldPoint||!selection||selection.kind==="building"||held||trial)return false;
     bounds(selection,bbox);bbox.getCenter(center);
     held={target:selection,hand:coordinates(worldPoint),base:center.clone(),desired:center.clone()};
     say("grab","拎起"+selection.name+"，松手放下");updateFlags();return true;
@@ -229,7 +232,7 @@ export function createDivineWorld(stage,cityScene){
     return top;
   }
   function cast(mode){
-    if(!selection||held)return false;
+    if(!selection||held||trial)return false;
     const target=selection;
     if(mode==="parade"&&target.kind!=="building"){
       bounds(target,bbox);bbox.getCenter(center);
@@ -260,18 +263,43 @@ export function createDivineWorld(stage,cityScene){
     store({mode,target,base,height:size.y,start:time,...craterAt(site,radius)});
     say(mode,"掌印落地，大楼塌成矮墩；可撤回");return true;
   }
+  function startTrial(kind,targetId){
+    if(!Object.hasOwn(trialScripts,kind)||held||trial)return false;
+    refresh();
+    const eligible=t=>active(t.object)&&acceptsTrialTarget(kind,t);
+    const target=targetId!=null?targets.find(t=>t.id===targetId&&eligible(t)):
+      selection&&eligible(selection)?selection:targets.find(eligible);
+    if(!target)return false;
+    trial=makeTrial(kind,target,root,time);
+    say("trial-start",trial.state.prompt);updateFlags();return true;
+  }
+  function decideTrial(choice){
+    if(!trial?.decide(choice))return false;
+    say("trial-"+choice,trial.state.prompt);updateFlags();return true;
+  }
+  function cancelTrial(){
+    if(!trial)return false;
+    trial.dispose();trial=null;say("trial-cancel","已收回裁决，街区恢复原状");updateFlags();return true;
+  }
   function undo(){
+    if(trial){status.undos++;return cancelTrial()}
     if(held){cancelGrab();return true}
     const e=events.pop();if(!e)return false;
     removeEvent(e);status.undos++;say("undo","刚才的变化已撤回");updateFlags();return true;
   }
   function reset(){
+    if(trial){trial.dispose();trial=null}
     held=null;selection=null;focus.visible=false;
     for(const e of events)removeEvent(e);events.length=0;updateFlags();status.message="街区已复原";status.lastAction="reset";
   }
   function moveTo(t,p){
     t.baseBox.getCenter(center);
     byNode.set(t,t.move.makeTranslation(p.x-center.x,p.y-center.y,p.z-center.z));
+  }
+  function shiftTrialTarget(target,offset){
+    shift.makeTranslation(offset.x,offset.y,offset.z);
+    if(byNode.has(target))target.move.premultiply(shift);
+    else byNode.set(target,target.move.copy(shift));
   }
   function buildingPose(e,age){
     const a=e.mode==="palm"?ease(clamp((age-.16)/.29,0,1)):Math.sin(age*6.6)*Math.exp(-age*.94);
@@ -338,6 +366,16 @@ export function createDivineWorld(stage,cityScene){
         });
       }else buildingPose(e,age);
     }
+    if(trial){
+      if(!active(trial.target.object))cancelTrial();
+      else{
+        const target=trial.target;
+        bbox.copy(target.baseBox);
+        if(byNode.has(target))bbox.applyMatrix4(target.move);
+        const ending=trial.update(now,bbox,shiftTrialTarget);
+        if(ending){trial.dispose();trial=null;say("trial-complete",ending)}
+      }
+    }
     if(held){moveTo(held.target,held.desired);focus.position.copy(held.desired);focus.visible=true}
     renderMoves();updateFlags();
   }
@@ -355,5 +393,5 @@ export function createDivineWorld(stage,cityScene){
     ringGeometry.dispose();ringMaterial.dispose();stoneGeo.dispose();stoneMat.dispose();springGeometry?.dispose();gold.dispose();stampMaterial.dispose();
     relief?.geometry.dispose();relief?.material.dispose();
   }
-  return {aim,frame,afterFrame,grab:startGrab,drag,release,cancelGrab,cast,undo,reset,dispose,status,read:()=>({...status})};
+  return {aim,frame,afterFrame,grab:startGrab,drag,release,cancelGrab,cast,undo,reset,dispose,startTrial,decideTrial,cancelTrial,status,read:()=>({...status})};
 }

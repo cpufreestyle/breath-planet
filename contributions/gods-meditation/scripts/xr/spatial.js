@@ -5,7 +5,10 @@ import {parkHarbor,parkActions} from "./park-harbor.js";
 import {createSurround,surroundControl} from "./surround.js";
 import {createDivineInput} from "./divine-input.js";
 import {createDivineWorld} from "./divine-world.js";
-import {divineMenu} from "./divine-menu.js";
+import {divineMenu,cases} from "./divine-menu.js";
+import {createDivineSteward} from "./divine-steward.js";
+import {openStewardSetup} from "./steward-setup.js";
+import {createFingerButtons} from "./finger-buttons.js";
 const city=location.pathname.includes("cat-city"), scale=city?.010:.009;
 const embeddedPark=!city&&new URLSearchParams(location.search).get("harbor")==="1";
 // Three's attribute uploader tests typed arrays with instanceof. The original
@@ -27,6 +30,13 @@ const scenes=[
 ];
 let take=-1,grabDistance=0;
 const gripStart=new Vector3();
+const verdictStart=new Vector3(),verdictMove=new Vector3();
+let drawingVerdict=false,pageEpoch=0,steward=null,draft="",recognition=null,stewardEpoch=0,nextCase=0;
+let fingerButtons=null,resumeDesk=false;
+let currentHearing="",hearingSince=0;
+let servantState={reply:"仆人候命。可以问案情，也可以交给我办。",source:"offline",action:null,executed:false,busy:false};
+const caseNames={wind:"逆风送信",orbit:"失重听证",bell:"钟楼还债"};
+const verdictHint={wind:"捏住右拨加风，左拨送顺风",orbit:"捏住下压加码，上提准许着陆",bell:"张掌轻拍催钟，捏住上提免单"};
 const entry=document.createElement("button");
 const islandEntry=city&&new URLSearchParams(location.search).get("entry")==="island";
 entry.id="enter-spatial";
@@ -203,6 +213,7 @@ function updateFocus(frame){
  for(const {mesh} of controls)mesh.material.color.setHex(mesh.userData.focused?0x80ffad:0xffffff);
 }
 function select(event){
+ if(fingerButtons?.consumed(event.inputSource,performance.now()))return;
  if(playInput?.consumesSelect(event)||capturedInputs.has(event.inputSource)){
    capturedInputs.delete(event.inputSource);return;
  }
@@ -236,10 +247,88 @@ function cast(ray,input){
  pulse(input);advanceTake(tool);return true;
 }
 function stopPlay(){
+ drawingVerdict=false;
  playInput?.cancel();powers?.cancelGrab();powers?.aim(null,null);
+}
+function chooseTool(id){
+ if(playMenu.page==="court"&&powers?.status.trial&&powers.status.trial.kind!==id){
+   tell("这案仍在审，可以先结案或撤销");return;
+ }
+ stopPlay();tool=id;notice="";feedbackUntil=0;playMenu.select(id);
+}
+function visitPage(page){
+ pageEpoch++;stopPlay();stopListening();steward?.cancel();stewardEpoch++;servantState.busy=false;
+ if(page==="play"){powers?.cancelTrial();tool="grab"}
+ else if(!caseNames[tool])tool=powers?.status.trial?.kind??"wind";
+ playMenu.setPage(page);playMenu.select(tool);
+ if(page==="steward")playMenu.reply(servantState.reply);
+}
+function decide(verdict){
+ const ok=powers?.decideTrial(verdict);
+ if(!ok)tell("等仆人宣读完案情再判");
+ return !!ok;
+}
+function command(action){
+ if(!playMenu?.opened||playMenu.page!=="steward"||!state.locked)return {ok:false,text:"值班席已关闭。"};
+ const trial=powers.status.trial;
+ if(action==="status")return {ok:true,text:trial?`${caseNames[trial.kind]}，当事人是${trial.targetName}。${trial.prompt}`:"街区无案。您可以亲自选人，或叫我代开一场。"};
+ if(action==="wind"||action==="hearing"||action==="bell"){
+   const id=action==="hearing"?"orbit":action;
+   if(trial)return {ok:false,text:`${caseNames[trial.kind]}还在审。可以先宽赦或撤销。`};
+   const ok=powers.startTrial(id);
+   if(ok){tool=id;playMenu.select(tool)}
+   return {ok,text:ok?`已替您传到${powers.status.trial.targetName}，开审${caseNames[id]}。可回值班席亲自改判。`:"街上暂时没有合适的当事人。"};
+ }
+ if(action==="advance"||action==="pardon"){
+   const ok=powers.decideTrial(action==="advance"?"press":"pardon");
+   return {ok,text:ok?(action==="advance"?"已照您的意思加判，正在执行。":"已宣读宽赦，当事人正在归位。"):trial?"现在还不能改判。"+trial.prompt:"当前没有未结的案子。"};
+ }
+ if(action==="undo"){const ok=powers.undo();return {ok,text:ok?"已撤销刚才的处置。":"目前没有可撤销的动作。"}}
+ return {ok:false,text:"这件事不在我的职权内。"};
+}
+function reply(text,source="offline",action=null,executed=false){
+ servantState={reply:text,source,action,executed,busy:false};playMenu?.reply(text);
+}
+async function askSteward(text){
+ if(!text?.trim()||playMenu?.page!=="steward")return;
+ stopListening();const epoch=++stewardEpoch;
+ servantState.busy=true;playMenu.reply("仆人正翻阅案簿……");
+ try{
+   const answer=await steward.ask(text);
+   if(epoch!==stewardEpoch||playMenu?.page!=="steward")return;
+   reply(answer.text,answer.source,answer.action,answer.executed);
+ }catch{if(epoch===stewardEpoch)reply("没能传到。案簿没有变化，可以再试。")}
+}
+function stopListening(){
+ if(!recognition)return;
+ const old=recognition;recognition=null;old.onresult=old.onerror=old.onend=null;old.abort();
+}
+async function dictate(){
+ stopListening();
+ const Speech=window.SpeechRecognition??window.webkitSpeechRecognition;
+ const epoch=pageEpoch;
+ try{
+   if(!Speech?.available||await Speech.available({langs:["zh-CN"],processLocally:true})!=="available"){
+     if(epoch===pageEpoch)reply("本机中文听写不可用。点「退场写口谕」可用系统键盘，写好后回到这里传令。");return;
+   }
+   if(epoch!==pageEpoch)return;
+   const mic=new Speech();recognition=mic;mic.lang="zh-CN";mic.processLocally=true;mic.interimResults=false;
+   playMenu.reply("我在听。说完一句后会读回，点「交给仆人」确认。");
+   mic.onresult=e=>{draft=e.results[0][0].transcript.slice(0,240);reply("听到："+draft+"。请点「交给仆人」。")};
+   mic.onerror=()=>reply("没有听清。可以重试或用系统键盘写口谕。");
+   mic.onend=()=>{if(recognition===mic)recognition=null};mic.start();
+ }catch{if(epoch===pageEpoch)reply("听写未启动。可以用「退场写口谕」输入。")}
+}
+async function setupSteward(){
+ const ended=session;stopListening();steward?.cancel();stewardEpoch++;
+ try{if(ended)await ended.end()}catch{reply("未能退出空间，请稍后重试。");return}
+ openStewardSetup(steward,{initialDraft:draft,onDraft:t=>{draft=t},onClose:()=>{
+   resumeDesk=true;entry.hidden=false;begin();
+ }});
 }
 function setPlay(value){
  stopPlay();notice="";aimKind="";feedbackUntil=0;
+ if(!value){powers?.cancelTrial();tool="grab";pageEpoch++;stewardEpoch++;stopListening();steward?.cancel();servantState.busy=false}
  playMenu.show(value,state.locked,harbor?.visiting||harbor?.loading,controls);
  if(value){
    powers??=createDivineWorld(stage,source.scene);
@@ -247,34 +336,66 @@ function setPlay(value){
  }
 }
 function divineControls(){
- playMenu=divineMenu(stage,label,setPlay,id=>{
-   stopPlay();tool=id;notice="";feedbackUntil=0;playMenu.select(id);
- },()=>{
+ fingerButtons=createFingerButtons();
+ steward??=createDivineSteward({execute:command,context:()=>{
+   const t=powers?.status.trial;
+   return {trial:t?.kind==="orbit"?"hearing":t?.kind??null,phase:t?.phase??null,revision:powers?.status.actions??0};
+ }});
+ playMenu=divineMenu(stage,label,setPlay,chooseTool,()=>{
    stopPlay();const ok=powers.undo();tell(ok===false?"还没有可撤销的动作":"已撤销上一步");
    if(ok!==false)advanceTake("undo");
  },()=>{
    take=take<0||take===scenes.length?0:-1;
    playMenu.challenge(take<0?"片场挑战":"退出挑战");
+ },{page:visitPage,decide,setup:setupSteward,speak:dictate,
+   ask:text=>{
+     if(text==="替我开一场新案")text="替我开案："+cases[nextCase++%cases.length][1];
+     void askSteward(text);
+   },
+   sendDraft:()=>{if(draft.trim())void askSteward(draft);else reply("尚未写口谕。可点「说句口谕」或「退场写口谕」。")}
  });
  playInput=createDivineInput({
-   blocked:(frame,input)=>!!(input&&pointedControl(frame,input)),
+   blocked:(frame,input)=>!!(input&&(fingerButtons?.consumed(input,performance.now())||pointedControl(frame,input))),
    aim:(ray,kind)=>{
      aimKind=kind;
+     if(playMenu.page==="steward"||powers?.status.trial)return powers?.aim(null,null);
      return worldTarget(ray);
    },
    begin:(ray,point,kind,input)=>{
+     if(playMenu.page==="steward")return false;
+     if(playMenu.page==="court"){
+       const trial=powers.status.trial;
+       if(trial){
+         if(trial.phase!=="choice")return false;
+         drawingVerdict=true;verdictStart.copy(point);verdictMove.set(0,0,0);return true;
+       }
+       const target=worldTarget(ray);
+       if(!target||!powers.startTrial(tool,target.id))return false;
+       pulse(input);return true;
+     }
      if(tool==="palm"&&input?.hand)return false;
      if(tool!=="grab")return cast(ray,input);
      if(!worldTarget(ray)||!powers.grab(point))return false;
      gripStart.copy(point);grabDistance=0;pulse(input);return true;
    },
-   move:point=>{if(tool==="grab"){grabDistance=point.distanceTo(gripStart);powers?.drag(point)}},
+   move:point=>{if(drawingVerdict){verdictMove.copy(point).sub(verdictStart).applyQuaternion(aimRotation.copy(stage.quaternion).invert());return}
+     if(tool==="grab"){grabDistance=point.distanceTo(gripStart);powers?.drag(point)}},
    end:cancelled=>{
+     if(drawingVerdict){
+       drawingVerdict=false;if(cancelled)return;
+       const n=tool==="wind"?verdictMove.x:-verdictMove.y;
+       if(Math.abs(n)>=.055)decide(n>0?"press":"pardon");
+       else tell("捏住再移动约一掌宽，或点判决按钮");
+       return;
+     }
      if(tool!=="grab"||!powers)return;
      if(cancelled)powers.cancelGrab();
      else{powers.release();if(grabDistance>=.04)advanceTake("grab")}
    },
-   palm:(ray,input)=>{if(tool==="palm")cast(ray,input)}
+   palm:(ray,input)=>{
+     if(playMenu.page==="court"&&tool==="bell"&&powers.status.trial?.phase==="choice"){if(decide("press"))pulse(input)}
+     else if(playMenu.page==="play"&&tool==="palm")cast(ray,input)
+   }
  });
  playMenu.show(false,false,false,controls);
 }
@@ -292,6 +413,8 @@ function playEvent(event,start){
  }finally{model.remove(s);s.updateMatrixWorld(true)}
 }
 function cleanup(){
+ fingerButtons=null;
+ pageEpoch++;stewardEpoch++;stopListening();steward?.cancel();servantState.busy=false;
  stopPlay();playMenu?.dispose();powers?.dispose();
  playMenu=powers=playInput=null;tool="grab";take=-1;feedbackRevision=0;state.divine=null;
  changeMenu=null;
@@ -370,8 +493,15 @@ async function begin(){
     anchorPose.fromArray(a.transform.matrix);
     if(!anchorOffset){stage.updateMatrix();anchorOffset=anchorPose.clone().invert().multiply(stage.matrix)}
     resolvedPose.multiplyMatrices(anchorPose,anchorOffset).decompose(stage.position,stage.quaternion,unit)}
+   if(resumeDesk&&playMenu&&state.locked){
+     resumeDesk=false;setPlay(true);visitPage("steward");
+     if(draft)reply("口谕已备好，点「交给仆人」传令。");
+   }
    if(playMenu)playMenu.show(playMenu.opened,state.locked,harbor.visiting||harbor.loading,controls);
    stage.updateMatrixWorld(true);updateFocus(frame);
+   if(fingerButtons&&state.locked&&session.visibilityState==="visible"&&!powers?.status.heldId&&!drawingVerdict){
+     for(const input of session.inputSources)fingerButtons.sample(input,frame,space,stage,controls,performance.now());
+   }
    const s=source.scene;
    panorama.tick(time,stage,panoramaOrigin);
    state.landscapeDegrees=panorama.degrees;state.surroundMix=panorama.mix;
@@ -387,7 +517,7 @@ async function begin(){
        powers.frame(time);
        playInput.update(frame,space,time,playMenu.opened,view);
        const data=powers.status;
-       state.divine={...data,open:playMenu.opened,mode:tool,input:aimKind,take};
+       state.divine={...data,open:playMenu.opened,mode:tool,input:aimKind,take,page:playMenu.page,steward:servantState};
        const device=inputNames[aimKind]??"";
        const now=performance.now();
        if(data.actions!==feedbackRevision){feedbackRevision=data.actions;feedbackUntil=now+1700}
@@ -395,8 +525,23 @@ async function begin(){
        if(!hint&&tool==="palm"&&aimKind==="controller")hint="瞄准楼体，扣动扳机落掌";
        if(!hint&&tool==="palm"&&aimKind==="transient-pointer")hint="看向楼体，捏合落掌";
        if(!hint&&tool==="grab"&&aimKind==="controller")hint="对准居民或物件，按住扳机移动";
-       const line=scenes[take]?`第 ${take+1} 镜 · ${scenes[take][1]}`:[device,data.targetName].filter(Boolean).join(" · ");
+       let line=scenes[take]?`第 ${take+1} 镜 · ${scenes[take][1]}`:[device,data.targetName].filter(Boolean).join(" · ");
+       playMenu.choices(data.trial?.phase==="choice"?data.trial.choices:null);
+       if(playMenu.page==="court"){
+         if(data.trial){
+           hint=now<noticeUntil?notice:data.trial.prompt;
+           line=data.trial.phase==="choice"?verdictHint[data.trial.kind]:data.trial.targetName;
+           const mark=data.trial.kind+data.trial.phase+data.trial.targetId;
+           if(mark!==currentHearing){currentHearing=mark;hearingSince=now}
+           if(data.trial.phase==="choice"&&now-hearingSince>7000&&now-hearingSince<11000){
+             line="阿簿：也可以点下方判词，或交给我办";
+           }
+         }else{currentHearing="";line="天庭值班 · "+(data.targetName??"选案件，再指向街区")}
+       }else if(playMenu.page==="steward"){
+         line=servantState.busy?"正在传令":servantState.source==="deepseek"?"DeepSeek 回话":servantState.source==="fallback"?"离线接办":"本机仆人";
+       }
        playMenu.status(hint,line);
+       playMenu.clerk(playMenu.opened&&playMenu.page!=="play",time,servantState.busy||data.trial?.phase==="opening");
        if(playMenu.opened){
          const watching=!!data.heldId||(now<feedbackUntil&&["palm","spring","parade"].includes(data.lastAction));
          playMenu.revealAction(watching,state.focused);
