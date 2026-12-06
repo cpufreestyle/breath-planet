@@ -212,8 +212,8 @@ cd app && JAVA_HOME="..." ./gradlew :app:testDebugUnitTest
 
 ## 真机部署（PICO Space Pro · PICO OS 6）
 
-**只支持 Space Pro（OS 6）**。本项目用 PICO Spatial SDK（Kotlin），`minSdk 35`，
-在 PICO 4 Ultra（OS 5）上装不上。
+**本节的原生包只支持 Space Pro（OS 6）**，使用 PICO Spatial SDK（Kotlin），`minSdk 35`。
+普通 PICO 4 请用 [独立 OpenXR 兼容候选包](docs/PICO4.md)，不要安装这里的原生包。
 
 | 步骤 | 说明 |
 |---|---|

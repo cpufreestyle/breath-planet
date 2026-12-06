@@ -6,6 +6,7 @@ config_version=5
 [application]
 
 config/name="Breath Planet XR"
+config/icon="res://icon.svg"
 config/description="呼吸星球 · OpenXR 跨平台版（PICO OS 6 / Quest 3）"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
@@ -24,4 +25,5 @@ textures/vram_compression/import_etc2_astc=true
 [xr]
 
 openxr/enabled=true
+openxr/extensions/hand_tracking=true
 shaders/enabled=true

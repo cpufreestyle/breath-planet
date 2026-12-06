@@ -51,6 +51,10 @@ var _pickables: Array[Node3D] = []
 
 
 func _ready() -> void:
+	if OS.has_feature("pico4_sort") or "--pico4-sort" in OS.get_cmdline_user_args():
+		set_process(false)
+		get_tree().change_scene_to_file.call_deferred("res://scenes/pico4_sort.tscn")
+		return
 	_init_openxr()
 	_build_audio()
 	_build_world()
