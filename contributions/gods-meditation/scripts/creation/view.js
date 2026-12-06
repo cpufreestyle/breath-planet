@@ -6,6 +6,9 @@ import {further,landscapes} from "./landscapes.js";
 import {floatingLesson} from "../xr/island-lesson.js";
 export function createView(canvas,onPick,onEnd,mix,onStoryChange){
  const render=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
+ // Reading three driver info logs on first use can synchronously wait for
+ // linking on PICO. Keep full diagnostics available for shader development.
+ render.debug.checkShaderErrors=new URLSearchParams(location.search).has("debugShaders");
  render.setPixelRatio(Math.min(devicePixelRatio,1.6));
  render.xr.enabled=true;render.xr.setReferenceSpaceType("local-floor");
  const scene=new T.Scene(),sky=new T.Color(0x223939),camera=new T.PerspectiveCamera(40,1,.02,60);

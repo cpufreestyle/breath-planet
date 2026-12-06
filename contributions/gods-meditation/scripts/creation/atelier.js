@@ -2,13 +2,19 @@ import {GLTFLoader} from "three/examples/jsm/loaders/GLTFLoader.js";
 import {MeshoptDecoder} from "three/examples/jsm/libs/meshopt_decoder.module.js";
 
 import {lightForest} from "./forest-light.js";
+import {roomDecoder} from "./room-decoder.js";
 
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 export async function loadBakedRoom(signal){
- const response=await fetch("nature/seated-room.glb",{signal});
- if(!response.ok)throw Error("Room bundle "+response.status);
- const bytes=await response.arrayBuffer();
- const {scene}=await loader.parseAsync(bytes,new URL(".",response.url).href);
+ const {decoder,close}=roomDecoder(signal);
+ let scene;
+ try{
+   const response=await fetch("nature/seated-room.glb",{signal});
+   if(!response.ok)throw Error("Room bundle "+response.status);
+   const bytes=await response.arrayBuffer();
+   signal.throwIfAborted();
+   ({scene}=await new GLTFLoader().setMeshoptDecoder(decoder).parseAsync(bytes,new URL(".",response.url).href));
+ }finally{close()}
  if(signal.aborted){releaseModel(scene);signal.throwIfAborted()}
  scene.traverse(o=>{
    for(const mat of [].concat(o.material??[])){

@@ -15,7 +15,7 @@ internal object SpatialWorldServer {
     private var server: ServerSocket?=null
     private val etags=java.util.concurrent.ConcurrentHashMap<String,String>()
     private val workers=Executors.newFixedThreadPool(4)
-    private val files=setOf("creation/entry.html","creation/index.html","creation/app.js","creation/park-island.glb","creation/library.flac","creation/workshop.flac","creation/greenhouse.flac","bridge.js","cat-city/index.html","starlight/index.html",
+    private val files=setOf("creation/entry.html","creation/index.html","creation/app.js","creation/room-decoder.js","creation/park-island.glb","creation/library.flac","creation/workshop.flac","creation/greenhouse.flac","bridge.js","cat-city/index.html","starlight/index.html",
         "cat-city/cat-street-e05c76a37e768578.js","cat-city/cat-street-6300645e90d6aacd.bin",
         "cat-city/cat-voice-bcb3a451f008c7b5.mp3")
     private val natureFiles=setOf(

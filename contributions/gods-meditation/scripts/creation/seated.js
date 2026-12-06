@@ -97,9 +97,9 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
  function prepareStep(){
    if(roomDetail||!active||document.hidden)return;
    if(finishingRoom){
-     const {detail,work}=finishingRoom;
+     const {detail,work,depthMaterials}=finishingRoom;
      if(!work.next().done)return;
-     finishingRoom=null;attachRoom(detail);return;
+     finishingRoom=null;attachRoom(detail,depthMaterials);return;
    }
    if(!bakeFailed){
      if(!roomRequest){
@@ -110,7 +110,14 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
          detail.userData.roomSource="baked";
          building?.return();building=null;
          for(const texture of draftTextures)texture.dispose();draftTextures.clear();
-         finishingRoom={detail,work:prepareDestination(renderer,camera,scene,null,detail,gate,roomMaterials,true)};
+         const depthMaterials=new Map();
+         detail.traverse(({material})=>{
+           if(material&&!material.transparent&&!depthMaterials.has(material.side)){
+             depthMaterials.set(material.side,new T.MeshBasicMaterial({side:material.side,colorWrite:false,depthWrite:true}));
+           }
+         });
+         const entry={depthMaterials,blended:()=>opacity<.999};
+         finishingRoom={detail,depthMaterials,work:prepareDestination(renderer,camera,scene,null,detail,gate,roomMaterials,true,entry)};
          invalidate();
        }).catch(()=>{if(roomRequest===controller)bakeFailed=true}).finally(()=>{
          clearTimeout(timeout);if(roomRequest===controller){roomRequest=null;invalidate()}
@@ -133,20 +140,18 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
      if(step.value?.isTexture){draftTextures.add(step.value);warmTexture(step.value);break}
    }while(performance.now()<until);
  }
- function attachRoom(detail){
+ function attachRoom(detail,depthMaterials){
    draftTextures.clear();
    roomDetail=detail;shell.remove(simpleShell);shell.add(roomDetail);
    if(detail.userData.roomSource==="baked"){
      // XR passthrough needs the alpha of the nearest surface. Material-sorted
      // transparent batches alone also blend the far wall through the mattress.
      depthShell=detail.clone(true);
-     const bySide=new Map(),overlays=[];
+     const overlays=[];
      depthShell.traverse(node=>{
        if(!node.isMesh)return;
        if(node.material.transparent){overlays.push(node);return}
-       const side=node.material.side;
-       if(!bySide.has(side))bySide.set(side,new T.MeshBasicMaterial({side,colorWrite:false,depthWrite:true}));
-       node.material=bySide.get(side);node.userData.roomDepth=true;node.renderOrder=-100;
+       node.material=depthMaterials.get(node.material.side);node.userData.roomDepth=true;node.renderOrder=-100;
      });
      // Light shafts and sheer overlays must never occlude their receiving surfaces.
      for(const node of overlays)node.removeFromParent();
@@ -200,6 +205,8 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
    preview=previewOnly;closing=null;
    active=true;aligned=false;anchored=false;root.visible=true;mode=xrMode;elapsed=0;level=0;bg=0;opacity=.4;phase="room";prevTime=null;held=false;holdUntilRoom=false;pending=null;
    if(preview){held=true;opacity=xrMode==="immersive-ar"?.4:1;phase="preview"}
+   // Begin I/O on door selection, ahead of the first immersive render callback.
+   if(!roomDetail&&!finishingRoom&&!roomRequest&&!bakeFailed)prepareStep();
    if(!xrMode)setPlace(eye,new T.Quaternion());refreshArt();mix(theme,0,false);invalidate()
  }
  function stop(stage,unload=false){
@@ -207,7 +214,11 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
    // crossing its door cancels a pending download, decode or GPU warmup.
    if(unload){
      cancelRoomRequest();
-     if(finishingRoom){finishingRoom.work.return();releaseModel(finishingRoom.detail);finishingRoom=null}
+     if(finishingRoom){
+       finishingRoom.work.return();
+       finishingRoom.depthMaterials?.forEach(material=>material.dispose());
+       releaseModel(finishingRoom.detail);finishingRoom=null;
+     }
      building?.return();building=null;
      for(const texture of draftTextures)texture.dispose();
      draftTextures.clear();bakeFailed=false;
