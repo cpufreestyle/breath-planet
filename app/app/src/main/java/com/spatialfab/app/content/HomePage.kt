@@ -25,6 +25,12 @@ import kotlinx.coroutines.launch
 /** 带上这个 extra 启动就直接打开 Stage，供自动化验收和快捷入口使用。 */
 const val EXTRA_AUTO_STAGE = "breath_auto_stage"
 
+/** 正常启动直接进入 Full Space；平面窗口只保留一条工具条。 */
+const val EXTRA_PLANAR_ONLY = "breath_planar_only"
+
+/** 显式打开模拟器方向键、确认条和场景码，正式演示默认关闭。 */
+const val EXTRA_DEBUG_HUD = "breath_debug_hud"
+
 /** 带上这个 extra 启动 = 开舞台后自动跑完整一轮整理（开始 → 拿起 → 装箱 → 结算）。 */
 const val EXTRA_AUTO_ROUND = "breath_auto_round"
 
@@ -68,10 +74,10 @@ fun HomePage() {
             openAlbum()
         }
     }
-    // Stage 不随应用自动打开（DSL 只是登记）：自动化入口 / HUD 按钮显式 open
     LaunchedEffect(Unit) {
         val intent = (context as? Activity)?.intent
-        if (intent?.getBooleanExtra(EXTRA_AUTO_STAGE, false) == true && !SpatialStage.alive) {
+        val enterDirectly = intent?.getBooleanExtra(EXTRA_PLANAR_ONLY, false) != true
+        if ((enterDirectly || intent?.getBooleanExtra(EXTRA_AUTO_STAGE, false) == true) && !SpatialStage.alive) {
             SpatialStage.open(context)
         }
         val autoRound = intent?.getBooleanExtra(EXTRA_AUTO_ROUND, false) == true
@@ -141,6 +147,21 @@ fun HomePage() {
             stageResult = SpatialStage.lastResult,
             onEnterSpace = { scope.launch { SpatialStage.open(context) } },
             onOpenAlbum = openAlbum,
+            onShrink = {
+                if (SpatialStage.alive) scope.launch { navigator.closeStage() }
+                else navigator.minimizeWindowContainer()
+            },
+            onEnlarge = {
+                if (SpatialStage.alive) navigator.restoreWindowContainer()
+                else scope.launch { SpatialStage.open(context) }
+            },
+            onClose = {
+                scope.launch {
+                    navigator.closeStage()
+                    navigator.closeWindowContainer()
+                }
+            },
+            debugControls = (context as? Activity)?.intent?.getBooleanExtra(EXTRA_DEBUG_HUD, false) == true,
         )
     }
 }

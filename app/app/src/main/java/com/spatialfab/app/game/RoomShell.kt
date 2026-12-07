@@ -22,7 +22,7 @@ import com.pico.spatial.core.ecs.resource.UnlitMaterial
  * 壳体节点的材质改成 `BlendingMode.TRANSPARENT` + 可调 opacity，真房间就从墙后透进来。
  * 零厚度的窗外景片与墙上的平面挂画直接隐藏（墙透明后它们若还在，就是"悬在真实房间里的画"；
  * 而这扇旧窗户本该通向的是你家真房间，不该挂一张假的室外布景）。
- * 地板 / 地毯 / 窗玻璃 / 墙上的小摆件保持不透明——房间要有实体感，遗物要有立足处。
+ * 虚拟地板先留着。藏掉之后，没有真实地面的地方会露出一块白面。地毯、窗玻璃和墙上的小摆件保持不透明。
  *
  * 节点分组由 `scripts/glb_shell_groups.py` 从 room.glb 推导，见 [RoomShellNodes]。
  */

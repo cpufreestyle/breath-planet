@@ -56,9 +56,10 @@ class RoomShellTest {
     }
 
     @Test
-    fun floor_and_glass_stay_opaque() {
-        // 地板不透明：房间要有实体感，遗物要有立足处
-        assertTrue("floor 必须不透明", "floor" in RoomShellNodes.OPAQUE)
+    fun floor_stays_and_rug_stays() {
+        // 地板先留着，否则没有真实地面的地方会露出一块白面
+        assertTrue("floor 必须留着", "floor" in RoomShellNodes.OPAQUE)
+        assertTrue("floor 不能再隐藏", "floor" !in RoomShellNodes.HIDE)
         assertTrue("rug 必须不透明", "rug" in RoomShellNodes.OPAQUE)
         // 窗玻璃本来就已经是 BLEND(0.051)，别去动它
         assertTrue("Mesh_55（窗玻璃）必须不透明", "Mesh_55" in RoomShellNodes.OPAQUE)

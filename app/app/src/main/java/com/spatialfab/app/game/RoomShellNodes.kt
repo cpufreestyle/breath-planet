@@ -11,9 +11,9 @@ package com.spatialfab.app.game
  * 否则那些小物件会变成一团鬼影。
  *
  * - TRANSPARENT：墙体系 + 天花板 + 门窗框 → 改半透明，真房间从墙后透进来
- * - HIDE：窗外景片 + 墙上的平面挂画 → 直接隐藏。墙透明后它们若还在，就是「悬在
- *   真实房间里的画」；而窗户外面本就该是你家的真房间，不该挂一张假的室外布景。
- * - OPAQUE：地板 / 地毯 / 窗玻璃 / 墙上的小摆件 → 不动
+ * - HIDE：窗外景片 + 墙上的平面挂画 → 直接隐藏。墙透明后它们会悬在真房间里。
+ * - OPAQUE：地板 / 地毯 / 窗玻璃 / 墙上的小摆件 → 不动。地板先留着，
+ *   藏掉之后没有真实地面的地方会露出一块白面。
  */
 internal object RoomShellNodes {
 
@@ -29,13 +29,13 @@ internal object RoomShellNodes {
         "Mesh_9",
     )
 
-    /** 零厚度平面装饰——墙透明后必须一起隐藏。 */
+    /** 窗外景片、平面挂画——直接隐藏。 */
     val HIDE: Set<String> = setOf(
         "Mesh_36", "Mesh_37", "Mesh_38", "Mesh_39", "Mesh_43",
         "Mesh_44", "Mesh_45", "Mesh_46",
     )
 
-    /** 保持不透明。 */
+    /** 地板、地毯、窗玻璃、墙上的小摆件——保持不透明。 */
     val OPAQUE: Set<String> = setOf(
         "Mesh_17", "Mesh_22", "Mesh_47", "Mesh_48", "Mesh_49",
         "Mesh_50", "Mesh_51", "Mesh_52", "Mesh_55", "Mesh_56",

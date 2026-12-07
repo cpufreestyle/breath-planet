@@ -38,18 +38,55 @@ $repo = "C:\Windows\System32\DriverStore\FileRepository"
 # 只认真正的 Vulkan ICD。nvoglv64.dll 是 OpenGL 驱动，拿它冒充 ICD 会让
 # qemu-system-x86_64 在 nvgpucomp64.dll 里 0xc0000409 快速失败（启动后约 1 分钟整个 VM 进程死掉）。
 # 本机 NVIDIA 装的是 nvlti 精简包，只有 GL/OpenCL，压根没有 nvoglvk64.dll，所以硬件那一路只剩 Intel。
-$hw = @()
+# DriverStore 会留下旧包。两种 igvk64.dll 都写成同一个 igvk64_icd.json 时，后扫到的
+# 旧包会盖掉正在使用的那份，ANGLE 的 vulkan-1.dll 随即 0xc0000409。每种 DLL 只留一份：
+# 优先 FileVersion 与当前显卡驱动一致的，否则留最新的。
+$loaded = @{}
+foreach ($adapter in @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue)) {
+    if (-not $adapter.DriverVersion) { continue }
+    if ($adapter.Name -match 'Intel') { $loaded['igvk64.dll'] = $adapter.DriverVersion }
+    if ($adapter.Name -match 'NVIDIA') { $loaded['nvoglvk64.dll'] = $adapter.DriverVersion }
+}
+$best = @{}
 $candidates = @("nvoglvk64.dll", "igvk64.dll")
 foreach ($pattern in @("nv*.inf_*", "iigd_dch.inf_*")) {
     foreach ($pkg in Get-ChildItem -Path $repo -Directory -Filter $pattern -ErrorAction SilentlyContinue) {
         foreach ($dllName in $candidates) {
             $dll = Join-Path $pkg.FullName $dllName
-            if (Test-Path $dll) {
-                $tag = $dllName.Replace('.dll', '')
-                $made = New-IcdJson $icdDir $tag $dll
-                if ($made -and -not ($hw -contains $made)) { $hw += $made }
+            if (-not (Test-Path $dll)) { continue }
+            $info = Get-Item $dll
+            $ver = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($dll).FileVersion
+            $matchesDriver = $loaded.ContainsKey($dllName) -and $ver -eq $loaded[$dllName]
+            $prev = $best[$dllName]
+            $take = $false
+            if (-not $prev) {
+                $take = $true
+            } elseif ($matchesDriver -and -not $prev.MatchesDriver) {
+                $take = $true
+            } elseif ($matchesDriver -eq $prev.MatchesDriver -and $info.LastWriteTime -gt $prev.LastWriteTime) {
+                $take = $true
+            }
+            if ($take) {
+                $best[$dllName] = @{
+                    Path = $dll
+                    Version = $ver
+                    LastWriteTime = $info.LastWriteTime
+                    MatchesDriver = [bool]$matchesDriver
+                }
             }
         }
+    }
+}
+$hw = @()
+foreach ($dllName in $candidates) {
+    if (-not $best.ContainsKey($dllName)) { continue }
+    $chosen = $best[$dllName]
+    $tag = $dllName.Replace('.dll', '')
+    $made = New-IcdJson $icdDir $tag $chosen.Path
+    if ($made) {
+        $hw += $made
+        $why = if ($chosen.MatchesDriver) { "matches loaded driver" } else { "newest leftover" }
+        Write-Output ("icd {0} {1} ({2})" -f $chosen.Version, $why, $chosen.Path)
     }
 }
 

@@ -27,8 +27,7 @@
         <activity
             android:name=".platform.LaunchActivity"
             android:exported="true"
-            android:theme="@style/Theme.SpatialFabTheme">
-            <intent-filter>
+            android:theme="@style/Theme.SpatialFabTheme">            <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
@@ -43,6 +42,15 @@
             <!-- Stage style: 0=Automatic 1=Mixed(VST 混合) 2=Progressive 3=Full -->
             <meta-data android:name="pico.spatial.stage.style" android:value="1"/>
         </activity>
+
+        <!-- 无材质背景 WindowContainer 的透明承载 Activity：SDK 只在
+             enableMaterialBackground=true 时设置材质背景，false 时窗口露出
+             Activity 主题底色（白）；透明主题 + enableMaterialBackground=false
+             共同作用，窗口只剩 Compose 内容（见 SpatialWindowActivity）。 -->
+        <activity
+            android:name=".platform.SpatialWindowActivity"
+            android:exported="false"
+            android:theme="@style/Theme.SpatialFabTheme" />
 
         <meta-data android:name="icon.3d.list" android:resource="@array/icon_3d_list" />
         <meta-data android:name="icon.sdf.list" android:resource="@array/icon_sdf_list" />

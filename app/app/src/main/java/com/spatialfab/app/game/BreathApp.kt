@@ -187,6 +187,7 @@ object BreathApp {
             source = source,
         )
         scene?.dropInto(item, box)
+        scene?.updateBoxProgress(next.boxCounts)
         // 空间随进度变暗：让 32 次装箱每一次都有环境反馈，而不是只在结尾突变
         scene?.applyProgress(next.sortedCount, next.total)
         // 底噪同步退场：屋子越空越安静，声音和光走同一个节奏
@@ -247,10 +248,11 @@ object BreathApp {
             return
         }
         showRitual(frame, beat)
-        if (beat == "intro") {
+        if (beat == "intro" || beat == "outro") {
             scene?.applyBreath(
                 envLift = BreathMetronome.envLift(0, frame.envelope),
                 alphaLift = BreathMetronome.alphaLift(0, frame.envelope),
+                envelope = frame.envelope,
             )
         }
     }
@@ -313,6 +315,7 @@ object BreathApp {
         scene?.applyBreath(
             envLift = BreathMetronome.envLift(breath.sorted, lift),
             alphaLift = BreathMetronome.alphaLift(breath.sorted, lift),
+            envelope = lift,
         )
     }
 

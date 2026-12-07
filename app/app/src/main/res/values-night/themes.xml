@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.SpatialFabTheme" parent="android:Theme.Translucent.NoTitleBar.Fullscreen" />
+    <!-- 与 values/themes.xml 保持一致：透明 windowBackground 让无材质背景的
+         WindowContainer 不露出 Android 窗口白底（SpatialWindowActivity 专用） -->
+    <style name="Theme.SpatialFabTheme" parent="android:Theme.Translucent.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+    </style>
 </resources>

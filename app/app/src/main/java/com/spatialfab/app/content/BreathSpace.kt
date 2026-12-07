@@ -1,6 +1,7 @@
 package com.spatialfab.app.content
 
 import android.app.Activity
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,8 +12,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import com.pico.spatial.core.ecs.Entity
@@ -22,24 +25,44 @@ import com.pico.spatial.core.platform.SpatialBuild
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 import com.spatialfab.app.ALBUM_WINDOW_ID
+import com.spatialfab.app.EMULATOR_UI_WINDOW_ID
+import com.spatialfab.app.isPicoEmulator
 import com.spatialfab.app.game.AimRay
+import com.spatialfab.app.game.BOX_SELECT_FLASH_MS
 import com.spatialfab.app.game.BreathApp
+import com.spatialfab.app.game.CARRY_TAG_LIFT
 import com.spatialfab.app.game.CRYSTAL_MODEL_PATHS
+import com.spatialfab.app.game.DOCK_POSITION
 import com.spatialfab.app.game.EventLog
+import com.spatialfab.app.game.HoverHighlight
+import com.spatialfab.app.game.Phase
+import com.spatialfab.app.game.PointerVisuals
 import com.spatialfab.app.game.ROOM_MODEL_PATH
 import com.spatialfab.app.game.RayDispatch
 import com.spatialfab.app.game.RayPointerSource
+import com.spatialfab.app.game.RitualBeat
 import com.spatialfab.app.game.RoomShell
+import com.spatialfab.app.game.SortBox
 import com.spatialfab.app.game.SortScene
 import com.spatialfab.app.game.SpatialAudioBus
 import com.spatialfab.app.game.SpatialStage
+import com.spatialfab.app.game.TargetVisualState
 import com.spatialfab.app.game.VirtualAim
+import com.spatialfab.app.game.boxVisualState
+import com.spatialfab.app.game.quickActionCard
+import com.spatialfab.app.game.quickCardPosition
+import com.spatialfab.app.game.relicVisualState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val HUD_ID = "breath_hud"
+private const val CARRY_TAG_ID = "carry_tag"
+private const val QUICK_CARD_ID = "quick_card"
+private val BOX_TAG_IDS = listOf("box_keep", "box_donate", "box_recycle", "box_discard")
+private val BOX_TAG_COLORS = listOf(Color(0xFFFFD27F), Color(0xFF7FD8FF), Color(0xFF73D580), Color(0xFF9AA6B8))
 private var frameCounter = 0
 
 /** Stage 内自动一轮的步进间隔（毫秒）。 */
@@ -73,9 +96,29 @@ private val CARRY_ANCHOR_FALLBACK = Vector3(0f, 1.15f, -0.85f)
 @Composable
 fun BreathSpace() {
     val context = LocalContext.current
+    // Emulator 6.3.0（pico_spaceos_emulator_x86_64）不渲染 AttachmentPanel、Stage 内
+    // Compose 覆盖层也被 FullSpace 忽略（docs/M1-acceptance.md 已记录）：
+    // UI 走独立 planar 窗口（Main.kt 注册，下方 LaunchedEffect 打开）；
+    // 真机仍是空间 AttachmentPanel，路径不变。检测与 Main 注册共用 isPicoEmulator()
+    val emulatorFallback = remember { isPicoEmulator() }
+    // 一次性实证日志：现场排查 UI 后端选择时不用猜
+    remember {
+        Log.i(
+            "BREATH_",
+            "UI_BACKEND device=${Build.DEVICE} model=${Build.MODEL} " +
+                "fingerprint=${Build.FINGERPRINT} emulatorFallback=$emulatorFallback",
+        )
+    }
     val scene = remember { SortScene() }
     val pointer = remember { RayPointerSource(scene.root) }
     val spatialAudio = remember { SpatialAudioBus() }
+    val pointerVisuals = remember { PointerVisuals(scene.root) }
+    val hoverHighlight = remember { HoverHighlight(scene.root) }
+    // 情境卡与箱标签的 Compose 态放在跨 Activity 单例 [EmulatorUiState] 里：
+    // 真机由 AttachmentPanel 读，模拟器由独立 UI 窗口读；只在内容变化时写入
+    val prevSorted = remember { intArrayOf(0) }
+    val flashBox = remember { intArrayOf(-1) }
+    val flashAt = remember { longArrayOf(0L) }
     // 房间 GLB（144MB 原件压到 22.4MB）解一次要好几秒，水晶虽小也是解 GLB，
     // 都放在 IO 线程解完再于 update（渲染循环）里挂载
     var pendingRoom by remember { mutableStateOf<Entity?>(null) }
@@ -119,10 +162,20 @@ fun BreathSpace() {
     // FullSpace 下 planar 容器往往不 compose，真正的 HUD 是场景内这份 AttachmentPanel。
     // 手账入口必须在这里也挂一份，否则按钮看得见但点不动。
     val albumNavigator = LocalSpatialNavigator.current
+    val scope = rememberCoroutineScope()
     val openAlbum = {
         albumNavigator.openWindowContainer(id = ALBUM_WINDOW_ID, tag = null, bundle = null)
         EventLog.windowOpened(ALBUM_WINDOW_ID)
         Unit
+    }
+
+    // 模拟器：打开独立 planar UI 窗口（Emulator 6.3.0 不渲染 AttachmentPanel，
+    // Stage 内覆盖层也被 FullSpace 忽略，只有独立窗口可见）。只开一次；
+    // 真机不注册该窗口，这段直接跳过。dispose 不关它，与手账窗口互不影响。
+    LaunchedEffect(Unit) {
+        if (!emulatorFallback) return@LaunchedEffect
+        albumNavigator.openWindowContainer(id = EMULATOR_UI_WINDOW_ID, tag = null, bundle = null)
+        EventLog.windowOpened(EMULATOR_UI_WINDOW_ID)
     }
 
     // Stage 内自动一轮兜底。
@@ -156,8 +209,11 @@ fun BreathSpace() {
     }
 
     SpatialView(
+        modifier = Modifier.fillMaxSize(),
         attachments = {
-            AttachmentPanel(HUD_ID, size = IntSize(1400, 900)) {
+            // 模拟器不声明面板：AttachmentPanel 实体不会进场景，避免白板遮挡
+            if (!emulatorFallback) {
+            AttachmentPanel(HUD_ID, size = IntSize(1100, 420)) {
                 BreathGameScreen(
                     state = BreathApp.state,
                     onStart = { BreathApp.start() },
@@ -175,8 +231,38 @@ fun BreathSpace() {
                     onSceneCode = { BreathApp.applySceneCode(it) },
                     audioMode = if (BreathApp.spatial?.ready == true) "空间音频" else "平面音效",
                     onOpenAlbum = openAlbum,
+                    onShrink = { scope.launch { albumNavigator.closeStage() } },
+                    onEnlarge = { albumNavigator.restoreWindowContainer() },
+                    onClose = {
+                        scope.launch {
+                            albumNavigator.closeStage()
+                            albumNavigator.closeWindowContainer()
+                        }
+                    },
+                    stageAlive = true,
+                    ritualActive = BreathApp.ritual != RitualBeat.None,
+                    ritualCue = BreathApp.ritualCue,
                     modifier = Modifier.fillMaxSize(),
                 )
+            }
+            BOX_TAG_IDS.forEachIndexed { index, id ->
+                AttachmentPanel(id, size = IntSize(260, 90)) {
+                    SpatialBoxTag(
+                        label = SortBox.values()[index].label,
+                        count = BreathApp.state.boxCounts.getOrElse(index) { 0 },
+                        color = BOX_TAG_COLORS[index],
+                        state = EmulatorUiState.boxStates.getOrElse(index) { TargetVisualState.DEFAULT },
+                    )
+                }
+            }
+            AttachmentPanel(CARRY_TAG_ID, size = IntSize(360, 90)) {
+                BreathApp.state.carried?.let { index ->
+                    SpatialCarryTag(scene.relicName(index))
+                }
+            }
+            AttachmentPanel(QUICK_CARD_ID, size = IntSize(400, 220)) {
+                if (EmulatorUiState.quickCard.visible) SpatialQuickActionCard(EmulatorUiState.quickCard)
+            }
             }
         },
         initial = { content, attachments ->
@@ -192,19 +278,33 @@ fun BreathSpace() {
             } else {
                 EventLog.spatialAudio(ready = false, sources = 0, error = audioError)
             }
-            // HUD 面板实体挂进场景（官方 stage 模板的做法），位置在视线前上方，不挡桌面遗物
+            // 工具条退到左下手边，不再用一块大菜单遮住房间。
             val hudEntity = attachments.entity(HUD_ID)
             hudEntity?.apply {
                 components.get<TransformComponent>()?.apply {
-                    position = Vector3(0f, 1.35f, -1.2f)
+                    position = Vector3(DOCK_POSITION.first, DOCK_POSITION.second, DOCK_POSITION.third)
                 }
                 content.addEntity(this)
+            }
+            BOX_TAG_IDS.forEachIndexed { index, id ->
+                attachments.entity(id)?.let { tag ->
+                    tag.components.get<TransformComponent>()?.position = scene.boxTagPosition(index)
+                    content.addEntity(tag)
+                }
+            }
+            attachments.entity(CARRY_TAG_ID)?.let { tag ->
+                tag.enabled = false
+                content.addEntity(tag)
+            }
+            attachments.entity(QUICK_CARD_ID)?.let { card ->
+                card.enabled = false
+                content.addEntity(card)
             }
             // 现场关键证据：entity=missing 说明 AttachmentPanel 没生成实体，真机上 HUD 会是黑的
             EventLog.hudMounted(
                 id = HUD_ID,
                 entityFound = hudEntity != null,
-                position = "0,1.35,-1.2",
+                position = "${DOCK_POSITION.first},${DOCK_POSITION.second},${DOCK_POSITION.third}",
             )
             EventLog.xrReady(
                 isSpatial = SpatialBuild.isSpatialPlatform(),
@@ -214,7 +314,7 @@ fun BreathSpace() {
                 pointerHasPose = pointer.currentPose() != null,
             )
         },
-        update = { _, _ ->
+        update = { _, attachments ->
             // 心跳：写 Compose state，让 SDK 在下一次重组时再次调用 update。
             // 没有它，稳定的场景不会再触发 update（官方 add-3d-content 文档的约定）。
             framePulse += 1f
@@ -252,6 +352,94 @@ fun BreathSpace() {
                 )
             } ?: CARRY_ANCHOR_FALLBACK
             scene.updateCarry(anchor)
+
+            // 每帧 hover：与 confirm 拾取共用 scene.hitTest 的 rayCast 链路；
+            // 异常只记日志、当无命中，不打断帧循环
+            val hit = ray?.let {
+                try {
+                    scene.hitTest(it)
+                } catch (t: Throwable) {
+                    EventLog.inputAnomaly("hover rayCast threw: $t")
+                    null
+                }
+            }
+            if (ray != null) pointerVisuals.show(ray, hit?.distance) else pointerVisuals.hide()
+            val carriedIdx = state.carried
+            val hoverRelic = hit?.entity?.let { scene.relicIndexAt(it) }
+                ?.takeIf { it >= 0 && it != carriedIdx && !state.sortedSet.contains(it) } ?: -1
+            val hoverBox = if (hoverRelic < 0) hit?.entity?.let { scene.boxIndexAt(it) } ?: -1 else -1
+
+            // 指向箱时箱高亮优先（落点目标）；否则手持物 SELECTED 优先于指向其它遗物
+            val relicState = relicVisualState(carried = carriedIdx != null, sorted = false, hovered = hoverRelic >= 0)
+            when {
+                hoverBox >= 0 -> scene.boxWorldCenter(hoverBox)?.let {
+                    hoverHighlight.show(it, 0.34f, TargetVisualState.POINTING)
+                }
+                relicState == TargetVisualState.SELECTED && carriedIdx != null -> hoverHighlight.show(
+                    anchor,
+                    scene.relicRadius(carriedIdx) * 1.3f,
+                    relicState,
+                )
+                relicState == TargetVisualState.POINTING -> scene.relicWorldPosition(hoverRelic)?.let {
+                    hoverHighlight.show(it, scene.relicRadius(hoverRelic) * 1.3f, relicState)
+                }
+                else -> hoverHighlight.hide()
+            }
+
+            // 刚装箱的箱子短暂 SELECTED 闪光；重新开始一轮时清零
+            if (state.sortedCount > prevSorted[0]) {
+                flashBox[0] = state.lastSorted?.second ?: -1
+                flashAt[0] = now
+                prevSorted[0] = state.sortedCount
+            } else if (state.sortedCount < prevSorted[0]) {
+                prevSorted[0] = state.sortedCount
+                flashBox[0] = -1
+            }
+            val newBoxStates = BOX_TAG_IDS.indices.map { i ->
+                boxVisualState(
+                    count = state.boxCounts.getOrElse(i) { 0 },
+                    justFilled = flashBox[0] == i && now - flashAt[0] < BOX_SELECT_FLASH_MS,
+                    hovered = hoverBox == i,
+                    roundEnded = state.phase == Phase.Ended,
+                )
+            }
+            if (newBoxStates != EmulatorUiState.boxStates) EmulatorUiState.boxStates = newBoxStates
+
+            // 情境快捷操作卡：只在 hover / carry 时出现，落在目标上方并朝玩家让出偏移
+            val card = quickActionCard(
+                phase = state.phase,
+                carriedName = carriedIdx?.let { scene.relicName(it) },
+                hoveredRelicName = if (hoverRelic >= 0) scene.relicName(hoverRelic) else null,
+                hoveredBoxLabel = if (hoverBox >= 0) SortBox.values()[hoverBox].label else null,
+            )
+            if (card != EmulatorUiState.quickCard) EmulatorUiState.quickCard = card
+            attachments.entity(QUICK_CARD_ID)?.let { panel ->
+                panel.enabled = card.visible
+                if (card.visible) {
+                    val target = when {
+                        hoverBox >= 0 -> scene.boxWorldCenter(hoverBox)
+                        hoverRelic >= 0 -> scene.relicWorldPosition(hoverRelic)
+                        else -> anchor
+                    }
+                    val viewer = ray?.position ?: Vector3(0f, VirtualAim.EYE_HEIGHT, 0f)
+                    target?.let {
+                        val (cx, cy, cz) = quickCardPosition(it.x, it.y, it.z, viewer.x, viewer.y, viewer.z)
+                        panel.components.get<TransformComponent>()?.position = Vector3(cx, cy, cz)
+                    }
+                }
+            }
+
+            BOX_TAG_IDS.forEachIndexed { index, id ->
+                attachments.entity(id)?.components?.get<TransformComponent>()?.position = scene.boxTagPosition(index)
+            }
+            attachments.entity(CARRY_TAG_ID)?.let { tag ->
+                tag.enabled = carriedIdx != null
+                tag.components.get<TransformComponent>()?.position = Vector3(
+                    anchor.x,
+                    anchor.y + CARRY_TAG_LIFT,
+                    anchor.z,
+                )
+            }
             scene.tickAnims(dt)
 
             if (frame % 300 == 0) {

@@ -1,6 +1,8 @@
 package com.spatialfab.app.content
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,34 +14,160 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.pico.spatial.ui.design.Button
-import com.pico.spatial.ui.design.Divider
 import com.pico.spatial.ui.design.Text
-import com.spatialfab.app.game.BreathApp
 import com.spatialfab.app.game.Phase
-import com.spatialfab.app.game.RitualBeat
+import com.spatialfab.app.game.QuickActionCard
 import com.spatialfab.app.game.SceneCodes
-import com.spatialfab.app.game.SortBox
 import com.spatialfab.app.game.SortState
+import com.spatialfab.app.game.TargetVisualState
 
-private val CardBg = Color(0xFF18202F)
-private val ChipBg = Color(0xFF233044)
-private val Cyan = Color(0xFF7FD8FF)
-private val Gold = Color(0xFFFFD27F)
-private val Dim = Color(0xFF9AA6B8)
-private val BoxColors = listOf(Color(0xFFFFD27F), Color(0xFF7FD8FF), Color(0xFF73D580), Color(0xFF9AA6B8))
+// 「旧房间 × 遗物档案仪」：石墨玻璃打底 + 钛灰细边 + 切削角；冰蓝只做交互强调，
+// 不大面积铺色。纹理（扫描线/内高光）压在 3% 透明度量级，不影响可读性。
+private val GlassTop = Color(0xF21B1D21)
+private val GlassBottom = Color(0xF5121316)
+private val PrimaryTop = Color(0xF51C2127)
+private val PrimaryBottom = Color(0xF5141518)
+private val ChipBg = Color(0xFF222428)
+private val Titanium = Color(0x3FC9CED6)
+private val NeutralBorder = Color(0x2EFFFFFF)
+private val InnerHighlight = Color(0x12FFFFFF)
+private val Scanline = Color(0x08FFFFFF)
+private val Ink = Color(0xFFF5F1EA)
+private val Dim = Color(0xFFA8A29A)
+private val IceBlue = Color(0xFF8FD6FF)
+private val IceBorder = Color(0x668FD6FF)
+private val DoneTeal = Color(0xFF7FB8A6)
+
+/** 切削角外形：左上和右下各切一刀，仪器面板感。 */
+private class ChamferShape(private val cut: Dp) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val c = with(density) { cut.toPx() }
+        val path = Path().apply {
+            moveTo(c, 0f)
+            lineTo(size.width, 0f)
+            lineTo(size.width, size.height - c)
+            lineTo(size.width - c, size.height)
+            lineTo(0f, size.height)
+            lineTo(0f, c)
+            close()
+        }
+        return Outline.Generic(path)
+    }
+}
+
+private fun chamfer(cut: Dp): Shape = ChamferShape(cut)
+
+/** 仪器玻璃：纵向深色渐变 + 克制扫描线 + 顶部内高光 + 钛灰细边。 */
+private fun Modifier.instrumentGlass(cut: Dp = 10.dp, borderColor: Color = Titanium): Modifier =
+    this
+        .clip(chamfer(cut))
+        .background(Brush.verticalGradient(listOf(GlassTop, GlassBottom)))
+        .drawBehind {
+            val step = 6.dp.toPx()
+            var y = step
+            while (y < size.height) {
+                drawLine(Scanline, Offset(0f, y), Offset(size.width, y), 1f)
+                y += step
+            }
+            drawLine(InnerHighlight, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1f)
+        }
+        .border(1.dp, borderColor, chamfer(cut))
+
+/** 等宽 metadata 小字：eyebrow / 状态刻度 / 计数都用它。 */
+@Composable
+private fun MetaText(text: String, color: Color = Dim, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        color = color,
+        fontSize = 10.sp,
+        fontFamily = FontFamily.Monospace,
+        letterSpacing = 0.16.em,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun HairLine(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(1.dp).background(Color(0x1FFFFFFF)))
+}
+
+// ---- 自绘几何 glyph（无依赖）：准星 / 声音 / 手账 ----
+
+@Composable
+private fun GlyphCrosshair(tint: Color, modifier: Modifier = Modifier.size(14.dp)) {
+    Canvas(modifier) {
+        val r = size.minDimension / 2f
+        val c = center
+        drawCircle(tint, r * 0.6f, c, style = Stroke(width = 1.5f))
+        drawCircle(tint, r * 0.16f, c)
+        val t = r * 0.3f
+        drawLine(tint, Offset(c.x, 0f), Offset(c.x, t), 1.5f)
+        drawLine(tint, Offset(c.x, size.height), Offset(c.x, size.height - t), 1.5f)
+        drawLine(tint, Offset(0f, c.y), Offset(t, c.y), 1.5f)
+        drawLine(tint, Offset(size.width, c.y), Offset(size.width - t, c.y), 1.5f)
+    }
+}
+
+@Composable
+private fun GlyphSound(tint: Color, muted: Boolean, modifier: Modifier = Modifier.size(14.dp)) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        // 扬声器：小方块 + 三角
+        drawRect(tint, Offset(0f, h * 0.32f), androidx.compose.ui.geometry.Size(w * 0.24f, h * 0.36f))
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.24f, h * 0.32f)
+            lineTo(w * 0.52f, h * 0.1f)
+            lineTo(w * 0.52f, h * 0.9f)
+            lineTo(w * 0.24f, h * 0.68f)
+            close()
+        }
+        drawPath(path, tint)
+        if (muted) {
+            drawLine(tint, Offset(w * 0.62f, h * 0.28f), Offset(w * 0.95f, h * 0.72f), 1.6f)
+        } else {
+            drawArc(tint, -55f, 110f, false, Offset(w * 0.5f, h * 0.22f), androidx.compose.ui.geometry.Size(w * 0.42f, h * 0.56f), style = Stroke(1.4f))
+        }
+    }
+}
+
+@Composable
+private fun GlyphAlbum(tint: Color, modifier: Modifier = Modifier.size(14.dp)) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        drawRect(tint, Offset(w * 0.12f, h * 0.08f), androidx.compose.ui.geometry.Size(w * 0.76f, h * 0.84f), style = Stroke(1.4f))
+        drawLine(tint, Offset(w * 0.3f, h * 0.08f), Offset(w * 0.3f, h * 0.92f), 1.2f)
+        drawLine(tint, Offset(w * 0.42f, h * 0.32f), Offset(w * 0.76f, h * 0.32f), 1.2f)
+        drawLine(tint, Offset(w * 0.42f, h * 0.52f), Offset(w * 0.76f, h * 0.52f), 1.2f)
+    }
+}
 
 /**
- * 《清空 · MR》主界面：进门呼吸 / 整理中 / 告别 / 结算 + 常驻静音开关。
- * 状态是 [SortState]，跨 planar HUD 与 Stage 3D 两棵 Compose 树共享。
+ * 常驻界面是一条停靠仪器条（固定世界坐标，不随头动）。玩法说明、呼吸和持物反馈
+ * 由空间中的物体承担；模拟器方向键与场景码只有显式打开调试模式时才出现在 SIM INPUT 区。
  */
 @Composable
 fun BreathGameScreen(
@@ -55,358 +183,276 @@ fun BreathGameScreen(
     stageResult: String? = null,
     onEnterSpace: () -> Unit = {},
     onOpenAlbum: () -> Unit = {},
+    onShrink: () -> Unit = {},
+    onEnlarge: () -> Unit = {},
+    onClose: () -> Unit = {},
     onSceneCode: (Int) -> Unit = {},
-) {
-    Hud(
-        state = state,
-        onStart = onStart,
-        onToggleMute = onToggleMute,
-        onPointerTap = onPointerTap,
-        onAimTurn = onAimTurn,
-        modifier = modifier,
-        audioMode = audioMode,
-        immersion = immersion,
-        stageAlive = stageAlive,
-        stageResult = stageResult,
-        onEnterSpace = onEnterSpace,
-        onOpenAlbum = onOpenAlbum,
-        onSceneCode = onSceneCode,
-    )
-}
-
-@Composable
-private fun Hud(
-    state: SortState,
-    onStart: () -> Unit,
-    onToggleMute: () -> Unit,
-    onPointerTap: () -> Unit,
-    onAimTurn: (dyaw: Double, dpitch: Double) -> Unit,
-    audioMode: String,
-    immersion: Int?,
-    stageAlive: Boolean,
-    stageResult: String?,
-    onEnterSpace: () -> Unit,
-    onOpenAlbum: () -> Unit,
-    onSceneCode: (Int) -> Unit,
-    modifier: Modifier = Modifier,
+    debugControls: Boolean = false,
+    ritualActive: Boolean = false,
+    ritualCue: String = "",
+    /** 窗口管理行（缩小/放大/关闭）：真机空间面板用；模拟器窗口由系统 caption 管，传 false。 */
+    showWindowActions: Boolean = true,
+    /** 调试区里的 1/2/3 场景码：演示验收用；模拟器窗口隐藏以减少调试感。 */
+    showDebugSceneCodes: Boolean = true,
 ) {
     Column(
         modifier = modifier
-            .width(760.dp)
-            .background(CardBg, RoundedCornerShape(24.dp))
-            .padding(horizontal = 28.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .width(if (debugControls) 610.dp else 510.dp)
+            .instrumentGlass(cut = 12.dp)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        // 静音开关：独占最上面一行
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            Row(
-                modifier = Modifier
-                    .height(56.dp)
-                    .background(ChipBg, RoundedCornerShape(20.dp))
-                    .clickable { onToggleMute() }
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(14.dp)
-                        .background(
-                            if (state.muted) Color(0xFFFF9A9A) else Cyan,
-                            RoundedCornerShape(7.dp),
-                        ),
-                )
-                Spacer(Modifier.width(8.dp))
+        // ---- 标题与状态：eyebrow + 标题 + 实时状态；静音/手账为次要操作 ----
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                MetaText("SPATIAL ARCHIVE / 07")
+                Spacer(Modifier.height(4.dp))
+                Text("清空", color = Ink, fontSize = 24.sp)
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    if (state.muted) "已静音 · 点击恢复" else "有声 · 点击静音",
-                    color = if (state.muted) Color(0xFFFF9A9A) else Cyan,
-                    fontSize = 16.sp,
+                    when {
+                        ritualActive && ritualCue.isNotEmpty() -> "跟随呼吸 · $ritualCue"
+                        state.phase == Phase.Idle -> "看向遗物，捏合拿起"
+                        state.phase == Phase.Sorting -> "已安放 ${state.sortedCount} / ${state.total}"
+                        else -> "这间屋子已经清空"
+                    },
+                    color = if (ritualActive) IceBlue else Dim,
+                    fontSize = 13.sp,
                 )
             }
-        }
-        Spacer(Modifier.height(8.dp))
-
-        // 音频走空间链路还是平面回退，以及 Stage 建好的透视比例（系统手势可来回滑）
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-            val meshes = BreathApp.scene?.meshCount ?: 0
-            Text(
-                "$audioMode · " +
-                    (immersion?.let { "透视 ${100 - it}% · 系统手势可调" } ?: "平面窗口") +
-                    (if (meshes > 0) " · 真实家具遮挡 $meshes" else ""),
-                color = Dim,
-                fontSize = 14.sp,
+            InstrumentChip(
+                label = if (state.muted) "恢复声音" else "静音",
+                onClick = onToggleMute,
+                glyph = { GlyphSound(Dim, muted = state.muted) },
+            )
+            Spacer(Modifier.width(8.dp))
+            InstrumentChip(
+                label = "手账",
+                onClick = onOpenAlbum,
+                glyph = { GlyphAlbum(Dim) },
             )
         }
-        // 系统没把应用切进 FullSpace 时（模拟器上尤其如此），Stage 只能自己开
-        if (!stageAlive) {
-            Spacer(Modifier.height(8.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-                    .background(Color(0xFF2A3F5C), RoundedCornerShape(12.dp))
-                    .clickable { onEnterSpace() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "打开空间舞台（老房间 3D）" + (stageResult?.let { " · $it" } ?: ""),
-                    color = Cyan,
-                    fontSize = 16.sp,
-                )
-            }
-        }
-        // 第三态窗口入口：遗物手账（体积箱，可与 HUD / Stage 并存）
-        Spacer(Modifier.height(8.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .background(Color(0xFF3A2F1C), RoundedCornerShape(12.dp))
-                .clickable { onOpenAlbum() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("▣ 遗物手账（多窗口 · 3D 玻璃箱）", color = Gold, fontSize = 16.sp)
-        }
-        Spacer(Modifier.height(8.dp))
-        SceneCodeRow(onSceneCode)
-        Spacer(Modifier.height(10.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("清空 · MR", color = Cyan, fontSize = 30.sp)
-            Spacer(Modifier.weight(1f))
-            if (state.phase == Phase.Sorting) {
-                Text("${state.sortedCount}", color = Gold, fontSize = 26.sp)
-                Text(" / ${state.total}", color = Dim, fontSize = 20.sp)
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Divider(color = Color(0xFF2A3648), thickness = 2.dp)
-        Spacer(Modifier.height(16.dp))
-
+        // ---- 当前主操作：每屏一个。真机 Sorting 靠捏合，不显示主按钮 ----
         when {
-            BreathApp.ritual == RitualBeat.Intro -> RitualCard(
-                title = "先把呼吸放稳",
-                hint = "三次呼吸之后，开始整理这间屋子。",
-            )
-            BreathApp.ritual == RitualBeat.Outro -> RitualCard(
-                title = "告别",
-                hint = "灯灭了。再呼吸两次。",
-            )
-            state.phase == Phase.Idle ->
-                StartCard(onStart = onStart, onPointerTap = onPointerTap, onAimTurn = onAimTurn)
-            state.phase == Phase.Sorting ->
-                SortingCard(state = state, onPointerTap = onPointerTap, onAimTurn = onAimTurn)
-            else ->
-                EndCard(state = state, onStart = onStart, onPointerTap = onPointerTap, onAimTurn = onAimTurn)
-        }
-    }
-}
-
-@Composable
-private fun RitualCard(title: String, hint: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, color = Color.White, fontSize = 28.sp)
-        Spacer(Modifier.height(12.dp))
-        Text(
-            BreathApp.ritualCue,
-            color = Cyan,
-            fontSize = 52.sp,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "第 ${BreathApp.ritualCycle} / ${BreathApp.ritualCycles} 次",
-            color = Gold,
-            fontSize = 20.sp,
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(hint, color = Dim, fontSize = 18.sp, textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun StartCard(onStart: () -> Unit, onPointerTap: () -> Unit, onAimTurn: (Double, Double) -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            "整理这间屋子：注视一件遗物，把它拿起，放进\n留下 / 捐赠 / 回收 / 丢弃 四个箱子之一。\n全部装完，灯会一盏一盏熄灭。",
-            color = Color.White,
-            fontSize = 20.sp,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Button(onClick = { onStart() }) {
-                Text("开始", color = Color.White, fontSize = 22.sp)
+            !stageAlive -> {
+                Spacer(Modifier.height(14.dp))
+                PrimaryAction(
+                    label = if (stageResult == null) "进入房间" else "重新进入房间",
+                    meta = "ENTER STAGE",
+                    onClick = onEnterSpace,
+                )
+            }
+            state.phase == Phase.Idle || state.phase == Phase.Ended -> {
+                Spacer(Modifier.height(14.dp))
+                PrimaryAction(
+                    label = if (state.phase == Phase.Ended) "再整理一次" else "开始整理",
+                    meta = if (state.phase == Phase.Ended) "REPLAY" else "BEGIN SORT",
+                    onClick = onStart,
+                    enabled = (com.spatialfab.app.game.BreathApp.scene?.relicCount() ?: 0) > 0,
+                )
+                if ((com.spatialfab.app.game.BreathApp.scene?.relicCount() ?: 0) == 0) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("旧房间正在显现…", color = Dim, fontSize = 13.sp)
+                }
+            }
+            debugControls -> {
+                // 模拟器 Sorting：主操作是确认射线（鼠标可玩）；方向键在下方 SIM INPUT
+                Spacer(Modifier.height(14.dp))
+                PrimaryAction(label = "确认射线：拿起 / 装箱", meta = "CONFIRM", onClick = onPointerTap)
             }
         }
-        // 房间 GLB 没挂上时「开始」不会有反应（BreathApp.start 会拦下），给个加载提示
-        if ((BreathApp.scene?.relicCount() ?: 0) == 0) {
+
+        // ---- 次要操作 ----
+        if (showWindowActions) {
             Spacer(Modifier.height(10.dp))
-            Text("房间模型加载中，稍候再开始…", color = Dim, fontSize = 15.sp)
-        }
-        Spacer(Modifier.height(12.dp))
-        TapStrip(onPointerTap, onAimTurn)
-    }
-}
-
-@Composable
-private fun SortingCard(state: SortState, onPointerTap: () -> Unit, onAimTurn: (Double, Double) -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text("已用 ", color = Dim, fontSize = 18.sp)
-            Text("${state.elapsed.toInt()}", color = Cyan, fontSize = 44.sp)
-            Text(" 秒", color = Dim, fontSize = 18.sp)
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            carriedText(state),
-            color = if (state.carried != null) Gold else Dim,
-            fontSize = 20.sp,
-        )
-        Spacer(Modifier.height(14.dp))
-        BoxLegend(state)
-        Spacer(Modifier.height(16.dp))
-        TapStrip(onPointerTap, onAimTurn)
-    }
-}
-
-@Composable
-private fun EndCard(state: SortState, onStart: () -> Unit, onPointerTap: () -> Unit, onAimTurn: (Double, Double) -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("屋子清空了", color = Color.White, fontSize = 28.sp)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "${state.elapsed.toInt()} 秒整理 ${state.total} 件遗物",
-            color = Gold,
-            fontSize = 22.sp,
-        )
-        Spacer(Modifier.height(10.dp))
-        BoxLegend(state)
-        Spacer(Modifier.height(18.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Button(onClick = { onStart() }) {
-                Text("再来一轮", color = Color.White, fontSize = 22.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                InstrumentChip("缩小", onShrink, Modifier.weight(1f))
+                InstrumentChip("放大", onEnlarge, Modifier.weight(1f))
+                InstrumentChip("关闭", onClose, Modifier.weight(1f))
             }
         }
-        Spacer(Modifier.height(12.dp))
-        TapStrip(onPointerTap, onAimTurn)
+
+        // ---- SIM INPUT footer：模拟器输入，不抢主层级 ----
+        if (debugControls) {
+            Spacer(Modifier.height(12.dp))
+            HairLine()
+            Spacer(Modifier.height(8.dp))
+            MetaText("SIM INPUT · $audioMode" + (immersion?.let { " · 透视 ${100 - it}%" } ?: ""))
+            if (showDebugSceneCodes) {
+                Spacer(Modifier.height(8.dp))
+                SceneCodeRow(onSceneCode)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                InstrumentChip("左转", { onAimTurn(-5.0, 0.0) }, Modifier.weight(1f))
+                InstrumentChip("抬头", { onAimTurn(0.0, 5.0) }, Modifier.weight(1f))
+                InstrumentChip("低头", { onAimTurn(0.0, -5.0) }, Modifier.weight(1f))
+                InstrumentChip("右转", { onAimTurn(5.0, 0.0) }, Modifier.weight(1f))
+            }
+            // 确认在主区已是主操作时（模拟器 Sorting）不重复出现
+            if (state.phase != Phase.Sorting || !stageAlive) {
+                Spacer(Modifier.height(8.dp))
+                InstrumentChip("确认射线：拿起 / 装箱", onPointerTap, Modifier.fillMaxWidth())
+            }
+        }
     }
 }
 
-/** 四个箱子的图例与已装件数。 */
+/** 中性紧凑 chip：石墨底 + 钛灰细边，可选自绘 glyph。 */
 @Composable
-private fun BoxLegend(state: SortState) {
+private fun InstrumentChip(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    glyph: (@Composable () -> Unit)? = null,
+) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .height(38.dp)
+            .clip(chamfer(6.dp))
+            .background(ChipBg)
+            .border(1.dp, NeutralBorder, chamfer(6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
-        SortBox.values().forEachIndexed { i, box ->
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .background(ChipBg, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(12.dp)
-                        .background(BoxColors[i], RoundedCornerShape(6.dp)),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "${box.label} ${state.boxCounts.getOrElse(i) { 0 }}",
-                    color = Color.White,
-                    fontSize = 15.sp,
-                )
-            }
+        glyph?.let {
+            it()
+            Spacer(Modifier.width(7.dp))
         }
+        Text(label, color = Ink, fontSize = 13.sp)
     }
 }
 
-/** 手里有什么 / 下一步怎么做。 */
-private fun carriedText(state: SortState): String = when (val item = state.carried) {
-    null -> "空手 · 注视一件遗物拿起它"
-    else -> "手里：${BreathApp.scene?.relicName(item) ?: "遗物"} · 注视箱子放进去"
-}
-
-/**
- * 显式的「模拟器 / 键鼠」测试入口：
- *  - 方向按钮 ±5° 转动虚拟视线（模拟器手柄射线不可用，广播 AIM 同源的 VirtualAim 射线接管）；
- *  - 确认条点击 = 对 VirtualAim 射线做 rayCast（拿起 / 装箱），场景没准备好时退回自动拿。
- * 真机上由手柄 / 手势射线接管，这套按钮是备选输入。
- */
+/** 仪器感主动作：切角 + 细冰蓝边 + 左侧准星 glyph + 白字与等宽 metadata。 */
 @Composable
-private fun TapStrip(onPointerTap: () -> Unit, onAimTurn: (Double, Double) -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            AimButton("⟲ 左转", Modifier.weight(1f)) { onAimTurn(-5.0, 0.0) }
-            AimButton("↑ 抬头", Modifier.weight(1f)) { onAimTurn(0.0, 5.0) }
-            AimButton("↓ 低头", Modifier.weight(1f)) { onAimTurn(0.0, -5.0) }
-            AimButton("右转 ⟳", Modifier.weight(1f)) { onAimTurn(5.0, 0.0) }
-        }
-        Spacer(Modifier.height(8.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(64.dp)
-                .background(ChipBg, RoundedCornerShape(14.dp))
-                .clickable { onPointerTap() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                "确认：拿起 / 装箱（对准的遗物）",
-                color = Cyan,
-                fontSize = 16.sp,
-                textAlign = TextAlign.Center,
-            )
-        }
+private fun PrimaryAction(
+    label: String,
+    meta: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(chamfer(8.dp))
+            .background(Brush.verticalGradient(listOf(PrimaryTop, PrimaryBottom)))
+            .border(1.dp, if (enabled) IceBorder else NeutralBorder, chamfer(8.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlyphCrosshair(if (enabled) IceBlue else Dim)
+        Spacer(Modifier.width(10.dp))
+        Text(label, color = if (enabled) Ink else Dim, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        MetaText(meta, color = if (enabled) IceBlue else Dim)
     }
 }
 
-/** 真机演示：1 进门 / 2 过半 / 3 灯灭。 */
 @Composable
 private fun SceneCodeRow(onSceneCode: (Int) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(SceneCodes.ENTER, SceneCodes.HALFWAY, SceneCodes.DARK).forEach { code ->
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(44.dp)
-                    .background(ChipBg, RoundedCornerShape(12.dp))
+                    .height(32.dp)
+                    .clip(chamfer(5.dp))
+                    .background(ChipBg)
+                    .border(1.dp, NeutralBorder, chamfer(5.dp))
                     .clickable { onSceneCode(code) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    "$code ${SceneCodes.label(code)}",
-                    color = Cyan,
-                    fontSize = 15.sp,
-                )
+                MetaText("$code ${SceneCodes.label(code)}")
             }
         }
     }
 }
 
+/** 箱铭牌四态：窄条 + 短竖线 + 等宽计数；默认中性，指向冰蓝边，选中更亮，完成青绿勾。 */
 @Composable
-private fun AimButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        modifier = modifier
-            .height(52.dp)
-            .background(ChipBg, RoundedCornerShape(12.dp))
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center,
+fun SpatialBoxTag(label: String, count: Int, color: Color, state: TargetVisualState = TargetVisualState.DEFAULT) {
+    val done = state == TargetVisualState.COMPLETED
+    val borderColor = when (state) {
+        TargetVisualState.POINTING -> IceBorder
+        TargetVisualState.SELECTED -> IceBlue
+        TargetVisualState.COMPLETED -> Color(0x557FB8A6)
+        TargetVisualState.DEFAULT -> NeutralBorder
+    }
+    val accent = if (done) DoneTeal else color
+    Row(
+        modifier = Modifier
+            .clip(chamfer(5.dp))
+            .background(Brush.verticalGradient(listOf(GlassTop, GlassBottom)))
+            .border(1.dp, borderColor, chamfer(5.dp))
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = Cyan, fontSize = 15.sp)
+        Box(Modifier.width(2.dp).height(14.dp).background(accent))
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = Ink, fontSize = 14.sp)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            if (done) "$count ✓" else "$count",
+            color = accent,
+            fontSize = 13.sp,
+            fontFamily = FontFamily.Monospace,
+        )
+    }
+}
+
+/** 手持遗物标签：HOLDING metadata + 名称，拿起即选中态（冰蓝细边）。 */
+@Composable
+fun SpatialCarryTag(name: String) {
+    Column(
+        modifier = Modifier
+            .clip(chamfer(6.dp))
+            .background(Brush.verticalGradient(listOf(GlassTop, GlassBottom)))
+            .border(1.dp, IceBlue, chamfer(6.dp))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        MetaText("HOLDING")
+        Spacer(Modifier.height(2.dp))
+        Text(name, color = Ink, fontSize = 16.sp)
+    }
+}
+
+/** 情境快捷操作卡：紧凑目标读取器——metadata + 目标名 + 动作，切角与角括号。 */
+@Composable
+fun SpatialQuickActionCard(card: QuickActionCard) {
+    val kindEn = if (card.targetKind.contains("分类箱")) "BIN" else "RELIC"
+    Column(
+        modifier = Modifier
+            .widthIn(min = 220.dp)
+            .clip(chamfer(8.dp))
+            .background(Brush.verticalGradient(listOf(GlassTop, GlassBottom)))
+            .drawBehind {
+                // 角括号：读取器取景框
+                val len = 10.dp.toPx()
+                val inset = 4.dp.toPx()
+                val stroke = 1.2f
+                drawLine(IceBorder, Offset(inset, inset), Offset(inset + len, inset), stroke)
+                drawLine(IceBorder, Offset(inset, inset), Offset(inset, inset + len), stroke)
+                drawLine(IceBorder, Offset(size.width - inset, inset), Offset(size.width - inset - len, inset), stroke)
+                drawLine(IceBorder, Offset(size.width - inset, inset), Offset(size.width - inset, inset + len), stroke)
+                drawLine(IceBorder, Offset(inset, size.height - inset), Offset(inset + len, size.height - inset), stroke)
+                drawLine(IceBorder, Offset(inset, size.height - inset), Offset(inset, size.height - inset - len), stroke)
+                drawLine(IceBorder, Offset(size.width - inset, size.height - inset), Offset(size.width - inset - len, size.height - inset), stroke)
+                drawLine(IceBorder, Offset(size.width - inset, size.height - inset), Offset(size.width - inset, size.height - inset - len), stroke)
+            }
+            .border(1.dp, IceBorder, chamfer(8.dp))
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+    ) {
+        MetaText("TARGET // $kindEn", color = IceBlue)
+        Spacer(Modifier.height(3.dp))
+        Text(card.title, color = Ink, fontSize = 18.sp)
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GlyphCrosshair(IceBlue, Modifier.size(11.dp))
+            Spacer(Modifier.width(7.dp))
+            Text(card.pinchAction, color = IceBlue, fontSize = 13.sp, textAlign = TextAlign.Start)
+        }
     }
 }

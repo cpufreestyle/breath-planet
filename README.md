@@ -81,9 +81,9 @@ adb shell am broadcast -a com.spatialfab.app.ANCHOR --ez reset true  # 放回原
 
 | 容器 | 内容 | 入口 |
 |---|---|---|
-| `DefaultWindowContainer`（planar） | HUD：开始 / 静音 / 瞄准盘 / 结算 | 应用启动 |
-| `WindowContainer(form = Form.Volumetric)` | **遗物手账**：32 件遗物逐条列出，已装箱的显示去向（留下 / 捐赠 / 回收 / 丢弃），四箱计数实时同步 | HUD「▣ 遗物手账」按钮，或 `am broadcast -a com.spatialfab.app.ALBUM` |
-| `Stage`（Full Space） | 3D 房间 + 32 件遗物 + 四箱，装箱玩法 | HUD「打开空间舞台」或 `STAGE` 广播 |
+| `DefaultWindowContainer`（planar） | 轻量工具条：开始 / 静音 / 手账；模拟器调试控件默认隐藏 | 应用启动后直接进入 Stage |
+| `WindowContainer(form = Form.Volumetric)` | **遗物手账**：双页书本，每次翻页查看 8 件遗物及去向，四箱计数实时同步 | 工具条「手账」按钮，或 `am broadcast -a com.spatialfab.app.ALBUM` |
+| `Stage`（Full Space） | 3D 房间 + 32 件遗物 + 四箱；呼吸光球、持物标签与箱口进度光点都在空间内 | 正常启动自动进入，或 `STAGE` 广播 |
 
 三棵树共享进程级单例 `BreathApp`；时钟只在 Stage 里推进，手账只读不 tick——避免多窗口各自跑一份导致「世界时间翻倍」。手账是独立 Activity，模拟器上 Stage 3D 帧冻结时它**照常打开、照常刷新**（HUD 的装箱进度会实时反映到手账里）。
 
@@ -117,7 +117,7 @@ adb shell am start -n com.spatialfab.app/.platform.LaunchActivity --ez breath_au
 - `breath_auto_stage`：直接打开空间舞台（老房间 3D）。
 - `breath_auto_round`：等房间模型挂载完成后自动跑完整一轮（每 1.5 秒确认一次），日志链 `SORT_START → ITEM_PICKED/ITEM_SORTED ×N → SORT_END`。
 
-真机/手动操作：眼手射线点遗物拿起，点箱子装箱；planar HUD 有「开始 / 再来一轮 / 静音」，底部「测试入口」点击 = 拿起/装箱。
+真机/手动操作：正常启动直接进入旧房间，眼手射线点遗物拿起，点箱子装箱；左下手边工具条只保留「开始 / 再来一轮 / 静音 / 手账」。模拟器方向键与场景码用启动参数 `--ez breath_debug_hud true` 显式打开，`--ez breath_planar_only true` 可留在平面窗口排查。
 
 ### 模拟器上怎么"玩"
 

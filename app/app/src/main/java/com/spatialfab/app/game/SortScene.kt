@@ -10,10 +10,15 @@ import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelFormat
 import com.pico.spatial.core.ecs.PointLightComponent
 import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.ecs.resource.BlendingMode
+import com.pico.spatial.core.ecs.resource.MaterialCullingMode
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial
 import com.pico.spatial.core.ecs.resource.PhysicsMaterialResource
 import com.pico.spatial.core.ecs.resource.ShapeResource
+import com.pico.spatial.core.ecs.simulation.CollisionCastHitMode
+import com.pico.spatial.core.ecs.simulation.CollisionCastResult
+import com.pico.spatial.core.ecs.simulation.CollisionGroup
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.min
@@ -25,12 +30,19 @@ const val ROOM_SCALE = 1f
 /** V2Fun 生成的三颗水晶，作为可拾取遗物放进房间（任务书：生成资产须参与玩法）。 */
 val CRYSTAL_MODEL_PATHS = listOf("models/crystal_0.glb", "models/crystal_1.glb", "models/crystal_2.glb")
 
-/** 分类箱尺寸与摆放：矮矮蹲在桌前，射线瞄桌子上的遗物时不会挡在中间。 */
-private const val BOX_SIZE = 0.44f
+/**
+ * 分类箱：敞口木箱蹲在桌前，射线瞄桌子上的遗物时不会挡在中间。
+ * 箱心高度 0.24，箱底贴地；布条只用来分辨去向。
+ */
+private const val CRATE_BOTTOM = -0.22f
 private val BOX_CENTERS =
     listOf(Vector3(-0.93f, 0.24f, -1.45f), Vector3(-0.31f, 0.24f, -1.45f), Vector3(0.31f, 0.24f, -1.45f), Vector3(0.93f, 0.24f, -1.45f))
-private val BOX_COLORS =
-    listOf(Color4(1f, 0.82f, 0.35f, 1f), Color4(0.35f, 0.80f, 1f, 1f), Color4(0.45f, 0.90f, 0.50f, 1f), Color4(0.55f, 0.58f, 0.62f, 1f))
+private val WOOD = Color4(0.45f, 0.30f, 0.16f, 1f)
+private val WOOD_DARK = Color4(0.30f, 0.19f, 0.10f, 1f)
+private val PAPER = Color4(0.72f, 0.66f, 0.52f, 1f)
+/** 朝向玩家的那面布条：旧黄、洗蓝、旧绿、灰纸。 */
+private val BOX_CLOTH =
+    listOf(Color4(0.58f, 0.42f, 0.18f, 1f), Color4(0.32f, 0.42f, 0.55f, 1f), Color4(0.38f, 0.46f, 0.30f, 1f), Color4(0.50f, 0.47f, 0.42f, 1f))
 
 /**
  * 遗物清单：room.glb 里的 item:* 节点（世界坐标与《清空》网页版一致）。
@@ -101,6 +113,11 @@ private class Relic(
     val carryScale: Float,
     /** 根级代理碰撞球：rayCast 不检测 GLB 子树实体上的碰撞组件，拾取判定走代理。 */
     val proxy: Entity,
+    /**
+     * 独立 GLB 遗物（水晶）挂在自身根上的拾取碰撞；房间遗物为 null。
+     * 拿起时要把它从实体上移除，防止手持物挡住对箱子的射线，reset 时恢复。
+     */
+    val modelCollision: CollisionComponent? = null,
 )
 
 /** 落箱动画：从手里的位置飘进箱子，落地后隐藏。 */
@@ -126,6 +143,10 @@ class SortScene {
     private val boxEntities = mutableListOf<Entity>()
     private val boxCenters = BOX_CENTERS.toMutableList()
     private val boxToIndex = HashMap<Entity, Int>()
+    private val boxMotes = Array(SortBox.values().size) { arrayOfNulls<Entity>(8) }
+    private var breathShade: Entity? = null
+    private var breathHalo: Entity? = null
+    private var breathFlame: Entity? = null
     private val meshOccluder = RealMeshOccluder(root)
 
     /** 已经挂上的真实家具遮挡块数。模拟器上保持 0。 */
@@ -198,6 +219,38 @@ class SortScene {
     }
 
     fun boxEntity(index: Int): Entity? = boxEntities.getOrNull(index)
+
+    /** 箱子的世界中心（真实平面落位后跟着 [boxCenters] 走）。 */
+    fun boxWorldCenter(index: Int): Vector3? = boxCenters.getOrNull(index)
+
+    fun relicWorldPosition(index: Int): Vector3? =
+        relics.getOrNull(index)?.let { globalPosition(it.entity) ?: it.home }
+
+    fun relicRadius(index: Int): Float =
+        if (index in RELIC_DEFS.indices) RELIC_DEFS[index].radius
+        else CRYSTAL_DEFS.getOrNull(index - RELIC_DEFS.size)?.third ?: 0.1f
+
+    /**
+     * 共享射线查询：每帧 hover 与 confirm 拾取走同一条 rayCast 链路，
+     * 只命中挂了碰撞的实体（遗物代理球 / 分类箱），家具与墙不挡瞄准。
+     * 异常不在这里吞：调用方按各自语义处理（confirm 记日志并消费，hover 当无命中）。
+     */
+    fun hitTest(ray: AimRay, maxDistance: Float = 5f): CollisionCastResult? {
+        val svScene = root.scene ?: return null
+        return svScene.rayCast(
+            ray.position,
+            ray.direction,
+            maxDistance,
+            CollisionCastHitMode.NEAREST,
+            CollisionGroup(CollisionGroup.COLLISION_GROUP_DEFAULT),
+            root,
+        ).results.firstOrNull()
+    }
+
+    fun boxTagPosition(index: Int): Vector3 {
+        val center = boxCenters.getOrNull(index) ?: BOX_CENTERS[0]
+        return Vector3(center.x, center.y + BOX_TAG_LIFT, center.z)
+    }
 
     /**
      * 后台线程解 GLB（22.4MB 的房间约 4 秒，绝不能放在渲染线程上）。
@@ -411,7 +464,8 @@ class SortScene {
      * 呼吸节拍的一帧。只动环境光和墙透明度，不改灯的熄灭进度，也不碰整理状态。
      * 结尾关灯开始后让路，避免和 [tickAnims] 的三段收尾抢同一盏环境光。
      */
-    fun applyBreath(envLift: Float, alphaLift: Float) {
+    fun applyBreath(envLift: Float, alphaLift: Float, envelope: Float) {
+        setLanternScale(envelope)
         if (endingT >= 0f) return
         env?.scale = envBaseline() * (1f + envLift)
         shell.pulseAroundBase(alphaLift)
@@ -419,8 +473,21 @@ class SortScene {
 
     /** 回合结束：墙回到基准透明度。结尾动画已经接管环境光时不去改它。 */
     fun releaseBreath() {
+        setLanternScale(0f)
         shell.pulseAroundBase(0f)
         if (endingT < 0f) env?.scale = envBaseline()
+    }
+
+    /** 纸灯只轻轻胀一下。线绳和木盖不跟着变，避免整盏灯像气球。 */
+    private fun setLanternScale(envelope: Float) {
+        val swell = 0.94f + envelope.coerceIn(0f, 1f) * 0.12f
+        breathShade?.components?.get<TransformComponent>()?.scaleVector =
+            Vector3(0.16f * swell, 0.125f * swell, 0.16f * swell)
+        breathHalo?.components?.get<TransformComponent>()?.scaleVector =
+            Vector3(0.25f * swell, 0.19f * swell, 0.25f * swell)
+        val flame = 0.9f + envelope.coerceIn(0f, 1f) * 0.25f
+        breathFlame?.components?.get<TransformComponent>()?.scaleVector =
+            Vector3(0.045f * flame, 0.055f * flame, 0.045f * flame)
     }
 
     private fun attachRelics(roomHolder: Entity) {
@@ -478,13 +545,13 @@ class SortScene {
             position = at
             scaleVector = Vector3(1f, 1f, 1f)
         }
-        // 房间遗物的碰撞在 attachRelics 里挂；水晶是独立 GLB，这里补一颗拾取碰撞球
-        model.components.set(
-            CollisionComponent(
-                listOf(ShapeResource.createStaticMesh(MeshResource.createSphere(radius))),
-                PhysicsMaterialResource(),
-            )
+        // 初次拾取 model 与 proxy 都能命中（模拟器上 proxy-only 反而打不中新挂的
+        // 独立 GLB）；拿起后两者都不可用——proxy 禁用、model 碰撞在 onCarried 里移除
+        val modelCollision = CollisionComponent(
+            listOf(ShapeResource.createStaticMesh(MeshResource.createSphere(radius))),
+            PhysicsMaterialResource(),
         )
+        model.components.set(modelCollision)
         root.addChild(model)
         val scale = Vector3(1f, 1f, 1f)
         val proxy = Entity().apply {
@@ -498,28 +565,67 @@ class SortScene {
             )
         }
         root.addChild(proxy)
-        relics[index] = Relic(model, at, scale, 1f, proxy)
-        // model 自身的碰撞体还在（根级实体可被 rayCast 命中），两条都要映射
+        relics[index] = Relic(model, at, scale, 1f, proxy, modelCollision)
         colliderToRelic[model] = index
         colliderToRelic[proxy] = index
         EventLog.modelMaterials(display, materialCount(model))
     }
 
+    /** 敞口木箱：底板、四面墙、朝向玩家的一块布。碰撞仍在父实体上。 */
+    private fun buildCrate(
+        parent: Entity,
+        wood: PhysicallyBasedMaterial,
+        dark: PhysicallyBasedMaterial,
+        cloth: PhysicallyBasedMaterial,
+    ) {
+        val width = 0.46f
+        val depth = 0.36f
+        val thick = 0.02f
+        val wallH = 0.26f
+        val bottomY = CRATE_BOTTOM + thick / 2f
+        val wallY = CRATE_BOTTOM + thick + wallH / 2f
+        addBoard(parent, Vector3(width, thick, depth), Vector3(0f, bottomY, 0f), dark)
+        addBoard(parent, Vector3(width, wallH, thick), Vector3(0f, wallY, depth / 2f - thick / 2f), wood)
+        addBoard(parent, Vector3(width, wallH, thick), Vector3(0f, wallY, -depth / 2f + thick / 2f), wood)
+        val sideDepth = depth - thick * 2f
+        addBoard(parent, Vector3(thick, wallH, sideDepth), Vector3(-width / 2f + thick / 2f, wallY, 0f), wood)
+        addBoard(parent, Vector3(thick, wallH, sideDepth), Vector3(width / 2f - thick / 2f, wallY, 0f), wood)
+        addBoard(
+            parent,
+            Vector3(0.20f, 0.055f, 0.008f),
+            Vector3(0f, wallY - 0.02f, depth / 2f + 0.004f),
+            cloth,
+        )
+    }
+
+    private fun addBoard(parent: Entity, size: Vector3, at: Vector3, material: PhysicallyBasedMaterial) {
+        parent.addChild(Entity().apply {
+            components.set(TransformComponent().apply { position = at })
+            components.set(ModelComponent(MeshResource.createBox(size, 0.002f), material))
+        })
+    }
+
+    private fun plainMaterial(color: Color4, roughness: Float): PhysicallyBasedMaterial =
+        PhysicallyBasedMaterial.create().apply {
+            setBaseColor(color)
+            setRoughness(roughness)
+            setMetallic(0f)
+        }
+
+    /** 装进去的小纸团落在箱底，不再浮在箱子头顶。 */
+    private fun motePosition(center: Vector3, slot: Int): Vector3 =
+        Vector3(center.x - 0.12f + (slot % 4) * 0.06f, center.y + CRATE_BOTTOM + 0.05f, center.z - 0.04f + (slot / 4) * 0.06f)
+
     private fun spawnBoxes() {
+        val wood = plainMaterial(WOOD, 0.82f)
+        val dark = plainMaterial(WOOD_DARK, 0.88f)
+        val paper = plainMaterial(PAPER, 0.9f)
         SortBox.values().forEachIndexed { i, box ->
-            val mesh = MeshResource.createBox(Vector3(BOX_SIZE, BOX_SIZE, BOX_SIZE), 0.02f)
-            val mat = PhysicallyBasedMaterial.create().apply {
-                setBaseColor(BOX_COLORS[i])
-                setEmissiveColor(BOX_COLORS[i] * 0.25f)
-                setRoughness(0.5f)
-                setMetallic(0f)
-            }
             val entity = Entity().apply {
                 setName("SortBox_${box.name}")
                 components.set(
                     TransformComponent().apply { position = BOX_CENTERS[i] }
                 )
-                components.set(ModelComponent(mesh, mat))
                 components.set(
                     CollisionComponent(
                         listOf(ShapeResource.createStaticMesh(MeshResource.createSphere(0.28f))),
@@ -527,9 +633,96 @@ class SortScene {
                     )
                 )
             }
+            buildCrate(entity, wood, dark, plainMaterial(BOX_CLOTH[i], 0.92f))
             root.addChild(entity)
             boxEntities.add(entity)
             boxToIndex[entity] = i
+            for (slot in 0 until 8) {
+                val mote = Entity().apply {
+                    setName("BoxMote_${box.name}_$slot")
+                    components.set(TransformComponent().apply {
+                        position = motePosition(BOX_CENTERS[i], slot)
+                        scaleVector = Vector3(0.018f, 0.012f, 0.018f)
+                    })
+                    components.set(ModelComponent(MeshResource.createSphere(1f), paper))
+                    enabled = false
+                }
+                root.addChild(mote)
+                boxMotes[i][slot] = mote
+            }
+        }
+        spawnLantern()
+    }
+
+    /** 书桌前的纸灯。静止时就是一盏灯，呼吸时灯罩和火芯轻轻起伏。 */
+    private fun spawnLantern() {
+        val at = Vector3(0f, 1.82f, -1.72f)
+        val cord = plainMaterial(Color4(0.20f, 0.14f, 0.10f, 1f), 0.75f)
+        val cap = plainMaterial(WOOD_DARK, 0.82f)
+        val paper = PhysicallyBasedMaterial.create().apply {
+            setBaseColor(Color4(0.96f, 0.86f, 0.66f, 1f))
+            setEmissiveColor(Color4(0.55f, 0.32f, 0.12f, 1f))
+            setRoughness(0.78f)
+            setMetallic(0f)
+            setOpacity(0.88f)
+            setBlendingMode(BlendingMode.TRANSPARENT)
+            setCullingMode(MaterialCullingMode.NONE)
+            setDepthWrite(false)
+        }
+        val halo = PhysicallyBasedMaterial.create().apply {
+            setBaseColor(Color4(1f, 0.78f, 0.48f, 1f))
+            setEmissiveColor(Color4(0.62f, 0.34f, 0.10f, 1f))
+            setRoughness(1f)
+            setMetallic(0f)
+            setOpacity(0.14f)
+            setBlendingMode(BlendingMode.TRANSPARENT)
+            setCullingMode(MaterialCullingMode.NONE)
+            setDepthWrite(false)
+        }
+        val flame = PhysicallyBasedMaterial.create().apply {
+            setBaseColor(Color4(1f, 0.82f, 0.45f, 1f))
+            setEmissiveColor(Color4(1f, 0.62f, 0.22f, 1f))
+            setRoughness(0.4f)
+            setMetallic(0f)
+        }
+        addLanternPart("BreathCord", Vector3(at.x, at.y + 0.48f, at.z), Vector3(0.006f, 0.72f, 0.006f), cord, box = true)
+        addLanternPart("BreathCap", Vector3(at.x, at.y + 0.10f, at.z), Vector3(0.08f, 0.022f, 0.08f), cap, box = true)
+        breathShade = addLanternPart("BreathShade", at, Vector3(0.16f, 0.125f, 0.16f), paper, box = false)
+        breathHalo = addLanternPart("BreathHalo", at, Vector3(0.25f, 0.19f, 0.25f), halo, box = false)
+        breathFlame = addLanternPart("BreathFlame", Vector3(at.x, at.y - 0.01f, at.z), Vector3(0.045f, 0.055f, 0.045f), flame, box = false)
+    }
+
+    private fun addLanternPart(
+        name: String,
+        at: Vector3,
+        scale: Vector3,
+        material: PhysicallyBasedMaterial,
+        box: Boolean,
+    ): Entity {
+        val mesh = if (box) {
+            MeshResource.createBox(Vector3(1f, 1f, 1f), 0.02f)
+        } else {
+            MeshResource.createSphere(1f)
+        }
+        return Entity().apply {
+            setName(name)
+            components.set(TransformComponent().apply {
+                position = at
+                scaleVector = scale
+            })
+            components.set(ModelComponent(mesh, material))
+        }.also { root.addChild(it) }
+    }
+
+    fun updateBoxProgress(counts: List<Int>) {
+        counts.forEachIndexed { box, count ->
+            boxMotes.getOrNull(box)?.forEachIndexed { slot, mote ->
+                mote?.enabled = slot < count
+            }
+            val center = boxCenters.getOrNull(box) ?: return@forEachIndexed
+            boxMotes.getOrNull(box)?.forEachIndexed { slot, mote ->
+                mote?.components?.get<TransformComponent>()?.position = motePosition(center, slot)
+            }
         }
     }
 
@@ -547,6 +740,10 @@ class SortScene {
         carriedIndex = index
         // 拿在手里时关掉代理碰撞，射线不会重复命中同一件
         relic.proxy.enabled = false
+        // 水晶自身根上还挂着拾取碰撞：直接移除，否则手持水晶挡住对箱子的射线
+        if (relic.modelCollision != null) {
+            relic.entity.components.remove(CollisionComponent::class.java)
+        }
         relic.entity.components.get<TransformComponent>()?.let {
             val s = relic.carryScale
             it.scaleVector = Vector3(relic.originalScale.x * s, relic.originalScale.y * s, relic.originalScale.z * s)
@@ -632,6 +829,7 @@ class SortScene {
         endingT = -1f
         // applyProgress 改过灯的强度，重玩必须一并复位，否则第二轮一开局就是暗的
         applyProgress(0, relics.size)
+        updateBoxProgress(List(SortBox.values().size) { 0 })
         sun?.enabled = true
         lampNear?.enabled = true
         lampFar?.enabled = true
@@ -639,6 +837,8 @@ class SortScene {
             val entity = relic?.entity ?: return@forEachIndexed
             entity.enabled = true
             relic.proxy.enabled = true
+            // 拿起时移除的水晶自身碰撞在这里装回，第二轮才能再拾取
+            relic.modelCollision?.let { entity.components.set(it) }
             entity.components.get<TransformComponent>()?.let {
                 it.position = relic.home
                 it.scaleVector = relic.originalScale

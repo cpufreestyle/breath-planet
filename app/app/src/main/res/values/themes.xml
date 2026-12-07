@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.SpatialFabTheme" parent="android:Theme.Translucent.NoTitleBar.Fullscreen" />
+    <!-- Translucent 父主题之上显式声明透明背景与不透明状态栏行为：
+         SDK 只在 enableMaterialBackground=true 时铺材质背景，为 false 时
+         窗口底色就是这里的 windowBackground（SpatialWindowActivity 专用） -->
+    <style name="Theme.SpatialFabTheme" parent="android:Theme.Translucent.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+    </style>
 </resources>

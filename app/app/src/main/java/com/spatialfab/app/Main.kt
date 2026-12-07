@@ -1,5 +1,9 @@
 package com.spatialfab.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.foundation.dsl.DefaultWindowContainer
@@ -10,11 +14,15 @@ import com.pico.spatial.ui.foundation.dsl.Stage
 import com.pico.spatial.ui.foundation.dsl.WindowContainer
 import com.pico.spatial.ui.foundation.dsl.WindowContainerSize
 import com.pico.spatial.ui.foundation.dsl.WorldScale
+import com.pico.spatial.ui.platform.resize.CaptionBarType
 import com.pico.spatial.ui.platform.resize.ContainerResizeType
+import com.pico.spatial.ui.platform.resize.VolumeBasePanelType
 import com.spatialfab.app.content.BreathSpace
+import com.spatialfab.app.content.EmulatorUiWindow
 import com.spatialfab.app.content.HomePage
 import com.spatialfab.app.content.MinimalSpatialTest
 import com.spatialfab.app.content.RelicAlbum
+import com.spatialfab.app.platform.SpatialWindowActivity
 
 /**
  * 临时开关：设为 true 时 Stage 里只跑「官方文档示例级别」的最小 SpatialView 复现，
@@ -29,6 +37,21 @@ const val STAGE_BREATH_ID = "BreathPlanetStage"
 
 /** 遗物手账体积窗 id；与 HUD 按钮 / ALBUM 广播共用。 */
 const val ALBUM_WINDOW_ID = "breath_album"
+
+/** 模拟器专用 UI 窗口 id：Emulator 6.3.0 不渲染 AttachmentPanel，UI 走独立 planar 窗口。 */
+const val EMULATOR_UI_WINDOW_ID = "breath_emulator_ui"
+
+/**
+ * PICO 模拟器检测：Main 注册窗口与 BreathSpace 共用这个函数，避免两处判定不一致。
+ * 实测 ro.product.device=pico_spaceos_emulator_x86_64、model=swan_x86_64，
+ * 三个字段任一含 emulator / x86_64 即视为模拟器（真机是 arm64，不会误中）。
+ */
+internal fun isPicoEmulator(): Boolean {
+    val fields = listOf(android.os.Build.DEVICE, android.os.Build.MODEL, android.os.Build.FINGERPRINT)
+    return fields.any {
+        it.contains("emulator", ignoreCase = true) || it.contains("x86_64", ignoreCase = true)
+    }
+}
 
 /** 透视↔沉浸混合度：100 全虚拟、0 全透视。默认 35，真实房间占大部分，系统手势仍可拉满。 */
 const val STAGE_IMMERSION_DEFAULT = 35
@@ -60,9 +83,11 @@ fun mainApp(scope: SpatialAppScope) =
             id = ALBUM_WINDOW_ID,
             form = Form.Volumetric,
             defaultSize = WindowContainerSize(width = 1100.dp, height = 1300.dp, depth = 260.dp),
-            resizeType = ContainerResizeType.ContentSize,
+            resizeType = ContainerResizeType.Automatic,
             worldScale = WorldScale.Dynamic,
             enableMaterialBackground = false,
+            defaultCaptionBarType = CaptionBarType.Default,
+            defaultVolumeBasePanelType = VolumeBasePanelType.Default,
         ) {
             PicoTheme { RelicAlbum() }
         }
@@ -76,7 +101,32 @@ fun mainApp(scope: SpatialAppScope) =
             ),
         ) {
             PicoTheme {
-                if (USE_MINIMAL_TEST) MinimalSpatialTest() else BreathSpace()
+                // 模拟器上 Stage 内容层空白会被合成白面：Compose 根显式透明，
+                // 与 LaunchActivity 的窗口透明化共同兜底
+                androidx.compose.foundation.layout.Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Transparent),
+                ) {
+                    if (USE_MINIMAL_TEST) MinimalSpatialTest() else BreathSpace()
+                }
+            }
+        }
+
+        // Emulator 6.3.0 专用：AttachmentPanel 不渲染、Stage 内覆盖层被 FullSpace 忽略，
+        // UI 走这个独立 planar 窗口（BreathSpace 起来后打开）。真机不注册。
+        // 模拟器上窗口空白区域会被合成为白面（透明主题 / 关原生材质均无效），
+        // 所以用内容尺寸（ContentSize）：窗口收到实际面板大小，没有空白可铺白；
+        // 透明承载 Activity 保留，但不再依赖它做全屏透明覆盖。
+        if (isPicoEmulator()) {
+            WindowContainer(
+                id = EMULATOR_UI_WINDOW_ID,
+                defaultSize = WindowContainerSize(width = 650.dp, height = 420.dp),
+                resizeType = ContainerResizeType.ContentSize,
+                enableMaterialBackground = false,
+                targetActivity = SpatialWindowActivity::class.java,
+            ) {
+                PicoTheme { EmulatorUiWindow() }
             }
         }
     }

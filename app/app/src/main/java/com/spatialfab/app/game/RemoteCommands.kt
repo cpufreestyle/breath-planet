@@ -5,8 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.util.Log
-import com.pico.spatial.core.ecs.simulation.CollisionCastHitMode
-import com.pico.spatial.core.ecs.simulation.CollisionGroup
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -146,16 +144,9 @@ object RemoteCommands {
  */
 object RayDispatch {
     fun fire(scene: SortScene, ray: AimRay): Boolean {
-        val svScene = scene.root.scene ?: return false
-        val hits = try {
-            svScene.rayCast(
-                ray.position,
-                ray.direction,
-                5f,
-                CollisionCastHitMode.NEAREST,
-                CollisionGroup(CollisionGroup.COLLISION_GROUP_DEFAULT),
-                scene.root,
-            )
+        if (scene.root.scene == null) return false
+        val hit = try {
+            scene.hitTest(ray)
         } catch (t: Throwable) {
             EventLog.inputAnomaly("rayCast threw: $t")
             return true
@@ -163,9 +154,8 @@ object RayDispatch {
         Log.i(
             "BREATH_",
             "RAY_FIRED from=(${ray.position.x},${ray.position.y},${ray.position.z}) " +
-                "dir=(${ray.direction.x},${ray.direction.y},${ray.direction.z}) hits=${hits.results.size}",
+                "dir=(${ray.direction.x},${ray.direction.y},${ray.direction.z}) hit=${hit != null}",
         )
-        val hit = hits.results.firstOrNull()
         when {
             hit == null -> EventLog.inputAnomaly("rayCast fired but hit nothing")
             scene.relicIndexAt(hit.entity) >= 0 -> {
