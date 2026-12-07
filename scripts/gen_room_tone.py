@@ -29,7 +29,7 @@ DUR = 30.0
 N = int(SR * DUR)
 XCROSS = int(0.5 * SR)  # 交叉淡化长度
 
-OUT = Path(__file__).resolve().parents[1] / "app" / "app" / "src" / "main" / "assets" / "audio" / "room_tone.wav"
+OUT = Path(__file__).resolve().parents[1] / "space-pro" / "app" / "src" / "main" / "assets" / "audio" / "room_tone.wav"
 
 rng = np.random.default_rng(20261204)
 t = np.arange(N) / SR

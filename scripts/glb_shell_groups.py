@@ -28,8 +28,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-GLB = ROOT / 'app/app/src/main/assets/models/room.glb'
-OUT = ROOT / 'app/app/src/main/java/com/spatialfab/app/game/RoomShellNodes.kt'
+GLB = ROOT / 'space-pro/app/src/main/assets/models/room.glb'
+OUT = ROOT / 'space-pro/app/src/main/java/com/spatialfab/app/game/RoomShellNodes.kt'
 
 # 墙体系：上下墙板、踢脚线、门框、窗框窗棂
 TRANSPARENT_MATERIALS = [

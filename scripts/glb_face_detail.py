@@ -9,12 +9,13 @@
 import bpy
 import sys
 from collections import defaultdict
+from pathlib import Path
 
 argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 SRC = (
     argv[0]
     if argv
-    else r"D:/breath-planet/app/app/src/main/assets/models/room.glb"
+    else str(Path(__file__).resolve().parents[1] / "space-pro/app/src/main/assets/models/room.glb")
 )
 
 bpy.ops.import_scene.gltf(filepath=SRC)

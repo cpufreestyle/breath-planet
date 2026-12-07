@@ -20,13 +20,13 @@ $activity = "com.spatialfab.app/.platform.LaunchActivity"
 New-Item -ItemType Directory -Force -Path (Split-Path $Log) | Out-Null
 "=== START $(Get-Date -Format s) module=$Module ===" | Set-Content -Encoding utf8 $Log
 
-Push-Location "$PSScriptRoot\..\app"
+Push-Location "$PSScriptRoot\..\space-pro"
 & .\gradlew.bat $Module --console=plain 2>&1 | Tee-Object -FilePath $Log -Append
 $buildExit = $LASTEXITCODE
 Pop-Location
 
 if ($buildExit -eq 0 -and $Install) {
-    Push-Location "$PSScriptRoot\..\app"
+    Push-Location "$PSScriptRoot\..\space-pro"
     & $adb install -r $apk 2>&1 | Tee-Object -FilePath $Log -Append
     Pop-Location
     if ($Launch) {

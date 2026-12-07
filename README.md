@@ -10,8 +10,15 @@
 |---|---|
 | 赛道 | **PICO Spatial 空间应用**（Kotlin + PICO Spatial SDK 6.3.4） |
 | 真机包 | [Release v0.3.0-floor-anchor](https://github.com/hhhh124hhhh/breath-planet/releases)  —— 暂存原 fork，迁移待办 |
-| 构建 | `cd app && JAVA_HOME="..." ./gradlew assembleDebug -q` |
+| 构建 | `cd space-pro && JAVA_HOME="..." ./gradlew assembleDebug -q` |
 | 许可 | MIT |
+
+## 工程目录
+
+| 目录 | 目标设备 | 构建入口 |
+|---|---|---|
+| `space-pro/` | PICO Space Pro（OS 6） | Gradle，原生空间应用 |
+| `openxr/` | PICO 4、Quest 3 | Godot，同一套玩法、两个 APK 预设，见 [安装与构建](docs/PICO4.md) |
 
 > **迭代说明**：《清空》原为网页版 2D 作品，赛期内完成空间化升级（原生空间应用 /
 > 三态容器 / 壳体透光 / 地面锚定 / 性能优化 88%）。详见
@@ -93,11 +100,11 @@ adb shell am broadcast -a com.spatialfab.app.ANCHOR --ez reset true  # 放回原
 需要 JDK 17 与 Android SDK（Platform 35）。`JAVA_HOME` 必须显式指定，否则 Kotlin 编译报 `IllegalArgumentException`。
 
 ```bash
-cd app
+cd space-pro
 JAVA_HOME="C:\Program Files\Microsoft\jdk-17.0.18.8-hotspot" ./gradlew assembleDebug -q
 ```
 
-产物：`app/app/build/outputs/apk/debug/app-debug.apk`（约 77MB，arm64-v8a）。
+产物：`space-pro/app/build/outputs/apk/debug/app-debug.apk`（arm64-v8a）。
 Release 里已上传可直接安装的包：[v0.3.0-floor-anchor](https://github.com/hhhh124hhhh/breath-planet/releases/tag/v0.3.0-floor-anchor)。
 
 > 该 Release 目前仍在原开发 fork 上，迁移到本仓库后此处链接会更新。
@@ -111,7 +118,7 @@ powershell -ExecutionPolicy Bypass -File scripts/emulator-win.ps1 -Avd Pico
 # Windows 本机 AVD 实际名是 Pico（picoAvdConfig/avd/Pico_avd）；
 # M0 报告里的 BreathPlanet_AVD 是 macOS 那台机器的名字，Windows 上不存在，
 # 用错名字会弹「The data folder for Android Virtual Device ... was not found」。
-adb install -r app/app/build/outputs/apk/debug/app-debug.apk
+adb install -r space-pro/app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n com.spatialfab.app/.platform.LaunchActivity --ez breath_auto_stage true --ez breath_auto_round true
 ```
 
@@ -183,7 +190,7 @@ SORT_END sorted=32/32 elapsedSec=96               ← 墙钟 98s，全部装箱�
 ## 测试
 
 ```bash
-cd app && JAVA_HOME="..." ./gradlew :app:testDebugUnitTest
+cd space-pro && JAVA_HOME="..." ./gradlew :app:testDebugUnitTest
 ```
 
 **26 个单测**（`SortGameTest` 9 + `RoomShellTest` 6 + `RoomAnchorTest` 7 + `AudioBusTest` 4）：
@@ -203,11 +210,11 @@ cd app && JAVA_HOME="..." ./gradlew :app:testDebugUnitTest
 
 | 模块 | 位置 | 说明 |
 |---|---|---|
-| 回合状态机 | `app/app/src/main/java/com/spatialfab/app/game/SortGame.kt` | 纯函数，无 Android 依赖 |
-| 遗物/箱子场景 | `app/app/src/main/java/com/spatialfab/app/game/SortScene.kt` | room.glb 挂载 + 遗物拾取 + 四箱 + 灯光收尾 |
-| 空间音频 | `app/app/src/main/java/com/spatialfab/app/game/SpatialAudioBus.kt` | `AudioResource` + `Entity.playAudio`，FROM_ASSETS 失败回退 cacheDir |
+| 回合状态机 | `space-pro/app/src/main/java/com/spatialfab/app/game/SortGame.kt` | 纯函数，无 Android 依赖 |
+| 遗物/箱子场景 | `space-pro/app/src/main/java/com/spatialfab/app/game/SortScene.kt` | room.glb 挂载 + 遗物拾取 + 四箱 + 灯光收尾 |
+| 空间音频 | `space-pro/app/src/main/java/com/spatialfab/app/game/SpatialAudioBus.kt` | `AudioResource` + `Entity.playAudio`，FROM_ASSETS 失败回退 cacheDir |
 | 音频素材生成 | `scripts/gen_audio_assets.py` | 纯 Python 合成 wav |
-| 排查日志 | `app/app/src/main/java/com/spatialfab/app/game/EventLog.kt` | `BREATH_*` 事件 |
+| 排查日志 | `space-pro/app/src/main/java/com/spatialfab/app/game/EventLog.kt` | `BREATH_*` 事件 |
 | 模拟器启动 | `scripts/emulator-win.ps1` | Vulkan ICD 修复 + 免注册表启动 |
 
 ## 真机部署（PICO Space Pro · PICO OS 6）
@@ -304,7 +311,6 @@ MIT（见 `LICENSE`）。
 换机器或换人继续做，看 **[docs/HANDOVER.md](docs/HANDOVER.md)**：当前状态（已验证 / 未验证）、
 Windows 环境与构建、模拟器两个大坑、现场两小时测试流程、踩坑记录、待办清单。
 
-工程同步关系：`app/` 目录是 Vibe Lab 云端打包用的工程，另有独立镜像仓库
+工程同步关系：`space-pro/` 目录是 Vibe Lab 云端打包用的工程，另有独立镜像仓库
 [cpufreestyle/breath-planet-spatial](https://github.com/cpufreestyle/breath-planet-spatial)
-（工程根目录即仓库根目录，满足 Vibe Lab 要求）。改完 `app/` 后用
-`git subtree split --prefix=app -b split-app` 再 force push 同步，并在 Vibe Lab 更新 Commit ID。
+（工程根目录即仓库根目录，满足 Vibe Lab 要求）。更新镜像时以 `space-pro/` 为导出根；目录迁移会影响旧 `--prefix=app` 的子树历史，发布前先核对镜像分支，不直接强推。

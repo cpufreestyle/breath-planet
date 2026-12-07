@@ -10,9 +10,10 @@
 import bpy
 import sys
 from collections import defaultdict
+from pathlib import Path
 
 # 允许命令行传入：blender --background --python glb_face_audit.py -- <file.glb>
-DEFAULT_SRC = r"D:/breath-planet/app/app/src/main/assets/models/room.glb"
+DEFAULT_SRC = str(Path(__file__).resolve().parents[1] / "space-pro/app/src/main/assets/models/room.glb")
 argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 SRC = argv[0] if argv else DEFAULT_SRC
 

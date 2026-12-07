@@ -1,0 +1,29 @@
+; 呼吸星球 · OpenXR 版
+
+config_version=5
+
+[application]
+
+config/name="Breath Planet XR"
+config/icon="res://icon.svg"
+config/description="清空 · OpenXR（PICO 4 / Quest 3）"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.7", "Mobile")
+
+[display]
+
+window/size/viewport_width=2160
+window/size/viewport_height=2160
+window/stretch/mode="disabled"
+
+[rendering]
+
+renderer/rendering_method="mobile"
+textures/vram_compression/import_etc2_astc=true
+
+[xr]
+
+openxr/enabled=true
+openxr/extensions/hand_tracking=true
+openxr/extensions/meta/passthrough=true
+shaders/enabled=true

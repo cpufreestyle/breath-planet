@@ -101,7 +101,7 @@
 2. **不解释技术**。评委不关心 SpatialView 还是 ECS。
 3. **保留手部入镜的瞬间**——证明是真手在拿，不是鼠标点。
 4. 结尾停在灯灭，不加「谢谢观看」。
-5. 音效用项目自带的 5 个 wav（`app/app/src/main/assets/audio/`，48kHz 已验证合规）。
+5. 音效用项目自带的 5 个 wav（`space-pro/app/src/main/assets/audio/`，48kHz 已验证合规）。
 
 ---
 

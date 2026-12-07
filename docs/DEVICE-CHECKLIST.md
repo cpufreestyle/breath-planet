@@ -188,7 +188,7 @@ pico-cli interact act --package com.spatialfab.app --text "点击静音" --actio
 
 ### 装包与取证
 
-- 当前本地 Debug 候选包：`app/app/build/outputs/apk/debug/app-debug.apk`，47,330,660 字节，构建成功、单测 60/60 通过。PICO 模拟器恢复快照时出现 Vulkan 错误并退出，尚未对当前候选包重跑模拟器验证。
+- 当前本地 Debug 候选包：`space-pro/app/build/outputs/apk/debug/app-debug.apk`，47,330,660 字节，构建成功、单测 60/60 通过。PICO 模拟器恢复快照时出现 Vulkan 错误并退出，尚未对当前候选包重跑模拟器验证。
 - 候选包 SHA256：`b431c707996b917ec70aadf9d707e3455a103cb57faaee438a9f1762723ee64b`（含白块修复：`room.glb` 根节点里的 Blender 默认立方体 `Cube` 已隐藏，地板/里屋地面改为半透明）。
 - 当前交付文件 `device-test/BreathPlanet-MR-device.apk` 仍是旧包，SHA256：`d0dbae6b412b4b50ae0298ad54cc0417da74bd83d2a6bdd2f9d89abb9358e2b7`。通过真机验收后才替换交付文件，并更新本文件和 `docs/HANDOVER.md` 中的交付包校验值。
 
@@ -197,7 +197,7 @@ pico-cli interact act --package com.spatialfab.app --text "点击静音" --actio
 ```bash
 adb devices -l
 serial=PB311XKGL4160155B
-adb -s "$serial" install -r app/app/build/outputs/apk/debug/app-debug.apk
+adb -s "$serial" install -r space-pro/app/build/outputs/apk/debug/app-debug.apk
 adb -s "$serial" shell pm grant com.spatialfab.app com.picovr.permission.HAND_TRACKING
 adb -s "$serial" shell pm grant com.spatialfab.app com.picovr.permission.SPATIAL_DATA
 adb -s "$serial" shell am force-stop com.spatialfab.app
@@ -215,3 +215,34 @@ adb -s "$serial" logcat -v threadtime -s BREATH_:I
 - [ ] **白块与透光**：原房间模式下不再出现无贴图的灰白大平板；日志有 `TEMPLATE_LEFTOVERS hidden=[Cube]` 和 `SHELL_APPLIED nodes=49 materials=38 hidden=11 alpha=0.28`。实地确认墙和地板不会盖住真实房间。
 
 上一版候选包（SHA256 前缀 `7b5f1cff`）在 PICO Emulator 6.3.0 验证了无参数冷启动、两种模式切换和 `table=fallback`。原房间自动回合 `32/32`（98 秒）；MR 模式用 `SCAN` 读取当次角度后模拟注视和确认，日志依次出现 `MR_FOUND`、`FOCUS_HALO`、`ITEM_PICKED`、`PLACEMENT_PREVIEW state=shown` 和首件装箱。命中后超过一个 4 秒周期没有再发出目标 0 提示；装箱后 `MR_CUE` 切到目标 1，两件的声源坐标均与其绑定坐标一致，节拍从 `4.00s` 变为 `4.40s`。模拟器不代替真实手势、双耳听感、透光或 FPS 验收；FPS 工具在模拟器上返回 `SKIPPED`。
+
+## 9. 四箱改开口箱候选包（单测通过，模拟器环境阻塞，真机待验）
+
+### 装包与取证
+
+- 当前本地 Debug 候选包：`space-pro/app/build/outputs/apk/debug/app-debug.apk`，45.4MB，`testDebugUnitTest` **63/63** 通过（含新增 5 个 `SortBoxLayoutTest`）、`assembleDebug` 成功。本机 PICO 模拟器启动即崩溃（`FATAL in validateRequiredHandle ... performBindImageMemory:memory`，Vulkan/ANGLE 环境问题，与代码无关），未能重跑模拟器验证。
+- 候选包 SHA256：`b390a4d3c3157c7291bb54d682a88759e071539bdf121ef50149d9329043203d`（四只箱子改为开口箱 + 中文标签，手持物移到箱口正上方时直接显示暖金轮廓，松手即装箱，不再需要二次捏合）。
+- 当前交付文件 `device-test/BreathPlanet-MR-device.apk` 仍是旧包，SHA256：`d0dbae6b412b4b50ae0298ad54cc0417da74bd83d2a6bdd2f9d89abb9358e2b7`。通过真机验收后才替换交付文件，并更新本文件和 `docs/HANDOVER.md` 中的交付包校验值。
+
+在仓库根目录执行，步骤与第 8 节相同：
+
+```bash
+adb devices -l
+serial=PB311XKGL4160155B
+adb -s "$serial" install -r space-pro/app/build/outputs/apk/debug/app-debug.apk
+adb -s "$serial" shell pm grant com.spatialfab.app com.picovr.permission.HAND_TRACKING
+adb -s "$serial" shell pm grant com.spatialfab.app com.picovr.permission.SPATIAL_DATA
+adb -s "$serial" shell am force-stop com.spatialfab.app
+adb -s "$serial" shell am start -W -n com.spatialfab.app/.platform.LaunchActivity
+adb -s "$serial" logcat -v threadtime -s BREATH_:I
+```
+
+### 真机逐项勾选
+
+- [ ] **箱子外观**：原房间模式下四只箱子应能看见箱内底部（开口箱），不是封顶方块；箱前有中文标签。
+- [ ] **松手直接入箱**：注视并捏合拾取遗物后，移到任意一只箱口正上方，应出现暖金轮廓；此时松手（不需要再次捏合）应直接落入箱底并计入该箱分类。
+- [ ] **不穿墙**：手持物从箱子侧面水平靠近箱壁时应被箱壁挡住，只有从箱口正上方往下才能进入箱内。
+- [ ] **非箱口落点仍是原逻辑**：手持物在桌面、地面等非箱口位置松手，仍按原「就地放下」逻辑摆正，不受本次改动影响。
+- [ ] **瞄准射线/双环/单手释放未变**：全程不出现可见瞄准射线；命中/装箱仍是暖金双环反馈；仍用拾取时的同一只手完成放置。
+
+模拟器因本机 Vulkan/ANGLE 崩溃无法验证，本节全部 5 项均**待真机首验**。

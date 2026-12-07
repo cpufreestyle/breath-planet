@@ -3,13 +3,25 @@
 > 更新：2026-12-05 · 仓库：https://github.com/cpufreestyle/breath-planet
 > 面向：换到 Windows 电脑后继续开发 / 现场真机测试的人
 
+## 最新交接：四箱改开口箱 + 松手直接入箱（已单测验证，模拟器环境阻塞，真机待验）
+
+- **问题**：上一版四只箱子是封顶彩色方块，肉眼看不出"箱口"，松手只会原地放下，必须再一次注视+捏合才能装箱，和「把遗物放进箱子」的直觉不符。
+- **修复**：`SortBoxLayout.kt` 改为 5 块板（底板 + 四面墙）拼出真正的开口箱，`SortBoxVisuals.kt`（新文件）生成共享网格/材质的箱体 + 箱前中文标签贴图；`SortScene.kt` 的 `updatePlacementPreview` 在手持物位于箱口正上方时，直接在箱口画暖金轮廓（不再只在原地画），`dropInto` 改两段动画（先对齐箱口上方，再落入箱底）；`BreathSpace.kt` 松手时若命中箱口直接调 `BreathApp.sortInto`，不需要二次捏合。瞄准射线、注视+捏合拾取、单手释放、暖金双环均未改动。
+- `SortBoxLayout.acceptsDrop` 改用**视觉中心**（而非 relic pivot）判定落点，并按箱口尺寸和底部高度区间判断，新增 5 条 `SortBoxLayoutTest`（视觉中心判定、过墙/过高/过低不算入箱、开口能接住居中落点、四箱与地板/相互间隙）全部覆盖。
+- 验证：`./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` → **BUILD SUCCESSFUL**，单测 **63/63 全绿**（含新增 5 个 `SortBoxLayoutTest`）。`compileDebugKotlin` 仅有 2 条历史遗留警告（`SortScene.kt:664` 的 `enabled` 已弃用 API、`SpatialAudioBus.kt:217` 恒真条件），均不在本次改动文件内，未处理。
+- 当前本地 Debug 候选包：`space-pro/app/build/outputs/apk/debug/app-debug.apk`（45.4MB），SHA256 `b390a4d3c3157c7291bb54d682a88759e071539bdf121ef50149d9329043203d`。
+- **模拟器环境阻塞**：`pico-cli emulator start --avd BreathPlanet_AVD` 启动即崩溃退出，日志 `FATAL in validateRequiredHandle, err code: 4300000000: performBindImageMemory:memory`（本机 Vulkan/ANGLE 问题，与本次代码改动无关，此前已出现过同样崩溃）。按约定**未删除 AVD**，未能在模拟器上跑通装箱回归或截图。
+- **真机未验证**：`adb devices -l` 只检测到一台 `tcl_m7642`（普通手机），当前环境没有连上 PICO 设备，未能完成无参数冷启动、`BREATH_`/`SORT_BOXES`/`ITEM_SORTED` 日志抓取和真实注视捏合手感验证。
+- OpenXR/PICO4/Quest3 对照实现（`openxr/`）完全独立，未受影响：`Godot --headless --path openxr --script res://tests/sorting_room_smoke.gd` → `OPENXR_SMOKE checks=15 failures=0`。
+- **未覆盖 `device-test/BreathPlanet-MR-device.apk`**：按既有约定，真机验证通过前不替换交付包。真机复验请安装上方候选包，重点看四只箱子是否呈现开口（能看到箱内底部），手持遗物移到箱口上方时是否出现暖金轮廓，松手后是否不需要二次捏合即可入箱，然后再覆盖交付包并同步两份文档的 SHA256。
+
 ## 最新交接：MR 寻物（已有模拟器验证，真机待验）
 
 - 空间 HUD 新增「MR 寻物」，开局前可切换，关闭时恢复原房间。开启后隐藏虚拟房间壳体，当前遗物依次出现在正前桌面、左前、右前、侧方；未识别到桌面时回退到正前近地落点。
 - `SpatialAudioBus` 用 48 kHz 单声道 file 源在目标遗物视觉中心发出提示音。周期跟随 `BreathMetronome`；注视命中即停声并亮暖金双环，装箱后切到下一件。拾取仍靠注视后捏合，用拿起物品的同一只手松开放置，无可见瞄准射线。
 - 拿起时，淡金轮廓与松手落点共用表面判定；`SortScene.updateCarry` 仍按包围盒夹紧桌面高度。模拟器记录 `BOX_LEFT_SHEETS culling=NONE meshes=23`；双面实际观感待真机确认。
 - **白块修复**：`room.glb` 场景根节点里混了一个 Blender 默认立方体 `Cube`（2×2×2 米、无贴图灰色材质，不在 `room` 子树内，与壳体透光/碰撞体无关），`SortScene.attachRoom` 新增 `TemplateLeftovers` 名单在挂载模型前隐藏它；模拟器截图确认白块消失。顺带把地板（`Material_0`）、里屋地面（`Material_4`）从不透明组改成半透明组，使「透过墙看到真实房间」时地板也透光，不被整块灰板挡住；地毯等小摆件仍保持不透明。
-- 当前本地 Debug 候选包：`app/app/build/outputs/apk/debug/app-debug.apk`（47,330,660 字节），SHA256 `b431c707996b917ec70aadf9d707e3455a103cb57faaee438a9f1762723ee64b`。`testDebugUnitTest` 60/60 全绿，`assembleDebug` 成功。PICO 模拟器恢复快照时出现 Vulkan 错误并退出，当前候选包未重跑模拟器验证。
+- 当前本地 Debug 候选包：`space-pro/app/build/outputs/apk/debug/app-debug.apk`（47,330,660 字节），SHA256 `b431c707996b917ec70aadf9d707e3455a103cb57faaee438a9f1762723ee64b`。`testDebugUnitTest` 60/60 全绿，`assembleDebug` 成功。PICO 模拟器恢复快照时出现 Vulkan 错误并退出，当前候选包未重跑模拟器验证。
 - 上一版候选包（SHA256 前缀 `7b5f1cff`）在 PICO Emulator 6.3.0 验证了无参数冷启动、`table=fallback` 和白块消失。原房间自动回合 `SORT_END sorted=32/32 elapsedSec=98`；MR 首件以虚拟注视和确认验证，命中后一整拍内不再提示，装箱后切到下一件，前后两件的 `MR_CUE xyz` 均与各自的 `MR_TARGET_POSITION emitter` 一致。FPS 工具判定模拟器不适用，未取样。
 - **未覆盖 `device-test/BreathPlanet-MR-device.apk`**：它仍是下文的旧基线包，不含本批功能。真机复验请安装上述候选包，按 [验收清单](DEVICE-CHECKLIST.md#8-mr-寻物候选包) 确认真实桌面、双耳方向感、捏合松手放置和渲染效果后，再覆盖交付包并同步两份文档中的交付包 SHA256。
 
@@ -85,7 +97,7 @@ PICO Space Program 2026 参赛项目，**PICO Spatial 空间应用赛道**
 ## 三、仓库结构
 
 ```text
-app/                     ← 主 Demo（Kotlin，PICO Spatial SDK 6.3.4）
+space-pro/               ← Space Pro 原生工程（Kotlin，PICO Spatial SDK 6.3.4）
   app/src/main/java/com/spatialfab/app/
     game/SortGame.kt          ← 纯函数状态机（32 件遗物分类，核心规则只动这里）
     game/SortScene.kt         ← 3D 装箱场景（room.glb + 遗物 + 四只箱）
@@ -104,7 +116,7 @@ app/                     ← 主 Demo（Kotlin，PICO Spatial SDK 6.3.4）
     models/room.glb           ← 8.6MB，减面 88% 后的房间
     models/crystal_*.glb      ← 遗物模型
     audio/*.wav               ← room_tone / item_pick / item_sort 等
-godot/                   ← OpenXR 跨平台支线（PICO + Quest 3，非主线）
+openxr/                  ← PICO 4 / Quest 3 的共享 Godot 工程
 device-test/             ← 现场测试包
 docs/DEVICE-CHECKLIST.md ← ★ 真机验收清单（以此为准）
 docs/HANDOVER.md         ← 本文件
@@ -132,7 +144,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-win.ps1 -Install -Launch
 或手动：
 
 ```powershell
-cd app
+cd space-pro
 $env:JAVA_HOME = "C:\Program Files\Microsoft\jdk-17.0.18.8-hotspot"
 $env:ANDROID_HOME = "D:\android-sdk"
 .\gradlew.bat :app:assembleDebug
@@ -160,20 +172,20 @@ powershell -ExecutionPolicy Bypass -File scripts\emulator-win.ps1
 > **已用官方示例级最小复现确认是模拟器侧问题，不是业务代码**。
 > 因此模拟器只能验证日志链路与自动一轮，画面效果必须真机看。
 
-### 4.4 Godot / OpenXR 版（已导出并在模拟器跑通交互）✅
+### 4.4 Godot / OpenXR 版
+
+当前 PICO 4 与 Quest 3 候选包共用整理场景，打包与真机验收见 [OpenXR 指南](PICO4.md)。以下模拟器结果是旧六星体验的历史记录，不是当前候选包的真机结果。
 
 本机已装 **Godot 4.7.1**（自带 OpenXR 核心，不用升级），OpenXR vendors 扩展用
 `4.3.1-stable`（要求 `compatibility_minimum = 4.4`，4.7.1 满足）。
 
 ```bash
-# 1) OpenXR 扩展（已装在 godot/addons/godotopenxrvendors/）
+# 1) OpenXR 扩展（已装在 openxr/addons/godotopenxrvendors/）
 # 2) 导出模板（约 1GB），装到：
 #    ~/Library/Application Support/Godot/export_templates/4.7.1.stable/
-# 3) 导出（两个预设）
-/Applications/Godot.app/Contents/MacOS/Godot --headless --path godot \
+# 3) 导出旧六星体验（可选，仅保留 PICO OS 6 预设）
+/Applications/Godot.app/Contents/MacOS/Godot --headless --path openxr \
   --export-debug "Android PICO OS 6" ../device-test/BreathPlanetXR-pico.apk
-/Applications/Godot.app/Contents/MacOS/Godot --headless --path godot \
-  --export-debug "Android Quest 3" ../device-test/BreathPlanetXR-quest.apk
 ```
 
 **模拟器实测（PICO Emulator 6.3.0，emulator-5554）**

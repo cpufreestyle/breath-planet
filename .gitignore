@@ -18,7 +18,7 @@ logs/screenshots-debug/
 device-test/*.apk
 device-test/*.idsig
 logs/evidence-tmp.png
-app/app/src/main/assets/models/*.orig
+space-pro/app/src/main/assets/models/*.orig
 scripts/_probe_*.py
 
 # 临时产物 / 本地取证，不入库
@@ -26,10 +26,10 @@ scripts/_probe_*.py
 .tmp_qw/
 reports/
 screenshot-*.png
-godot/.backup/
-godot/.godot/
-godot/android/
-godot/addons/godotopenxrvendors/bin/
+openxr/.backup/
+openxr/.godot/
+openxr/android/
+openxr/addons/godotopenxrvendors/bin/
 
 # >>> pico-cli managed: do not edit >>>
 /.agents/skills/pico-spatial-app-designer/

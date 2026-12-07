@@ -77,7 +77,7 @@
 | 3 | HUD 装箱计数 | 带 `--ez breath_auto_round true` 启动，录整轮，后期抽计数跳变段 | 20s |
 | 4 | 四箱特写 | 手账里四箱计数区特写，或后期做四宫格 | 15s |
 
-**音频直接用** `app/app/src/main/assets/audio/` 里的 5 个 wav（48kHz，已验证合规）。
+**音频直接用** `space-pro/app/src/main/assets/audio/` 里的 5 个 wav（48kHz，已验证合规）。
 
 ---
 
@@ -88,7 +88,7 @@
 powershell -ExecutionPolicy Bypass -File scripts/emulator-win.ps1 -Avd Pico
 
 # 2) 装包
-adb install -r app/app/build/outputs/apk/debug/app-debug.apk
+adb install -r space-pro/app/build/outputs/apk/debug/app-debug.apk
 
 # 3) 开场录屏：只进 Stage，不自动跑
 adb shell am start -n com.spatialfab.app/.platform.LaunchActivity
