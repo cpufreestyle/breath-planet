@@ -10,7 +10,7 @@ class CatIslandLaunch : Activity() {
         try {
             SpatialWorldServer.openIsland(this)
         } catch (_: android.content.ActivityNotFoundException) {
-            startActivity(Intent(this, SpatialLaunch::class.java))
+            World.CITY.open(application)
         } finally {
             finish()
         }

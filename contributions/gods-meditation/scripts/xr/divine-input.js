@@ -26,8 +26,8 @@ export function systemAimSource(frame,ref,source){
 
 // All coordinates are in the session's reference space. The borrowed Ray and
 // Vector3 arguments are valid only during their callback. No gaze history is kept.
-export function createDivineInput({aim,begin,move,end,palm,blocked=()=>false}){
- const ray=new Ray(),headRay=new Ray(),handPoint=new Vector3(),sideA=new Vector3(),sideB=new Vector3();
+export function createDivineInput({aim,begin,move,end,palm,runeDraw=null,runeStop=null,blocked=()=>false}){
+ const ray=new Ray(),headRay=new Ray(),handPoint=new Vector3(),sideA=new Vector3(),sideB=new Vector3(),runeTip=new Vector3();
  const hands=new Map(),events=new WeakMap(),controllerMotion=new WeakMap();
  const motionDirection=new Vector3();
  let holder=null,nativeOwner=null,confirmed=false,aimSource=null,pointerHand=null;
@@ -138,25 +138,41 @@ export function createDivineInput({aim,begin,move,end,palm,blocked=()=>false}){
    const left=joint(frame,ref,source,"index-finger-phalanx-proximal");
    const right=joint(frame,ref,source,"pinky-finger-phalanx-proximal");
    if(!wrist||!left||!right){hand.openSince=hand.peak=null;return}
-   sideA.subVectors(left,wrist);sideB.subVectors(right,wrist);
-   const downNormal=sideA.cross(sideB).normalize().y*(source.handedness==="left"?-1:1);
-   let open=downNormal<-.42;
+   const extended={};
    for(const finger of fingers){
-     if(!open)break;
      const tip=finger==="index"?index:joint(frame,ref,source,finger+"-finger-tip");
      const middle=joint(frame,ref,source,finger+"-finger-phalanx-intermediate");
-     open=!!(tip&&middle&&distance(tip,wrist)>distance(middle,wrist)+.012);
+     extended[finger]=!!(tip&&middle&&distance(tip,wrist)>distance(middle,wrist)+.012);
    }
+   // Harry-Potter style 1-finger or 2-finger air rune drawing (index extended, ring & pinky curled)
+   if(runeDraw&&extended.index&&!extended.ring&&!extended.pinky&&!blocked(frame,source)){
+     const middleTip=extended.middle?joint(frame,ref,source,"middle-finger-tip"):null;
+     const fingerCount=middleTip?2:1;
+     runeTip.copy(index);
+     if(middleTip)runeTip.lerp(middleTip,.5);
+     hand.drawingRune=true;
+     runeDraw(runeTip,fingerCount,source,time);
+     hand.openSince=hand.peak=null;
+     return;
+   }else if(hand.drawingRune){
+     hand.drawingRune=false;
+     runeStop?.(source,time);
+   }
+   sideA.subVectors(left,wrist);sideB.subVectors(right,wrist);
+   const downNormal=sideA.cross(sideB).normalize().y*(source.handedness==="left"?-1:1);
+   let open=downNormal<-.42&&extended.index&&extended.middle&&extended.ring&&extended.pinky;
    if(!open){hand.openSince=hand.peak=null;return}
    hand.openSince??=time;
    if(hand.peak===null||wrist.y>=hand.peak||time-hand.peakTime>600){
      hand.peak=wrist.y;hand.peakTime=time;hand.peakX=wrist.x;hand.peakZ=wrist.z;return;
    }
    const drop=hand.peak-wrist.y,dt=time-hand.peakTime;
-   if(time-hand.openSince<95||drop<.065||dt<=0||drop/dt<.00022||
-      Math.hypot(wrist.x-hand.peakX,wrist.z-hand.peakZ)>drop||blocked(frame,source))return;
+   const pushDist=Math.hypot(wrist.x-hand.peakX,wrist.y-hand.peak,wrist.z-hand.peakZ);
+   const downwardSlap=drop>=.065&&dt>0&&drop/dt>=.00022&&Math.hypot(wrist.x-hand.peakX,wrist.z-hand.peakZ)<=drop;
+   const forwardPush=runeDraw&&pushDist>=.085&&dt>0&&pushDist/dt>=.00026;
+   if(time-hand.openSince<95||(!downwardSlap&&!forwardPush)||blocked(frame,source))return;
    if(chooseRay(frame,ref,source)&&!(aimSource&&aimSource!==source&&blocked(frame,aimSource))){
-     palm(ray,source);palmReadyAt=time+850;
+     if(palm(ray,source)!==false)palmReadyAt=time+850;
      hand.openSince=hand.peak=null;
    }
  }

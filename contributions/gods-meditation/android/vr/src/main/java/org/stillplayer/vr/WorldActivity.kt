@@ -12,7 +12,7 @@ import android.widget.*
 import java.io.ByteArrayInputStream
 
 internal enum class World(val folder: String, val title: String) {
-    CITY("cat-city","模拟城市"), PARK("starlight","幻想乐园");
+    CITY("cat-city","猫岛"), PARK("starlight","幻想乐园");
 
     fun open(app: Application) {
         app.startActivity(Intent(app,WorldActivity::class.java)
@@ -32,14 +32,23 @@ class WorldActivity : Activity() {
         val world=World.entries.firstOrNull { it.folder==intent.getStringExtra("world") } ?: World.CITY
         val host=world.folder+".meditation.invalid"
         layout=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(0xff162a2e.toInt()) }
-        val back=Button(this).apply { text="‹  返回冥想小岛"; setOnClickListener { finish() } }
+        val back=Button(this).apply {
+            text="‹  冥想空间"
+            setOnClickListener {
+                if(isTaskRoot) startActivity(Intent(this@WorldActivity, SpatialLaunch::class.java))
+                finish()
+            }
+        }
         val bar=LinearLayout(this)
         bar.addView(back)
         for(vr in listOf(false,true)){
             bar.addView(Button(this).apply {
                 text=if(vr) "VR 空间" else "MR 空间"
                 setOnClickListener {
-                    try { SpatialWorldServer.open(this@WorldActivity,world,vr) }
+                    try {
+                        if(!vr && world==World.CITY) SpatialWorldServer.openIsland(this@WorldActivity)
+                        else SpatialWorldServer.open(this@WorldActivity,world,vr)
+                    }
                     catch(e:Exception){ Toast.makeText(this@WorldActivity,"无法打开 PICO 空间浏览器："+e.localizedMessage,Toast.LENGTH_LONG).show() }
                 }
             })

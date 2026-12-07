@@ -101,7 +101,21 @@ internal fun Meditation(application: Application) {
             Strip { IslandControls(mode, { mode=it; error="" }, { error=it }) }
             if(room<0) {
                 Strip {
-                    Control("创世冥想",true,enabled=!launching) {
+                    Control("进入猫岛",true,enabled=!launching) {
+                        val target=mode
+                        launching=true
+                        scope.launch {
+                            try {
+                                if(target!=null){closeStage();mode=null}
+                                if(target==IslandMode.VR) SpatialWorldServer.open(application,World.CITY,true)
+                                else SpatialWorldServer.openIsland(application)
+                            } catch(e:kotlinx.coroutines.CancellationException){throw e}
+                            catch(_:android.content.ActivityNotFoundException){World.CITY.open(application)}
+                            catch(e:Exception){error="猫岛空间未能打开，请重试"}
+                            finally {launching=false}
+                        }
+                    }
+                    Control("创世冥想",enabled=!launching) {
                         val target=mode
                         launching=true
                         scope.launch {

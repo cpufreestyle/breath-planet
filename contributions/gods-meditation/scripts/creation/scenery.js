@@ -5,7 +5,8 @@ const tones=[0xf2af54,0x83d7c7,0xec9182],facades=[0xcfa878,0xb96749,0x70b49f];
 export const addresses={library:[-.64,-.02],workshop:[.05,-.35],greenhouse:[.62,.07]};
 export function makeScenery(invalidate){
  const group=new T.Group(),targets=[],materials=new Map(),geometries=new Map();
- let park,pending,person,previewWalk=false,windowMesh;
+ let park,pending,person,previewWalk=false,windowMesh,walkTarget="lamp";
+ let currentRoomId=null,rainGroup=null,rainDrops=[],planterRipples=[],gardenShoots=[],rainStart=0,rainActive=false;
  function material(color){if(!materials.has(color))materials.set(color,new T.MeshStandardMaterial({color,roughness:.78}));return materials.get(color)}
  function geo(key,make){if(!geometries.has(key))geometries.set(key,make());return geometries.get(key)}
  function mesh(parent,geometry,color,x,y,z,sx,sy,sz){
@@ -55,13 +56,26 @@ export function makeScenery(invalidate){
       if(!windowMesh){park.position.set(-.57,.008,.55);group.add(park);invalidate()}
    }).catch(()=>{})}
    if(scene.street||growing==="lamp")streetLight(-.36,.24,tones[(scene.rooms.lamp.style||1)-1]);
-   if(scene.garden||growing==="leaf")for(let i=0;i<4;i++)tree(.4+i*.09,.34,.42);
+   if(scene.garden||growing==="leaf"){
+     const bloomColor=tones[(scene.rooms.leaf.style||1)-1];
+     const gardenBed=new T.Group();gardenBed.name="city-rain-garden";group.add(gardenBed);
+     box(gardenBed,0x557e5e,.56,.014,.33,.54,.028,.22);
+     for(let i=0;i<4;i++){
+       const gx=.38+i*.11,gz=.33+(i%2?.045:-.035);
+       tree(gx,gz,.48+(i%2)*.08);
+       ball(gardenBed,bloomColor,gx,.22,gz+.02,.085,.075,.085);
+       ball(gardenBed,0xfdf3d8,gx+.03,.25,gz-.01,.045,.045,.045);
+     }
+   }
    person=new T.Group();group.add(person);cyl(person,0xb57c5f,0,.04,0,.032,.08,.032);ball(person,0xf1cfab,0,.098,0,.04,.04,.04);
-   person.position.set(-.81,0,.27);previewWalk=!!growing||scene.street;
+   walkTarget=(growing==="leaf"||(scene.garden&&!scene.street&&growing!=="lamp"))?"leaf":"lamp";
+   person.position.set(walkTarget==="leaf"?.20:-.81,0,.27);previewWalk=!!growing||scene.street||scene.garden;
  }
  let artMaterial,fixture,artwork;
  function bedroom(enabled){
    if(!fixture)return;
+   // Keep the greenhouse nursery's dedicated window & garden fixture visible instead of replacing it with the generic bedroom.
+   if(currentRoomId==="leaf")enabled=false;
    if(enabled)fixture.removeFromParent();else group.add(fixture);
    if(artwork){
      artwork.position.set(...(enabled?[-2.5/3.5,.51/3.5,-2.96/3.5]:[-.12,.35,-.18]));
@@ -72,7 +86,7 @@ export function makeScenery(invalidate){
      else if(!node.userData.artHit)node.layers.set(enabled?1:0);
    }
  }
- function interior(id,room,scene){
+ function interior(id,room,scene,growing){
    fixture=new T.Group();group.add(fixture);
    const idx=id==="leaf"?2:id==="bell"?1:0,col=facades[idx];
    box(fixture,0x796657,0,-.025,0,1.72,.08,1.16);
@@ -82,8 +96,50 @@ export function makeScenery(invalidate){
    box(fixture,col,0,.14,-.53,.99,.24,.06);box(fixture,col,0,.68,-.53,1,.13,.06);
    for(let i=0;i<5;i++)box(fixture,0x705948,-.46+i*.23,.45,-.53,.016,.38,.065);
    box(fixture,0x705948,0,.42,-.53,.99,.018,.065);box(fixture,0xdfcba8,0,.265,-.50,1.04,.031,.16);
-   windowMesh=box(fixture,0x94b2a9,0,.45,-.59,.98,.34,.012);
-   if(scene.street)streetLight(.28,-.565,tones[(scene.rooms.lamp.style||1)-1],fixture);
+   if(id==="leaf"){
+     const glassMat=new T.MeshStandardMaterial({color:growing==="leaf"?0x79a4ad:0xa7cbc3,transparent:true,opacity:.22,roughness:.25,depthWrite:false});
+     windowMesh=new T.Mesh(geo("box",()=>new T.BoxGeometry()),glassMat);
+     windowMesh.position.set(0,.45,-.56);windowMesh.scale.set(.98,.34,.012);fixture.add(windowMesh);
+     planterRipples.push({material:glassMat,isGlass:true});
+     const gardenOutside=new T.Group();gardenOutside.name="nursery-window-garden";fixture.add(gardenOutside);
+     // Soft rain/twilight sky backdrop behind the outdoor garden
+     box(gardenOutside,growing==="leaf"?0x3b5862:0x55757a,0,.46,-1.12,1.35,.66,.02);
+     box(gardenOutside,0x4c3f34,0,.29,-.84,1.16,.06,.48);
+     const bloomColor=tones[(room.style||1)-1];
+     const grown=scene.garden||growing==="leaf";
+     for(let i=0;i<5;i++){
+       const shoot=new T.Group();shoot.position.set(-.34+i*.17,.31,-.78-(i%2)*.07);
+       cyl(shoot,0x437c59,0,.07,0,.022,.14,.022);
+       ball(shoot,0x63ad78,0,.15,0,.115,.13,.115);
+       if(grown){
+         ball(shoot,0x8ed197,-.042,.20,.02,.082,.09,.082);
+         ball(shoot,bloomColor,.036,.225,.02,.076,.076,.076);
+         ball(shoot,0xfff3d4,-.015,.245,.03,.042,.042,.042);
+       }
+       shoot.scale.setScalar(growing==="leaf"?.25:grown?1:.38);
+       gardenOutside.add(shoot);
+       gardenShoots.push(shoot);
+     }
+     if(growing==="leaf"){
+       rainActive=true;rainStart=0;
+       rainGroup=new T.Group();rainGroup.name="nursery-rain-preview";fixture.add(rainGroup);
+       for(let i=0;i<18;i++){
+         const drop=box(rainGroup,0xdcf4fc,-.44+(i%9)*.11,.58-(Math.floor(i/9))*.14,-.64-(i%3)*.05,.009,.095,.009);
+         drop.rotation.z=-.14;
+         drop.userData.phase=i*.17;
+         rainDrops.push(drop);
+       }
+       for(let i=0;i<2;i++){
+         const ring=new T.Mesh(geo("ripple",()=>new T.RingGeometry(.055,.072,24).rotateX(-Math.PI/2)),
+           new T.MeshBasicMaterial({color:0xe2f6fc,transparent:true,opacity:.75,side:T.DoubleSide,depthWrite:false}));
+         ring.position.set(-.12,.355,-.18);ring.userData.phase=i*.5;
+         fixture.add(ring);planterRipples.push(ring);
+       }
+     }
+   }else{
+     windowMesh=box(fixture,0x94b2a9,0,.45,-.59,.98,.34,.012);
+   }
+   if(id==="lamp"&&scene.street)streetLight(.28,-.565,tones[(scene.rooms.lamp.style||1)-1],fixture);
    const table=new T.Group();fixture.add(table);box(table,0xb18762,-.12,.32,-.18,.74,.046,.38);
    for(const x of [-.42,.17])for(const z of [-.32,-.035])box(table,0x86654c,x,.17,z,.032,.32,.032);
    hit(table,"object");
@@ -96,23 +152,65 @@ export function makeScenery(invalidate){
    if(!room.style)return;
    const o=new T.Group();artwork=o;group.add(o);o.position.set(-.12,.35,-.18);o.rotation.y=room.turn*Math.PI/4;
    const hue=room.image.startsWith("builtin:")?Number(room.image.at(-1)):room.style-1,c=tones[hue];
-   let art;
+   const artMeshes=[];
    if(id==="lamp"){
-     cyl(o,0x79634e,0,.018,0,.20,.036,.20);art=cyl(o,c,0,.142,0,.23,.22,.23);
+     cyl(o,0x79634e,0,.018,0,.20,.036,.20);artMeshes.push(cyl(o,c,0,.142,0,.23,.22,.23));
      for(let i=0;i<8;i++){const a=i*Math.PI/4;box(o,0xc29a69,Math.sin(a)*.113,.14,Math.cos(a)*.113,.008,.215,.008)}
      cyl(o,0x977b56,0,.257,0,.22,.018,.22);
    }else if(id==="leaf"){
-     cyl(o,0xb07452,0,.06,0,.22,.12,.22);for(let i=0;i<5;i++){const a=i*1.26;art=ball(o,i%2?0x82b789:0x578e73,Math.sin(a)*.064,.18+i*.02,Math.cos(a)*.064,.1,.22,.08);art.rotation.z=Math.cos(a)*.55}
+     cyl(o,0xb07452,0,.06,0,.22,.12,.22);
+     for(let i=0;i<5;i++){
+       const a=i*1.26;
+       const leaf=ball(o,i%2?0x82b789:0x578e73,Math.sin(a)*.064,.18+i*.02,Math.cos(a)*.064,.1,.22,.08);
+       leaf.rotation.z=Math.cos(a)*.55;artMeshes.push(leaf);
+     }
    }else if(id==="bell"){
      box(o,0x6a5143,0,.20,0,.025,.40,.025);box(o,0xad8b61,0,.40,0,.4,.023,.024);
-     for(let i=0;i<3;i++){const x=-.15+i*.15;box(o,0xa58d71,x,.36,0,.006,.08,.006);art=cyl(o,c,x,.24,0,.041,.16+i*.036,.041)}
-   }else{box(o,0x79604b,0,.18,0,.42,.35,.034);art=box(o,c,0,.18,.022,.37,.30,.012)}
-   artMaterial=material(c).clone();art.material=artMaterial;hit(o,"object");o.traverse(node=>node.userData.artHit=true);
+     for(let i=0;i<3;i++){const x=-.15+i*.15;box(o,0xa58d71,x,.36,0,.006,.08,.006);artMeshes.push(cyl(o,c,x,.24,0,.041,.16+i*.036,.041))}
+   }else{box(o,0x79604b,0,.18,0,.42,.35,.034);artMeshes.push(box(o,c,0,.18,.022,.37,.30,.012))}
+   artMaterial=material(c).clone();
+   for(const m of artMeshes)m.material=artMaterial;
+   hit(o,"object");o.traverse(node=>node.userData.artHit=true);
  }
- return {group,targets,bedroom,animated:()=>!!person&&previewWalk,show(scene,roomId,growing,seed){
-   group.clear();targets.length=0;person=null;windowMesh=null;fixture=null;artwork=null;
+ function clearRipples(){
+   for(const r of planterRipples)r.material.dispose();
+   planterRipples.length=0;rainDrops.length=0;gardenShoots.length=0;rainGroup=null;rainActive=false;
+ }
+ return {group,targets,bedroom,animated:()=>(!!person&&previewWalk)||rainActive,show(scene,roomId,growing,seed){
+   clearRipples();
+   group.clear();targets.length=0;person=null;windowMesh=null;fixture=null;artwork=null;currentRoomId=roomId??null;
    artMaterial?.dispose();artMaterial=null;
-   if(roomId)interior(roomId,scene.rooms[roomId],scene);else harbour(scene,growing,seed)
+   if(roomId)interior(roomId,scene.rooms[roomId],scene,growing);else harbour(scene,growing,seed)
  },texture(tex){if(artMaterial){artMaterial.map=tex;artMaterial.color.set(0xffffff);artMaterial.needsUpdate=true}},
- tick(t){if(person&&previewWalk)person.position.x=-.81+Math.min(1,(t%10)/5)*.45}};
+ tick(t){
+   if(person&&previewWalk){
+     const progress=Math.min(1,(t%10)/5);
+     person.position.x=walkTarget==="leaf"?(.20+progress*.36):(-.81+progress*.45);
+   }
+   if(rainActive){
+     if(!rainStart)rainStart=t;
+     const elapsed=Math.max(0,t-rainStart);
+     const grow=Math.min(1,elapsed/1.8);
+     const eased=grow*grow*(3-2*grow);
+     for(let i=0;i<gardenShoots.length;i++){
+       const s=.25+.75*Math.min(1,eased*(1+i*.08));
+       gardenShoots[i].scale.setScalar(s);
+     }
+     for(const drop of rainDrops){
+       const cycle=(elapsed*1.9+drop.userData.phase)%1;
+       drop.position.y=.62-cycle*.36;
+     }
+     for(const ring of planterRipples){
+       if(ring.isGlass)continue;
+       const cycle=(elapsed*.85+ring.userData.phase)%1;
+       ring.scale.setScalar(.8+cycle*2.4);
+       ring.material.opacity=(1-cycle)*.75;
+     }
+   }
+ },dispose(){
+   clearRipples();artMaterial?.dispose();artMaterial=null;
+   for(const m of materials.values())m.dispose();materials.clear();
+   for(const g of geometries.values())g.dispose();geometries.clear();
+   group.clear();targets.length=0;
+ }};
 }

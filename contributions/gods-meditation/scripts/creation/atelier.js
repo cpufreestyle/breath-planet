@@ -51,15 +51,21 @@ function dressDistantTrees(base,leafMap){
 }
 
 export function releaseModel(tree){
- const geometry=new Set(),materials=new Set();
+ const geometry=new Set(),materials=new Set(),instanced=[];
  tree.removeFromParent();
  tree.traverse(node=>{
+   if(node.isInstancedMesh)instanced.push(node);
    if(node.geometry)geometry.add(node.geometry);
    for(const m of [].concat(node.material||[]))materials.add(m);
  });
+ instanced.forEach(m=>m.dispose());
  geometry.forEach(g=>g.dispose());
  const textures=new Set();
- materials.forEach(m=>{for(const v of Object.values(m))if(v?.isTexture)textures.add(v);m.dispose()});
+ materials.forEach(m=>{
+   for(const v of Object.values(m))if(v?.isTexture)textures.add(v);
+   if(m.uniforms)for(const u of Object.values(m.uniforms))if(u?.value?.isTexture)textures.add(u.value);
+   m.dispose();
+ });
  textures.forEach(t=>{t.dispose();t.source?.data?.close?.()});
 }
 

@@ -1,7 +1,14 @@
 const token=location.hash.slice(1);
-const hosted=!!token || location.port==="18743";
+const hosted=location.port==="18743"||/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token);
 const auth={"X-World-Session":token};
 const key="meditation.creation.v1";
+let localTail=Promise.resolve();
+function withLocalLock(fn){
+  if(typeof navigator!=="undefined"&&navigator.locks?.request)return navigator.locks.request(key,fn);
+  const run=localTail.then(fn,fn);
+  localTail=run.catch(()=>{});
+  return run;
+}
 function checked(record){
   if(!Number.isSafeInteger(record?.version)||record.version<0||record.version>=Number.MAX_SAFE_INTEGER||!record.catalog||Array.isArray(record.catalog)||typeof record.catalog!=="object")throw Error("存档格式异常，已保留原文件");
   return record;
@@ -13,7 +20,7 @@ export async function loadCatalog(){
   return checked(await result.json());
 }
 export async function saveCatalog(previous,catalog){
-  if(!hosted)return navigator.locks.request(key,async()=>{
+  if(!hosted)return withLocalLock(async()=>{
     const current=await loadCatalog();
     if(current.version!==previous.version)throw Error("另一窗口已修改世界，请重新载入");
     const next={...previous,version:previous.version+1,catalog};
@@ -27,20 +34,27 @@ export async function saveCatalog(previous,catalog){
   if(receipt.version!==previous.version+1)throw Error("保存回执异常，请重新载入");
   return {...previous,version:receipt.version,catalog};
 }
-const db=new Promise((resolve,reject)=>{
-  const open=indexedDB.open("creation-media",1);
-  open.onupgradeneeded=()=>open.result.createObjectStore("assets");
-  open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error);
-});
+let dbPromise=null;
+function openDb(){
+  if(dbPromise)return dbPromise;
+  dbPromise=new Promise((resolve,reject)=>{
+    const open=indexedDB.open("creation-media",1);
+    open.onupgradeneeded=()=>open.result.createObjectStore("assets");
+    open.onsuccess=()=>resolve(open.result);
+    open.onerror=()=>{dbPromise=null;reject(open.error)};
+    open.onblocked=()=>{dbPromise=null;reject(Error("媒体存储被占用，请重试"))};
+  });
+  return dbPromise;
+}
 export async function storeMedia(blob){
   const bytes=await blob.arrayBuffer();
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),n=>n.toString(16).padStart(2,"0")).join("");
-  const connection=await db;
+  const connection=await openDb();
   await new Promise((ok,fail)=>{const tx=connection.transaction("assets","readwrite");tx.objectStore("assets").put(blob,hash);tx.oncomplete=ok;tx.onerror=()=>fail(tx.error);tx.onabort=()=>fail(tx.error)});
   return "asset:"+hash;
 }
 export async function readMedia(id){
-  const connection=await db;
+  const connection=await openDb();
   return new Promise((ok,fail)=>{const q=connection.transaction("assets").objectStore("assets").get(id.slice(6));q.onsuccess=()=>ok(q.result);q.onerror=()=>fail(q.error)});
 }
 export async function generateMedia(endpoint,secret,request,signal){

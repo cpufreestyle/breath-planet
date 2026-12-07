@@ -106,3 +106,25 @@ test("palm and court verdicts stage colored bursts and clear pending particles o
     }
   }finally{dispose()}
 });
+
+test("expired ephemerals self-clean without zombie undo or evicting persistent palms",()=>{
+  const {world,house,frame,dispose}=fixture();
+  try{
+    const aim=(mode:string)=>world.aim(new Vector3(-12,16,10),new Vector3(0,-11,-14).normalize(),mode);
+    assert.ok(aim("palm"));assert.ok(world.cast("palm"));
+    frame(500);
+    assert.equal(world.status.effects,1);
+    for(let i=0;i<9;i++){
+      assert.ok(aim("spring"));assert.ok(world.cast("spring"));
+      frame(400);
+      let composedScaleY=1;
+      frame(200,()=>{const s=new Vector3();s.setFromMatrixScale(house.matrix);composedScaleY=s.y});
+      assert.ok(composedScaleY<0.6,"spring over crushed building should compose instead of snapping to full height");
+      frame(3500);
+    }
+    assert.equal(world.status.effects,1);
+    assert.equal(world.undo(),true);
+    assert.equal(world.status.effects,0);
+    assert.equal(world.undo(),false);
+  }finally{dispose()}
+});

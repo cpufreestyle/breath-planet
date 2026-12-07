@@ -1,4 +1,5 @@
 import {BufferGeometry,Float32BufferAttribute,ShaderMaterial,Mesh,DoubleSide,CustomBlending,ZeroFactor,OneMinusSrcAlphaFactor,SrcAlphaFactor,OneFactor,NoBlending,CanvasTexture,PlaneGeometry,MeshBasicMaterial} from "three";
+import {getSharedAudioContext} from "./shared-audio.js";
 
 const transitionMs=1800;
 // The rear sector is composited after the landscape, before spatial controls.
@@ -30,16 +31,18 @@ function transitionSound(){
  let context=null,voice=null,amp=null,retire=0;
  function close(){
    clearTimeout(retire);
-   if(!context)return;
-   const old=context;context=voice=amp=null;
-   if(old.state!=="closed")void old.close().catch(()=>{});
+   if(voice){try{voice.stop();voice.disconnect()}catch{}}
+   if(amp){try{amp.disconnect()}catch{}}
+   voice=amp=null;context=null;
  }
  function play(open,seconds){
-   const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;
-   if(!Audio||document.hidden)return;
+   if(document.hidden)return;
+   const shared=getSharedAudioContext();
+   if(!shared)return;
    try{
-     if(!context){
-       context=new Audio();voice=context.createOscillator();amp=context.createGain();
+     if(!voice||context!==shared){
+       close();
+       context=shared;voice=context.createOscillator();amp=context.createGain();
        voice.type="sine";amp.gain.value=0;voice.frequency.value=open?196:247;
        voice.connect(amp);amp.connect(context.destination);voice.start();
      }

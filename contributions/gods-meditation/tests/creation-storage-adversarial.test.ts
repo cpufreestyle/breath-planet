@@ -51,3 +51,16 @@ test("ST06 hosted success requires an advancing valid revision receipt",async()=
   await assert.rejects(f.api.saveCatalog({version:0},{}),JSON.stringify(reply));
  }
 });
+test("ST07 non-UUID URL hash stays local and save works without navigator.locks",async()=>{
+ let disk:string|null=null,writes=0;
+ const context:any={location:{hash:"#section",port:"18764"},
+  indexedDB:{open:()=>({})},
+  localStorage:{getItem:()=>disk,setItem:(_k:string,v:string)=>{disk=v;writes++}},
+  navigator:{},
+  fetch:async()=>{throw Error("should not fetch hosted state")},
+  URL,crypto,Blob,console};
+ vm.runInNewContext(source.replace(/export /g,"")+"\nthis.api={loadCatalog,saveCatalog};",context);
+ const loaded=await context.api.loadCatalog();
+ const saved=await context.api.saveCatalog(loaded,{demo:{}});
+ assert.equal(saved.version,1);assert.equal(writes,1);
+});

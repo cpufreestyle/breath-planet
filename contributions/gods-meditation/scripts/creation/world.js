@@ -28,10 +28,12 @@ export function edit(world,command){
     if(!from.length)throw Error("没有更多记录");
     to.push(next.scene);next.scene=from.pop();
   }else if(type==="visit"){
-    if(!room)throw Error("房间不存在");
+    if(!room||!scene.buildings[rooms[command.room].track])throw Error("房间不存在");
     next.lastRoom=command.room;
   }else{
     if(!room)throw Error("房间不存在");
+    const track=rooms[command.room].track;
+    if(type!=="building"&&!scene.buildings[track])throw Error("建筑尚未建成");
     if(type==="create"||type==="renew"||type==="remove"){
       if((type==="create")===Boolean(room.style))throw Error("物件状态已经改变");
       room.style=type==="remove"?0:type==="create"?1:room.style%3+1;
@@ -40,9 +42,16 @@ export function edit(world,command){
     else if(type==="grow"&&room.style&&["lamp","leaf"].includes(command.room)){
       const key=command.room==="lamp"?"street":"garden";if(scene[key])throw Error("这里已经生长过了");scene[key]=true;
     }else if(["image","music"].includes(type)&&room.style&&typeof value==="string"&&/^(builtin:[0-2]|asset:[a-f0-9]{64})$/.test(value)){room[type]=value}
-    else if(type==="building"&&Number.isInteger(value)&&value>=0&&value<=3){scene.buildings[rooms[command.room].track]=value}
+    else if(type==="building"&&Number.isInteger(value)&&value>=0&&value<=3){
+      scene.buildings[track]=value;
+      if(value===0){
+        for(const [id,meta] of Object.entries(rooms))if(meta.track===track)Object.assign(scene.rooms[id],{style:0,image:"",music:"",turn:0});
+        if(track==="library")scene.street=false;
+        if(track==="greenhouse")scene.garden=false;
+      }
+    }
     else throw Error("操作与当前物件不匹配");
     next.past.push(structuredClone(world.scene));next.past=next.past.slice(-24);next.future=[];
   }
-  next.revision++;if(next.receipts.length===48)next.retired.push(next.receipts.shift().id);next.receipts.push({id:command.id,signature});return next;
+  next.revision++;if(next.receipts.length===48){next.retired.push(next.receipts.shift().id);if(next.retired.length>256)next.retired=next.retired.slice(-256)}next.receipts.push({id:command.id,signature});return next;
 }

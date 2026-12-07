@@ -122,7 +122,11 @@ export function parkHarbor(stage,state,changeMenu,cityScene){
  const disposables=new Set();
  function releasePreview(model){model.traverse(o=>{
    if(o.geometry)disposables.add(o.geometry);
-   for(const m of [].concat(o.material||[]))disposables.add(m);
+   for(const m of [].concat(o.material||[])){
+     disposables.add(m);
+     for(const v of Object.values(m))if(v?.isTexture)disposables.add(v);
+   }
+   if(o.isInstancedMesh)disposables.add(o);
  });for(const item of disposables)item.dispose();disposables.clear()}
  // This is the user's Dream Bay funfair model at the entrance to the full park.
  let previewFrames=0,previewRequested=false;

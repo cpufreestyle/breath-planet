@@ -4,9 +4,10 @@ import base64,gzip,re,subprocess,os
 assets=Path("android/vr/src/main/assets")
 xr=assets/"xr"
 xr.mkdir(exist_ok=True)
-subprocess.run([str(Path("node_modules/.bin/esbuild.cmd").resolve()),"scripts/xr/spatial.js","--bundle","--minify","--outfile="+str(xr/"bridge.js")],check=True)
-subprocess.run([str(Path("node_modules/.bin/esbuild.cmd").resolve()),"scripts/creation/app.js","--bundle","--minify","--outfile="+str(xr/"creation/app.js")],check=True)
-subprocess.run([str(Path("node_modules/.bin/esbuild.cmd").resolve()),"scripts/creation/room-decoder-worker.js","--bundle","--minify","--outfile="+str(xr/"creation/room-decoder.js")],check=True)
+esbuild=str(Path("node_modules/.bin/"+("esbuild.cmd" if os.name=="nt" else "esbuild")).resolve())
+subprocess.run([esbuild,"scripts/xr/spatial.js","--bundle","--minify","--outfile="+str(xr/"bridge.js")],check=True)
+subprocess.run([esbuild,"scripts/creation/app.js","--bundle","--minify","--outfile="+str(xr/"creation/app.js")],check=True)
+subprocess.run([esbuild,"scripts/creation/room-decoder-worker.js","--bundle","--minify","--outfile="+str(xr/"creation/room-decoder.js")],check=True)
 def hook(s):
     pattern=r"(this\.render=function\(([$\w]+),([$\w]+)\)\{)(?=if\(\3!==void 0&&\3\.isCamera)"
     out,n=re.subn(pattern,lambda m:m[1]+"if(window.meditationCapture?.(this,"+m[2]+"))return;",s)

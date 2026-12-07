@@ -75,8 +75,7 @@ export function createActionParticles(root){
   }
   function clear(owner){
     for(let i=bursts.length-1;i>=0;i--)if(owner==null||bursts[i].owner===owner)remove(bursts[i]);
-    // Count is rebuilt before the next draw, including a removal between frames.
-    mesh.count=0;
+    if(!bursts.length)mesh.count=0;
   }
   function play(owner,kind,origin,radius,time,direction){
     clear(owner);
@@ -164,7 +163,10 @@ export function createActionParticles(root){
     }
     mesh.count=count;
     if(count){
-      opacity.needsUpdate=spin.needsUpdate=mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true;
+      opacity.clearUpdateRanges();opacity.addUpdateRange(0,count);opacity.needsUpdate=true;
+      spin.clearUpdateRanges();spin.addUpdateRange(0,count);spin.needsUpdate=true;
+      mesh.instanceMatrix.clearUpdateRanges();mesh.instanceMatrix.addUpdateRange(0,count*16);mesh.instanceMatrix.needsUpdate=true;
+      mesh.instanceColor.clearUpdateRanges();mesh.instanceColor.addUpdateRange(0,count*3);mesh.instanceColor.needsUpdate=true;
     }
   }
   function dispose(){

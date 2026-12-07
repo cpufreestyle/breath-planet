@@ -91,3 +91,19 @@ test("AD15 histories remain bounded; exhausted undo is atomic",()=>{
  for(let i=0;i<24;i++)w=act(w,"undo");
  const before=structuredClone(w);assert.throws(()=>act(w,"undo"));assert.deepEqual(w,before);
 });
+test("AD16 retired IDs remain bounded and demolishing a building clears orphaned state atomically",()=>{
+ let w=act(fresh(),"create","leaf");w=act(w,"grow","leaf");
+ assert.equal(w.scene.garden,true);
+ w=act(w,"building","leaf",0);
+ assert.equal(w.scene.buildings.greenhouse,0);
+ assert.equal(w.scene.garden,false);
+ assert.equal(w.scene.rooms.leaf.style,0);
+ assert.throws(()=>act(w,"visit","leaf"));
+ assert.throws(()=>act(w,"create","leaf"));
+ w=act(w,"undo");
+ assert.equal(w.scene.buildings.greenhouse,1);
+ assert.equal(w.scene.garden,true);
+ assert.equal(w.scene.rooms.leaf.style,1);
+ for(let i=0;i<320;i++)w=act(w,"visit",i%2?"lamp":"leaf");
+ assert(w.retired.length<=256);
+});

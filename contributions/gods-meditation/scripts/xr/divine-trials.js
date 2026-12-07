@@ -3,6 +3,7 @@ import {
   Group, LatheGeometry, Mesh, MeshStandardMaterial, Object3D, Vector2, Vector3
 } from "three";
 import {mergeGeometries} from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import {getSharedAudioContext} from "./shared-audio.js";
 
 export const trialScripts={
   wind:{title:"逆风送信",opening:"漏送的信找上门来了",prompt:"再刮一阵，还是给信差送顺风？",press:"再刮一阵",pardon:"送封顺风信",
@@ -150,8 +151,8 @@ export function makeTrial(kind,target,root,now){
     if(state.phase!=="choice"||!["press","pardon"].includes(choice))return false;
     resolution=choice;state.phase="resolving";state.decision=choice;decisionTime=elapsed;state.prompt=script[choice];
     if(kind==="bell"&&globalThis.meditationCity?.sfx?.isEnabled()){
-      const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;
-      if(Audio)try{context=new Audio();void context.resume().catch(()=>{})}catch{/* Sound is optional on a muted runtime. */}
+      context=getSharedAudioContext();
+      if(context)void context.resume().catch(()=>{});
     }
     return true;
   }
@@ -179,7 +180,7 @@ export function makeTrial(kind,target,root,now){
     const geometries=new Set();scene.traverse(child=>{if(child.geometry)geometries.add(child.geometry)});
     for(const g of geometries)g.dispose();
     material.dispose();
-    if(context&&context.state!=="closed")void context.close().catch(()=>{});
+    context=null;
   }
   return {target,state,scene,decide,update,dispose};
 }
