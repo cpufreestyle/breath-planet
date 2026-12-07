@@ -33,6 +33,23 @@ def write_wav(name, samples):
     print(f"{name}: {len(samples) / SR:.2f}s {os.path.getsize(path)} bytes")
 
 
+def de_click(samples, attack_ms=5.0, release_ms=12.0):
+    """短音效起音/收尾的 raised-cosine 淡化。
+
+    纯正弦从 0 相位起音时首样本就跳到峰值附近（item_pick 0.095、
+    item_sort 0.160），听感是爆破声；淡入后首样本回到 0。
+    """
+    n = len(samples)
+    out = list(samples)
+    a = min(int(SR * attack_ms / 1000.0), n)
+    for i in range(a):
+        out[i] *= 0.5 - 0.5 * math.cos(math.pi * i / max(1, a))
+    r = min(int(SR * release_ms / 1000.0), n)
+    for i in range(r):
+        out[n - 1 - i] *= 0.5 + 0.5 * math.cos(math.pi * i / max(1, r))
+    return out
+
+
 def tone(start_hz, end_hz, seconds, peak, harmonics=(1.0, 0.35, 0.12), decay=5.0):
     n = int(SR * seconds)
     out, phase = [0.0] * n, 0.0
@@ -41,9 +58,9 @@ def tone(start_hz, end_hz, seconds, peak, harmonics=(1.0, 0.35, 0.12), decay=5.0
         freq = start_hz + (end_hz - start_hz) * p
         phase += 2.0 * math.pi * freq / SR
         env = math.exp(-decay * p)
-        voice = sum(weight * math.sin(k * phase) for k, weight in enumerate(harmonics, start=1))
+        voice = sum(weight * math.sin(k * phase) for k, weight in enumerate(harmonics, start=1)) / sum(harmonics)
         out[i] = voice * env * peak
-    return out
+    return de_click(out)
 
 
 def breath_pad(cycle_seconds=4.0, cycles=2, peak=0.32):
@@ -75,14 +92,18 @@ def arp(seconds, peak):
         for i in range(n):
             p = i / n
             phase += 2.0 * math.pi * hz / SR
-            seg[i] = (math.sin(phase) + 0.3 * math.sin(2 * phase)) * math.exp(-4.0 * p) * peak
+            seg[i] = (math.sin(phase) + 0.3 * math.sin(2 * phase)) / 1.3 * math.exp(-4.0 * p) * peak
+        ka = min(int(SR * 0.004), n)
+        for i in range(ka):
+            seg[i] *= 0.5 - 0.5 * math.cos(math.pi * i / max(1, ka))
         out.extend(seg)
-    return out
+    return de_click(out, attack_ms=0.0, release_ms=15.0)
 
 
 os.makedirs(OUT_DIR, exist_ok=True)
 write_wav("item_pick.wav", tone(440.0, 660.0, 0.16, 0.80))
-write_wav("item_sort.wav", tone(700.0, 392.0, 0.22, 0.85))
+write_wav("item_sort.wav", tone(700.0, 392.0, 0.22, 0.80))
 write_wav("round_start.wav", tone(330.0, 440.0, 0.45, 0.60, decay=3.0))
 write_wav("round_end.wav", arp(0.9, 0.55))
 write_wav("breath_pad.wav", breath_pad(cycle_seconds=BREATH_PERIOD_SECONDS, cycles=2))
+write_wav("star_chime.wav", tone(810.0, 810.0, 0.18, 0.65, decay=6.0))
