@@ -1,7 +1,18 @@
 # 交接文档 · 清空 · MR（原 Breath Planet）
 
-> 更新：2026-12-05 · 仓库：https://github.com/cpufreestyle/breath-planet
+> 更新：2026-12-08 · 仓库：https://github.com/cpufreestyle/breath-planet
 > 面向：换到 Windows 电脑后继续开发 / 现场真机测试的人
+
+## 最新交接（2026-12-08）：目录搬迁 + 音频杂音修复 + 模拟器虚拟机跑通（已提交 3aff98d，真机待验）
+
+- **仓库已同步**：`main...origin/main` 0/0，HEAD `3aff98d fix(audio)`。本轮含两次提交：`2d51f83` 目录搬迁（`app/` → `space-pro/`、`godot/` → `openxr/`，129 个纯重命名，`SortBoxLayout` 因内容更新记为删除+新增）、`a981db5` 远端复合图标修复已快进并入（本地 `icon_3d_layer_1.png` / `icon_3d_sdf_1.png` 与远端 MD5 一致）。`README.md`、`docs/*`、`build.sh`、`scripts/*` 的路径引用已全部同步。
+- **音频杂音修复（`3aff98d`）**：用户实测「声音有些杂音」。定位为三处：①短音效起音爆破——`item_pick` 首样本 0.095、`item_sort` 0.160 直接跳入，峰值顶到 0.996(0dB)；②`breath_pad` 每装一件就阶跃改速（1.0→0.909→0.833…），变速点出锯齿声；③回退链 `AudioBus` 用 44.1kHz 与空间素材 48kHz 不一致。修复：生成脚本 `scripts/gen_audio_assets.py` 加 raised-cosine 起音淡入(5ms)+收尾淡出(12ms)、谐波归一、琶音段间 4ms 淡化、峰值压到 0.44–0.57（-5～-7dB），并补上此前未纳入生成的 `star_chime.wav`；播放端 `setPadSpeed` 只登记目标速率，`updatePadSpeed(dt)` 每帧以 tau=0.8s 平滑跟随（`BreathApp.driveBreath` 每帧驱动），日志记 `BREATH_PAD speed=… ok=true smoothed`；`SAMPLE_RATE` 44100→48000。验证：模拟器自动回合 `SORT_END 32/32 elapsedSec=99`、无 FATAL。**听感杂音仍需真机复听，不要宣称已消除。**
+- **模拟器虚拟机跑通（`BreathPlanet_AVD`）**：`pico-cli emulator start` 走快照恢复必崩（`FATAL in validateRequiredHandle err 4300000000: performBindImageMemory`，ANGLE/Vulkan 外部内存绑定，与代码无关）。 workaround：备份 `~/.pico/avd/BreathPlanet_AVD.avd/config.ini` 后设 `fastboot.forceColdBoot=yes`，用 `pico-cli` 托管参数（`-gpu angle_indirect -sysdir ~/Library/PICO/sdk/6.3/emulator/system-images/system-images`，环境 `ANDROID_AVD_HOME=~/.pico/avd`、`ANDROID_SDK_HOME=~/.pico`、`ANDROID_SDK_ROOT=~/Library/PICO/sdk/6.3/emulator/system-images`）拉起，15s 进系统（`Boot completed in 15021 ms`）。注意：直调 emulator 时设 `ANDROID_SDK_ROOT` 到系统 Android SDK 会找不到 `kernel-ranchu`；`-sysdir` 多一层 `system-images/system-images` 会找不到 backing `vendor.img`。虚拟机要用 `tmux` 常驻（`tmux new-session -d -s picoemu`），后台 `&` 进程会随 exec 会话退出。设备 `emulator-5554`：Android 16，`Pico/swan/pico_spaceos_emulator_arm64:16/BQ2A.260122.002-BP2A.250705.008`。
+- **Pico Pro 候选包模拟器验证**：`space-pro/app/build/outputs/apk/debug/app-debug.apk`（45.3MB，SHA256 `095b2a6a9627740fb83693e980299521ce3cdd23e8e318ecd22a6b90accdc777`；含本轮音频修复，旧值 `b390a4d3…`/`bf98b7e1…` 已作废），`./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` BUILD SUCCESSFUL，**63/63 单测全绿**。`install -r` 成功，`HAND_TRACKING`/`SPATIAL_DATA` 均 granted。无参冷启动：`HUD_MOUNT attached`、`TEMPLATE_LEFTOVERS hidden=[Cube]`、`SHELL_APPLIED nodes=49 materials=38 hidden=11 alpha=0.28`、`BOX_LEFT_SHEETS culling=NONE meshes=23`、`SORT_BOXES model=open_top labels=4`、`BOX_LAYOUT overlaps=0`、`ANCHOR_APPLIED`；`interact.act` 点「开始」后 `poseAvailable=true phase=Sorting`；自动回合 `breath_auto_stage+breath_auto_round` → `SORT_END sorted=32/32 elapsedSec=112`（修复前包）/ `99`（修复后包）。完整日志 `logs/pico-emu-breath-20261208.log`（`.gitignore` 的 `logs/*.log`，不入库）。交付包 `device-test/BreathPlanet-MR-device.apk` 仍是旧包（SHA256 `d0dbae6b…`），真机验收通过前不要覆盖。
+- **模拟器卡顿（已定位，非 App 问题）**：guest 帧率 18～50 FPS 跳动（`SPACE_TICK` 每 300 帧换算），无 FATAL。主机侧 load average 26（M5/10 核），QEMU 约 400% CPU，`WindowServer`/`LoginItems` 同抢核，内存仅剩 ~179M 空闲。`com.pico.spatial.runtime` 占 guest 196% CPU，本 App 仅 31%。这是模拟器软件渲染的已知路径，**不代表真机 FPS**；不测时停掉 `tmux picoemu` 即可释放。
+- **Quest 3（`openxr/`，未动）**：上次已部署 `device-test/BreathPlanet-Quest3.apk`（`com.spatialfab.app.xr.quest` v1.1）并验证冷启动进 `FOCUSED`、`hands=true`。当前设备 `{{SERIAL_x5f0vskj}}` 在线但休眠未佩戴（`mWakefulness=Asleep`），无新帧日志。手部交互、透视和帧率仍未做佩戴验证。注意：Kotlin Spatial 包（`com.pico.spatial.*`）**装不上 Quest 3**，要用 `openxr/` 的 Godot 导出。
+- **开放 PR（3 个，均未合并）**：#5 nieao《上帝的冥想》v2（`MERGEABLE/CLEAN`，183 文件 +39625，`contributions/gods-meditation/` 纯新增，合即双作品仓库，无构建验证）；#4 `feat/mr-breath-and-stage`（`CONFLICTING/DIRTY`，37 文件，基于旧 `app/` 路径，与搬迁后的 `space-pro/` 不兼容，须 rebase 解冲突+重测，「让整理发生在真实房间」价值最高）；#3 同系列 0.6.11 草稿（与 #5 二选一）。#1/#2 已于 2026-12-04 MerGED。等用户拍板合哪个，合前先构建冒烟。
+- **仍未验证（真机必做）**：`DEVICE-CHECKLIST.md` 第 8/9 节——开口箱外观（看得到箱底）与中文标签、箱口正上方松手直接入箱、不穿墙、非箱口就地放下、MR 桌面 `table=tracked/fallback`、空间音频方位、透光透出真房间、坐姿舒适度与文字可读性、真机 FPS、手柄射线精度、音频杂音复听。模拟器自动回合只证明逻辑与计数闭环，不冒充手势验证。
 
 ## 最新交接：四箱改开口箱 + 松手直接入箱（已单测验证，模拟器环境阻塞，真机待验）
 
@@ -9,7 +20,7 @@
 - **修复**：`SortBoxLayout.kt` 改为 5 块板（底板 + 四面墙）拼出真正的开口箱，`SortBoxVisuals.kt`（新文件）生成共享网格/材质的箱体 + 箱前中文标签贴图；`SortScene.kt` 的 `updatePlacementPreview` 在手持物位于箱口正上方时，直接在箱口画暖金轮廓（不再只在原地画），`dropInto` 改两段动画（先对齐箱口上方，再落入箱底）；`BreathSpace.kt` 松手时若命中箱口直接调 `BreathApp.sortInto`，不需要二次捏合。瞄准射线、注视+捏合拾取、单手释放、暖金双环均未改动。
 - `SortBoxLayout.acceptsDrop` 改用**视觉中心**（而非 relic pivot）判定落点，并按箱口尺寸和底部高度区间判断，新增 5 条 `SortBoxLayoutTest`（视觉中心判定、过墙/过高/过低不算入箱、开口能接住居中落点、四箱与地板/相互间隙）全部覆盖。
 - 验证：`./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` → **BUILD SUCCESSFUL**，单测 **63/63 全绿**（含新增 5 个 `SortBoxLayoutTest`）。`compileDebugKotlin` 仅有 2 条历史遗留警告（`SortScene.kt:664` 的 `enabled` 已弃用 API、`SpatialAudioBus.kt:217` 恒真条件），均不在本次改动文件内，未处理。
-- 当前本地 Debug 候选包：`space-pro/app/build/outputs/apk/debug/app-debug.apk`（45.4MB），SHA256 `b390a4d3c3157c7291bb54d682a88759e071539bdf121ef50149d9329043203d`。
+- 当前本地 Debug 候选包：`space-pro/app/build/outputs/apk/debug/app-debug.apk`（45.3MB），SHA256 `095b2a6a9627740fb83693e980299521ce3cdd23e8e318ecd22a6b90accdc777`（含 2026-12-08 音频修复；旧值 `b390a4d3…` 已作废）。
 - **模拟器环境阻塞**：`pico-cli emulator start --avd BreathPlanet_AVD` 启动即崩溃退出，日志 `FATAL in validateRequiredHandle, err code: 4300000000: performBindImageMemory:memory`（本机 Vulkan/ANGLE 问题，与本次代码改动无关，此前已出现过同样崩溃）。按约定**未删除 AVD**，未能在模拟器上跑通装箱回归或截图。
 - **真机未验证**：`adb devices -l` 只检测到一台 `tcl_m7642`（普通手机），当前环境没有连上 PICO 设备，未能完成无参数冷启动、`BREATH_`/`SORT_BOXES`/`ITEM_SORTED` 日志抓取和真实注视捏合手感验证。
 - OpenXR/PICO4/Quest3 对照实现（`openxr/`）完全独立，未受影响：`Godot --headless --path openxr --script res://tests/sorting_room_smoke.gd` → `OPENXR_SMOKE checks=15 failures=0`。
@@ -21,7 +32,7 @@
 - `SpatialAudioBus` 用 48 kHz 单声道 file 源在目标遗物视觉中心发出提示音。周期跟随 `BreathMetronome`；注视命中即停声并亮暖金双环，装箱后切到下一件。拾取仍靠注视后捏合，用拿起物品的同一只手松开放置，无可见瞄准射线。
 - 拿起时，淡金轮廓与松手落点共用表面判定；`SortScene.updateCarry` 仍按包围盒夹紧桌面高度。模拟器记录 `BOX_LEFT_SHEETS culling=NONE meshes=23`；双面实际观感待真机确认。
 - **白块修复**：`room.glb` 场景根节点里混了一个 Blender 默认立方体 `Cube`（2×2×2 米、无贴图灰色材质，不在 `room` 子树内，与壳体透光/碰撞体无关），`SortScene.attachRoom` 新增 `TemplateLeftovers` 名单在挂载模型前隐藏它；模拟器截图确认白块消失。顺带把地板（`Material_0`）、里屋地面（`Material_4`）从不透明组改成半透明组，使「透过墙看到真实房间」时地板也透光，不被整块灰板挡住；地毯等小摆件仍保持不透明。
-- 当前本地 Debug 候选包：`space-pro/app/build/outputs/apk/debug/app-debug.apk`（47,330,660 字节），SHA256 `b431c707996b917ec70aadf9d707e3455a103cb57faaee438a9f1762723ee64b`。`testDebugUnitTest` 60/60 全绿，`assembleDebug` 成功。PICO 模拟器恢复快照时出现 Vulkan 错误并退出，当前候选包未重跑模拟器验证。
+- 当前本地 Debug 候选包：`space-pro/app/build/outputs/apk/debug/app-debug.apk`（47,330,660 字节），SHA256 `b431c707996b917ec70aadf9d707e3455a103cb57faaee438a9f1762723ee64b`（白块修复包，已被上方最新候选包取代）。`testDebugUnitTest` 60/60 全绿，`assembleDebug` 成功。PICO 模拟器恢复快照时出现 Vulkan 错误并退出，当前候选包未重跑模拟器验证。
 - 上一版候选包（SHA256 前缀 `7b5f1cff`）在 PICO Emulator 6.3.0 验证了无参数冷启动、`table=fallback` 和白块消失。原房间自动回合 `SORT_END sorted=32/32 elapsedSec=98`；MR 首件以虚拟注视和确认验证，命中后一整拍内不再提示，装箱后切到下一件，前后两件的 `MR_CUE xyz` 均与各自的 `MR_TARGET_POSITION emitter` 一致。FPS 工具判定模拟器不适用，未取样。
 - **未覆盖 `device-test/BreathPlanet-MR-device.apk`**：它仍是下文的旧基线包，不含本批功能。真机复验请安装上述候选包，按 [验收清单](DEVICE-CHECKLIST.md#8-mr-寻物候选包) 确认真实桌面、双耳方向感、捏合松手放置和渲染效果后，再覆盖交付包并同步两份文档中的交付包 SHA256。
 
