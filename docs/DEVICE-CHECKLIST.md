@@ -246,3 +246,23 @@ adb -s "$serial" logcat -v threadtime -s BREATH_:I
 - [ ] **瞄准射线/双环/单手释放未变**：全程不出现可见瞄准射线；命中/装箱仍是暖金双环反馈；仍用拾取时的同一只手完成放置。
 
 模拟器因本机 Vulkan/ANGLE 崩溃无法验证，本节全部 5 项均**待真机首验**。
+
+## 10. PR 合并与真机前置（2026-12-08）
+
+### 协作者权限实测
+
+- `hhh124hhhh`、`nieao` 在 `cpufreestyle/breath-planet` 都是 **Collaborator（push+triage+pull，非 admin/maintain）**，`cpufreestyle` 是仓主（admin）。
+- `main` **没有分支保护**（`Branch not protected` 404），没有必需评审/状态检查。
+- 结论：**协作者可以直接点合并任何 PR**（包括 #5 v2、#3 草稿），GitHub 不区分谁提的 PR；没有审批闸门。一个协作者就能把 #5 合进 `main`（183 文件纯新增到 `contributions/gods-mitation/`），仓主回滚要 revert。
+
+### 合并顺序与互斥
+
+- **#5（v2，MERGEABLE/CLEAN）与 #3（0.6.11，Draft）互斥**：同一作品两个版本，**只合 #5**，#3 合入后关闭（重复版本，不必双合）。
+- **#5 与 #4 不互斥（技术上）**：#5 只新增 `contributions/`，#4 改的是主线代码，路径结构无关。但 #4 的 rebase 工作量不变——仍须按 `app/`→`space-pro/` 映射解冲突。
+- **#4 不要由管理员代解冲突**（2 提交 `a9fdefb`+`89750de`，37 文件，主线核心文件）：解冲突 = 本仓库盖章承担未验证代码（PR body 的 test plan 全未勾，单测命令还是旧路径 `cd app`）。须原作者在分支上 rebase 自测通过后再请合并。
+
+### 真机前置
+
+- [ ] 确认 #5 是否合入（仓主拍板）；合则合后跑 `space-pro` 单测冒烟确认主线无损。
+- [ ] #4 等原作者 rebase 到 `space-pro/` 并自测（BreathRitual/MrPlacement/SceneCodes/SpatialInteraction 五个新测试类）。
+- [ ] OrbitX 无线 ADB：Pico 设备开无线调试后 `adb connect <ip>:5555`，序列号以 `adb devices -l` 为准（不要再用 `kill-server`）。
