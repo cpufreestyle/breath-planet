@@ -28,10 +28,18 @@ import com.pico.spatial.core.ecs.resource.UnlitMaterial
  */
 class RoomShell {
 
-    /** 墙 / 天花板透明度：0 = 完全不透明，1 = 完全透明。 */
+    /** 墙 / 天花板不透明度：0 = 完全透明（墙消失），1 = 完全不透明。 */
     @Volatile
     var alpha: Float = DEFAULT_ALPHA
         private set
+
+    /** 开局/广播设定的基准不透明度，进度消散与结尾淡出都以它为起点。 */
+    @Volatile
+    private var anchorAlpha: Float = DEFAULT_ALPHA
+
+    /** 结尾淡出期间锁定透明度，避免呼吸节拍把已淡出的墙抬回来。 */
+    @Volatile
+    private var endingFading: Boolean = false
 
     private val transparentMaterials = ArrayList<Material>()
     private val hiddenEntities = ArrayList<Entity>()
@@ -40,11 +48,13 @@ class RoomShell {
      * 扫一遍房间树并处理壳体节点。
      *
      * @param root 房间模型根实体（通常是 [SortScene] 里挂 GLB 的那个 holder）
-     * @param alpha 壳体透明度 0..1
+     * @param alpha 壳体不透明度 0..1
      * @return 被处理的节点数（GLB 结构变了会变少，日志里能看出来）
      */
     fun apply(root: Entity, alpha: Float): Int {
-        this.alpha = clamp(alpha)
+        this.anchorAlpha = clamp(alpha)
+        this.alpha = progressAlpha(this.anchorAlpha, 0f)
+        this.endingFading = false
         transparentMaterials.clear()
         hiddenEntities.clear()
 
@@ -83,24 +93,46 @@ class RoomShell {
      * 写下来的是呼吸起伏的基准，节拍每帧在它上下浮动，不会把基准冲掉。
      */
     fun setAlpha(value: Float) {
-        alpha = clamp(value)
+        anchorAlpha = clamp(value)
+        alpha = anchorAlpha
+        endingFading = false
         for (m in transparentMaterials) applyTransparent(m)
         EventLog.shellAlpha(alpha)
     }
 
     /**
+     * 随装箱进度渐进消散：越往后旧墙越淡，真实客厅一点点显影出来。
+     * 不刷日志，保持平滑。
+     */
+    fun applyProgress(progress: Float) {
+        endingFading = false
+        alpha = progressAlpha(anchorAlpha, progress)
+        for (m in transparentMaterials) setOpacity(m, alpha)
+    }
+
+    /** 结尾平滑消散到 0（factor: 1 → 0），让旧屋真正退场。 */
+    fun fadeOut(factor: Float) {
+        endingFading = true
+        val target = clamp(progressAlpha(anchorAlpha, 1f) * factor.coerceIn(0f, 1f))
+        alpha = target
+        for (m in transparentMaterials) setOpacity(m, target)
+    }
+
+    /**
      * 呼吸节拍用：在 [alpha] 基准上加一个小偏移，不改基准、不打日志。
-     * 呼气落点传 0，墙回到广播设定的透明度。
+     * 呼气落点传 0，墙回到当前基准透明度。
      */
     fun pulseAroundBase(delta: Float) {
-        if (transparentMaterials.isEmpty()) return
+        if (endingFading || transparentMaterials.isEmpty()) return
         val v = clamp(alpha + delta)
         for (m in transparentMaterials) setOpacity(m, v)
     }
 
     /** 恢复不透明（真机上做 A/B 对照用）。 */
     fun restore() {
+        anchorAlpha = 1f
         alpha = 1f
+        endingFading = false
         for (m in transparentMaterials) {
             setOpacity(m, 1f)
             setBlending(m, BlendingMode.OPAQUE)
@@ -160,6 +192,21 @@ class RoomShell {
          * 你家的真房间。0.2~0.35 是可用区间，真机上用广播实时微调，见 [RemoteCommands]。
          */
         const val DEFAULT_ALPHA = 0.28f
+
+        /** 装箱末尾（未进结尾淡出前）的残影不透明度，仍隐约可见轮廓。 */
+        const val END_ALPHA = 0.06f
+
+        /**
+         * 随整理进度计算壳体不透明度：开局略实（保留旧屋包围感），随装箱平滑淡向 [END_ALPHA]。
+         */
+        fun progressAlpha(baseAlpha: Float, progress: Float): Float {
+            val b = clamp(baseAlpha)
+            if (b <= 0.001f) return 0f
+            val start = (b * 1.35f).coerceAtMost(0.45f).coerceAtLeast(b)
+            val end = minOf(b, END_ALPHA)
+            val p = progress.coerceIn(0f, 1f)
+            return clamp(start + (end - start) * p)
+        }
 
         /** 透明度钳制到 0..1。 */
         fun clamp(v: Float): Float = v.coerceIn(0f, 1f)

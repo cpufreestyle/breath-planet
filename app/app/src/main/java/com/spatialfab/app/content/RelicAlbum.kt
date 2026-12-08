@@ -59,7 +59,7 @@ fun RelicAlbum() {
     ) {
         Text("遗物手账", color = Gold, fontSize = 32.sp, textAlign = TextAlign.Center)
         Spacer(Modifier.height(4.dp))
-        Text("周秀兰 · 1943—2026　一间屋子的四十七年", color = Dim, fontSize = 16.sp)
+        Text("周秀兰（1943—2026）· 他替她守到最后的旧房间", color = Dim, fontSize = 16.sp)
         Spacer(Modifier.height(12.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

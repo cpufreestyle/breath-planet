@@ -42,6 +42,11 @@ class AudioBus {
         play(buildTone(startHz = 523f, endHz = 1047f, seconds = 0.60f, peak = 0.7f))
     }
 
+    /** 记忆提示（平面兜底）：低回的短音，不抢拾取音。 */
+    fun playMemory() {
+        play(buildTone(startHz = 262f, endHz = 330f, seconds = 0.9f, peak = 0.18f))
+    }
+
     private fun play(pcm: ShortArray) {
         if (muted) return
         stopNow()

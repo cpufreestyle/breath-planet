@@ -59,17 +59,29 @@ fun quickActionCard(
 /** 情境卡沿 target→viewer 水平方向的偏移，需大于最大遗物半径 0.20 的一半以上。 */
 const val QUICK_CARD_OFFSET = 0.16f
 
-/** 情境卡相对目标的向上偏移，高于箱标签（0.20）避免重叠。 */
+/** 情境卡相对目标的向上偏移。 */
 const val QUICK_CARD_UP = 0.30f
 
-/** 箱标签挂在箱心上方的高度。 */
-const val BOX_TAG_LIFT = 0.20f
+/** 贴地箱（设计位形 / 地板落位）的标签抬升：标签悬到胸高，俯视约 -20°，不再逼用户反复低头 35°+。 */
+const val BOX_TAG_LIFT_FLOOR = 0.75f
+
+/** 桌面落位的标签抬升：箱子已在桌面高度，低挂即可，不遮视线。 */
+const val BOX_TAG_LIFT_TABLE = 0.35f
+
+/** 箱心高度低于此值视为贴地箱，用 [BOX_TAG_LIFT_FLOOR]。 */
+const val BOX_FLOOR_THRESHOLD = 0.6f
+
+/** 按箱心高度选标签抬升：贴地抬高，桌面低挂。 */
+fun boxTagLift(centerY: Float): Float =
+    if (centerY < BOX_FLOOR_THRESHOLD) BOX_TAG_LIFT_FLOOR else BOX_TAG_LIFT_TABLE
 
 /** 手持遗物标签挂在锚点上方的距离。 */
 const val CARRY_TAG_LIFT = 0.24f
 
-/** 固定世界坐标的 session dock：左下手边，不随头动，不挡中央桌面。 */
-val DOCK_POSITION = Triple(-0.72f, 0.72f, -1.35f)
+/** 固定世界坐标的 session dock：左下手边，不随头动，不挡中央桌面。
+ *  高度 1.0m：站立眼高 1.6m 俯视约 -21°，在 Meta 建议的 10–20° 舒适带边缘；
+ *  旧值 0.72m 俯视约 -30°，长时间使用颈部负担明显。 */
+val DOCK_POSITION = Triple(-0.72f, 1.0f, -1.35f)
 
 /**
  * 情境卡落在目标上方，并沿 target→viewer 的水平单位向量朝玩家让出安全偏移，

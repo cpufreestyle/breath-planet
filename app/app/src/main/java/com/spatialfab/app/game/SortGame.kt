@@ -39,7 +39,7 @@ data class SortState(
     val isFinished: Boolean get() = phase == Phase.Ended
 
     companion object {
-        /** 场景实际能挂上的遗物数（29 件 GLB 遗物 + 3 颗水晶），失配时以 [total] 为准。 */
+        /** 场景实际能挂上的遗物数（29 件房间遗物 + 3 件独立 V2Fun 遗物），失配时以 [total] 为准。 */
         const val TOTAL_RELICS = 32
     }
 }

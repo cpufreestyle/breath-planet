@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -42,6 +43,7 @@ import com.spatialfab.app.game.QuickActionCard
 import com.spatialfab.app.game.SceneCodes
 import com.spatialfab.app.game.SortState
 import com.spatialfab.app.game.TargetVisualState
+import com.spatialfab.app.game.endingRemark
 
 // 「旧房间 × 遗物档案仪」：石墨玻璃打底 + 钛灰细边 + 切削角；冰蓝只做交互强调，
 // 不大面积铺色。纹理（扫描线/内高光）压在 3% 透明度量级，不影响可读性。
@@ -95,15 +97,17 @@ private fun Modifier.instrumentGlass(cut: Dp = 10.dp, borderColor: Color = Titan
         }
         .border(1.dp, borderColor, chamfer(cut))
 
-/** 等宽 metadata 小字：eyebrow / 状态刻度 / 计数都用它。 */
+/** 等宽 metadata 小字：eyebrow / 状态刻度 / 计数都用它。
+ *  12sp + Medium：VR 屏像素密度低，10sp 细字重会闪烁，低于 Meta 可读性底线。 */
 @Composable
 private fun MetaText(text: String, color: Color = Dim, modifier: Modifier = Modifier) {
     Text(
         text,
         color = color,
-        fontSize = 10.sp,
+        fontSize = 12.sp,
         fontFamily = FontFamily.Monospace,
-        letterSpacing = 0.16.em,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.12.em,
         modifier = modifier,
     )
 }
@@ -194,6 +198,8 @@ fun BreathGameScreen(
     showWindowActions: Boolean = true,
     /** 调试区里的 1/2/3 场景码：演示验收用；模拟器窗口隐藏以减少调试感。 */
     showDebugSceneCodes: Boolean = true,
+    /** 歧义遗物拿起/放入时的一行情境反应；非空时临时替换状态行。 */
+    reaction: String = "",
 ) {
     Column(
         modifier = modifier
@@ -210,12 +216,17 @@ fun BreathGameScreen(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     when {
+                        reaction.isNotEmpty() -> reaction
                         ritualActive && ritualCue.isNotEmpty() -> "跟随呼吸 · $ritualCue"
                         state.phase == Phase.Idle -> "看向遗物，捏合拿起"
                         state.phase == Phase.Sorting -> "已安放 ${state.sortedCount} / ${state.total}"
-                        else -> "这间屋子已经清空"
+                        else -> endingRemark(state.boxCounts)
                     },
-                    color = if (ritualActive) IceBlue else Dim,
+                    color = when {
+                        reaction.isNotEmpty() -> Color(0xFFFFD27F)
+                        ritualActive -> IceBlue
+                        else -> Dim
+                    },
                     fontSize = 13.sp,
                 )
             }
@@ -403,19 +414,24 @@ fun SpatialBoxTag(label: String, count: Int, color: Color, state: TargetVisualSt
     }
 }
 
-/** 手持遗物标签：HOLDING metadata + 名称，拿起即选中态（冰蓝细边）。 */
+/** 手持遗物标签：HOLDING metadata + 名称 + 正在播放的记忆字幕。 */
 @Composable
-fun SpatialCarryTag(name: String) {
+fun SpatialCarryTag(name: String, subtitle: String = "") {
     Column(
         modifier = Modifier
+            .widthIn(max = 360.dp)
             .clip(chamfer(6.dp))
             .background(Brush.verticalGradient(listOf(GlassTop, GlassBottom)))
-            .border(1.dp, IceBlue, chamfer(6.dp))
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .border(1.dp, Color(0x88FFD27F), chamfer(6.dp))
+            .padding(horizontal = 14.dp, vertical = 9.dp),
     ) {
-        MetaText("HOLDING")
+        MetaText("HOLDING // MEMORY", color = Color(0xFFFFD27F))
         Spacer(Modifier.height(2.dp))
         Text(name, color = Ink, fontSize = 16.sp)
+        if (subtitle.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, color = Dim, fontSize = 12.sp, lineHeight = 16.sp)
+        }
     }
 }
 

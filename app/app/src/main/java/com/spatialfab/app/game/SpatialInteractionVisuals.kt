@@ -10,9 +10,11 @@ import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
 
-private fun glowMaterial(alpha: Float): UnlitMaterial =
+import kotlin.math.sin
+
+private fun glowMaterial(alpha: Float, rgb: Triple<Float, Float, Float> = Triple(0.56f, 0.84f, 1f)): UnlitMaterial =
     UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
-        setBaseColor(Color4(0.56f, 0.84f, 1f, alpha))
+        setBaseColor(Color4(rgb.first, rgb.second, rgb.third, alpha))
         setOpacity(alpha)
         setDepthTest(true)
         setDepthWrite(false)
@@ -44,20 +46,21 @@ class PointerVisuals(private val root: Entity) {
         endpoint = Entity().apply {
             setName("RayEndpoint")
             components.set(TransformComponent())
-            components.set(ModelComponent(mesh, glowMaterial(0.9f)))
+            components.set(ModelComponent(mesh, glowMaterial(0.92f, Triple(0.75f, 0.92f, 1f))))
             enabled = false
             root.addChild(this)
         }
     }
 
     /** 沿射线铺点；[hitDistance] 为命中距离，null 时只画到空闲长度。 */
-    fun show(ray: AimRay, hitDistance: Float?) {
+    fun show(ray: AimRay, hitDistance: Float?, timeSec: Float = 0f) {
         ensure()
         val length = (hitDistance ?: IDLE_LENGTH).coerceIn(MIN_LENGTH, MAX_LENGTH)
         val step = length / (DOT_COUNT + 1)
         for (i in dots.indices) {
             val d = step * (i + 1)
-            val scale = DOT_SIZE * (1f - 0.4f * i / DOT_COUNT)
+            val ripple = 1f + 0.16f * sin((timeSec * 4.5f - i * 0.45f).toDouble()).toFloat()
+            val scale = DOT_SIZE * (1f - 0.35f * i / DOT_COUNT) * ripple
             dots[i]?.apply {
                 enabled = true
                 components.get<TransformComponent>()?.apply {
@@ -73,13 +76,14 @@ class PointerVisuals(private val root: Entity) {
         endpoint?.apply {
             enabled = hitDistance != null
             if (hitDistance != null) {
+                val endPulse = ENDPOINT_SIZE * (1f + 0.12f * sin((timeSec * 6f).toDouble()).toFloat())
                 components.get<TransformComponent>()?.apply {
                     position = Vector3(
                         ray.position.x + ray.direction.x * length,
                         ray.position.y + ray.direction.y * length,
                         ray.position.z + ray.direction.z * length,
                     )
-                    scaleVector = Vector3(ENDPOINT_SIZE, ENDPOINT_SIZE, ENDPOINT_SIZE)
+                    scaleVector = Vector3(endPulse, endPulse, endPulse)
                 }
             }
         }
@@ -93,7 +97,7 @@ class PointerVisuals(private val root: Entity) {
     companion object {
         private const val DOT_COUNT = 12
         private const val DOT_SIZE = 0.006f
-        private const val ENDPOINT_SIZE = 0.014f
+        private const val ENDPOINT_SIZE = 0.017f
         private const val IDLE_LENGTH = 2.2f
         private const val MIN_LENGTH = 0.25f
         private const val MAX_LENGTH = 3.2f
@@ -101,8 +105,8 @@ class PointerVisuals(private val root: Entity) {
 }
 
 /**
- * hover / 指向高亮壳：套在目标外的一层低透明冰蓝球壳。
- * POINTING 一层淡壳，SELECTED 更亮一档；各一个实体，只切换 enabled 与变换。
+ * hover / 指向高亮光晕：
+ * POINTING 为克制冰蓝微脉动；SELECTED（手持记忆）转为暖琥珀金轻晕，视觉上区分瞄准与怀旧持物。
  */
 class HoverHighlight(private val root: Entity) {
     private var pointingShell: Entity? = null
@@ -113,19 +117,19 @@ class HoverHighlight(private val root: Entity) {
         val s = selectedShell
         if (p != null && s != null) return p to s
         val mesh = MeshResource.createSphere(1f)
-        fun shell(name: String, alpha: Float) = Entity().apply {
+        fun shell(name: String, alpha: Float, rgb: Triple<Float, Float, Float>) = Entity().apply {
             setName(name)
             components.set(TransformComponent())
-            components.set(ModelComponent(mesh, glowMaterial(alpha)))
+            components.set(ModelComponent(mesh, glowMaterial(alpha, rgb)))
             enabled = false
             root.addChild(this)
         }
-        pointingShell = shell("HoverShellPointing", 0.16f)
-        selectedShell = shell("HoverShellSelected", 0.32f)
+        pointingShell = shell("HoverShellPointing", 0.14f, Triple(0.56f, 0.84f, 1f))
+        selectedShell = shell("HoverShellSelected", 0.20f, Triple(1f, 0.78f, 0.40f))
         return pointingShell!! to selectedShell!!
     }
 
-    fun show(center: Vector3, radius: Float, state: TargetVisualState) {
+    fun show(center: Vector3, radius: Float, state: TargetVisualState, timeSec: Float = 0f) {
         val (pointing, selected) = ensure()
         val active = when (state) {
             TargetVisualState.POINTING -> pointing
@@ -136,11 +140,12 @@ class HoverHighlight(private val root: Entity) {
             }
         }
         (if (active === pointing) selected else pointing).enabled = false
+        val pulse = radius * (1f + 0.06f * sin((timeSec * 3.8f).toDouble()).toFloat())
         active.apply {
             enabled = true
             components.get<TransformComponent>()?.apply {
                 position = center
-                scaleVector = Vector3(radius, radius, radius)
+                scaleVector = Vector3(pulse, pulse, pulse)
             }
         }
     }

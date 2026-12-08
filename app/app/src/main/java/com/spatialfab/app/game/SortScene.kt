@@ -22,13 +22,31 @@ import com.pico.spatial.core.ecs.simulation.CollisionGroup
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.min
+import kotlin.math.sin
 
 const val ROOM_MODEL_PATH = "models/room.glb"
 val ROOM_POSITION = Vector3(0f, 0f, 0f)
 const val ROOM_SCALE = 1f
 
-/** V2Fun 生成的三颗水晶，作为可拾取遗物放进房间（任务书：生成资产须参与玩法）。 */
-val CRYSTAL_MODEL_PATHS = listOf("models/crystal_0.glb", "models/crystal_1.glb", "models/crystal_2.glb")
+/** V2Fun 生成的 9 件遗物，替换 room.glb 里同名 item:* 的程序化低模（几何与贴图已减面并预对齐）。 */
+val V2FUN_REPLACE_PATHS: Map<String, String> = mapOf(
+    "radio" to "models/v2fun/radio.glb",
+    "shoes-his" to "models/v2fun/shoes-his.glb",
+    "wall-clock" to "models/v2fun/wall-clock.glb",
+    "glasses-read" to "models/v2fun/glasses-read.glb",
+    "mug-award" to "models/v2fun/mug-award.glb",
+    "lamp-oil" to "models/v2fun/lamp-oil.glb",
+    "suitcase" to "models/v2fun/suitcase.glb",
+    "medal" to "models/v2fun/medal.glb",
+    "shirt-his" to "models/v2fun/shirt-his.glb",
+)
+
+/** V2Fun 生成的另外 3 件独立遗物，替代原本的水晶占位，补齐 32 件可拾取清单。 */
+val EXTRA_RELIC_PATHS = listOf(
+    "models/v2fun/key-brass.glb",
+    "models/v2fun/watch-his.glb",
+    "models/v2fun/thimble.glb",
+)
 
 /**
  * 分类箱：敞口木箱蹲在桌前，射线瞄桌子上的遗物时不会挡在中间。
@@ -90,19 +108,19 @@ private val RELIC_DEFS = listOf(
     RelicDef("note-unfinished", "未寄出的信", 0.06f, move = Vector3(-0.45f, 0.08f, -0.78f)),
 )
 
-private val CRYSTAL_DEFS = listOf(
-    Triple("水晶摆件 · 一", Vector3(-0.15f, 0.17f, -0.82f), 0.12f),
-    Triple("水晶摆件 · 二", Vector3(0.15f, 0.17f, -0.88f), 0.12f),
-    Triple("水晶摆件 · 三", Vector3(0.45f, 0.17f, -0.80f), 0.12f),
+private val EXTRA_RELIC_DEFS = listOf(
+    Triple("黄铜钥匙", Vector3(-0.15f, 0.015f, -0.82f), 0.09f),
+    Triple("停住的手表", Vector3(0.15f, 0.015f, -0.88f), 0.11f),
+    Triple("顶针", Vector3(0.45f, 0.015f, -0.80f), 0.08f),
 )
 
 /**
- * 遗物名录（29 件 GLB 遗物 + 3 颗水晶 = 32），顺序即 [SortState.sortedSet] 的下标。
+ * 遗物名录（29 件房间遗物 + 3 件独立 V2Fun 遗物 = 32），顺序即 [SortState.sortedSet] 的下标。
  * 提到顶层是为了让「遗物手账」体积窗在没有 Stage / scene 时也能列出全部遗物——
  * 每个 WindowContainer 是独立 Activity，不能假设另一个容器的场景对象存在。
  */
 val RELIC_NAMES: List<String> =
-    (RELIC_DEFS.map { it.display } + CRYSTAL_DEFS.map { it.first }).also {
+    (RELIC_DEFS.map { it.display } + EXTRA_RELIC_DEFS.map { it.first }).also {
         check(it.size == SortState.TOTAL_RELICS) { "遗物名录与 TOTAL_RELICS 不一致" }
     }
 
@@ -138,7 +156,7 @@ private class DropAnim(
 class SortScene {
     val root: Entity = Entity().apply { setName("SortRoot") }
 
-    private val relics = arrayOfNulls<Relic>(RELIC_DEFS.size + CRYSTAL_DEFS.size)
+    private val relics = arrayOfNulls<Relic>(RELIC_DEFS.size + EXTRA_RELIC_DEFS.size)
     private val colliderToRelic = HashMap<Entity, Int>()
     private val boxEntities = mutableListOf<Entity>()
     private val boxCenters = BOX_CENTERS.toMutableList()
@@ -172,12 +190,23 @@ class SortScene {
     // 装箱进度 0..1。呼吸节拍在这条基线上起伏，不另写一套亮度。
     private var progressRatio = 0f
 
+    /**
+     * 房间情绪 -1..1（歧义遗物的去向决定，见 [moodLevel]）。
+     * 正：捐得多，环境光更亮、远灯留得更久；负：丢得多，屋子暗得更快。
+     */
+    private var mood = 0f
+
+    /** 由 [BreathApp] 在每次装箱后更新；重玩在 [reset] 里归零。 */
+    fun setMood(level: Float) {
+        mood = level.coerceIn(-1f, 1f)
+    }
+
     fun relicCount(): Int = relics.count { it != null }
 
     fun relicName(index: Int): String =
         when {
             index < RELIC_DEFS.size -> RELIC_DEFS[index].display
-            index - RELIC_DEFS.size < CRYSTAL_DEFS.size -> CRYSTAL_DEFS[index - RELIC_DEFS.size].first
+            index - RELIC_DEFS.size < EXTRA_RELIC_DEFS.size -> EXTRA_RELIC_DEFS[index - RELIC_DEFS.size].first
             else -> "?"
         }
 
@@ -228,7 +257,7 @@ class SortScene {
 
     fun relicRadius(index: Int): Float =
         if (index in RELIC_DEFS.indices) RELIC_DEFS[index].radius
-        else CRYSTAL_DEFS.getOrNull(index - RELIC_DEFS.size)?.third ?: 0.1f
+        else EXTRA_RELIC_DEFS.getOrNull(index - RELIC_DEFS.size)?.third ?: 0.1f
 
     /**
      * 共享射线查询：每帧 hover 与 confirm 拾取走同一条 rayCast 链路，
@@ -249,7 +278,7 @@ class SortScene {
 
     fun boxTagPosition(index: Int): Vector3 {
         val center = boxCenters.getOrNull(index) ?: BOX_CENTERS[0]
-        return Vector3(center.x, center.y + BOX_TAG_LIFT, center.z)
+        return Vector3(center.x, center.y + boxTagLift(center.y), center.z)
     }
 
     /**
@@ -291,7 +320,11 @@ class SortScene {
      *
      * @param shellAlpha 墙 / 天花板透明度 0..1（1 = 不透明）
      */
-    fun attachRoom(model: Entity, shellAlpha: Float = RoomShell.DEFAULT_ALPHA) {
+    fun attachRoom(
+        model: Entity,
+        shellAlpha: Float = RoomShell.DEFAULT_ALPHA,
+        v2funReplacements: Map<String, Entity> = emptyMap(),
+    ) {
         val holder = Entity().apply {
             setName("Model_room")
             components.set(
@@ -324,7 +357,7 @@ class SortScene {
             if (i == 0) lampFar = lamp else lampNear = lamp
         }
 
-        attachRelics(holder)
+        attachRelics(holder, v2funReplacements)
         spawnBoxes()
         // 壳体透光：墙 / 天花板改半透明，真房间从墙后透进来（"嵌在现实里的房间"）
         shell.apply(holder, shellAlpha)
@@ -438,8 +471,9 @@ class SortScene {
             DirectionalLightComponent(Color4(1f, 1f, 1f, 1f), 1.5f * lightBoost * (1f - 0.35f * ratio)),
         )
 
-        // 远处灯：前 16 件线性降到熄灭
-        val farFactor = if (ratio < 0.5f) 1f - ratio / 0.5f else 0f
+        // 远处灯：前 16 件线性降到熄灭；捐赠多的话留一点余温（mood 托底）
+        val farBase = if (ratio < 0.5f) 1f - ratio / 0.5f else 0f
+        val farFactor = farBase.coerceAtLeast(if (mood > 0f) mood * 0.12f else 0f)
         lampFar?.apply {
             enabled = farFactor > 0.02f
             components.set(
@@ -447,18 +481,23 @@ class SortScene {
             )
         }
 
-        // 近处灯：撑到 75% 才开始衰减，保证中段还看得清手里那件
+        // 近处灯：撑到 75% 才开始衰减，保证中段还看得清手里那件；色温从午后暖白渐移向黄昏琥珀
         val nearFactor = if (ratio < 0.75f) 1f else 1f - (ratio - 0.75f) / 0.25f * 0.65f
+        val nearG = 0.88f - 0.18f * ratio
+        val nearB = 0.72f - 0.30f * ratio
         lampNear?.apply {
             components.set(
-                PointLightComponent(Color4(1f, 0.88f, 0.72f, 1f), 120f * lightBoost * nearFactor, 14f),
+                PointLightComponent(Color4(1f, nearG, nearB, 1f), 120f * lightBoost * nearFactor, 14f),
             )
         }
+
+        // MR 墙体随整理进度渐进消散：装走一件旧物，真实客厅多透进来一分
+        shell.applyProgress(ratio)
     }
 
-    /** 进度压暗之后的环境光，呼吸起伏和调光广播都乘在它上面。 */
+    /** 进度压暗之后的环境光，呼吸起伏和调光广播都乘在它上面。情绪（mood）直接叠在基线上。 */
     private fun envBaseline(): Float =
-        envScaleHome * lightBoost * (1f - 0.48f * progressRatio)
+        (envScaleHome * lightBoost * (1f - 0.48f * progressRatio + 0.18f * mood)).coerceAtLeast(0.15f)
 
     /**
      * 呼吸节拍的一帧。只动环境光和墙透明度，不改灯的熄灭进度，也不碰整理状态。
@@ -490,7 +529,7 @@ class SortScene {
             Vector3(0.045f * flame, 0.055f * flame, 0.045f * flame)
     }
 
-    private fun attachRelics(roomHolder: Entity) {
+    private fun attachRelics(roomHolder: Entity, v2funReplacements: Map<String, Entity>) {
         RELIC_DEFS.forEachIndexed { i, def ->
             val entity = findNamed(roomHolder, "item:${def.name}")
             if (entity == null) {
@@ -501,6 +540,15 @@ class SortScene {
             if (tc == null) {
                 EventLog.itemMissing(def.name)
                 return@forEachIndexed
+            }
+            // 用 V2Fun 减面模型替换 room.glb 里的程序化低模子网格（保留原节点锚点与坐标）
+            v2funReplacements[def.name]?.let { replacement ->
+                for (child in entity.getChildren()) {
+                    child.enabled = false
+                }
+                replacement.setName("V2Fun_${def.name}")
+                entity.addChild(replacement)
+                EventLog.modelMaterials("v2fun_${def.name}", materialCount(replacement))
             }
             // 柜子里够不着的三件搬到面前地毯上；convertPositionFrom 负责父链换算
             def.move?.let { target ->
@@ -532,21 +580,20 @@ class SortScene {
         }
     }
 
-    /** 水晶是独立 GLB：载入后挂到 root 下指定位置，当作遗物参与玩法。 */
-    fun attachCrystal(model: Entity, slot: Int) {
+    /** 独立 V2Fun 遗物（钥匙/手表/顶针）：载入后挂到 root 下指定位置，当作遗物参与玩法。 */
+    fun attachExtraRelic(model: Entity, slot: Int) {
         val index = RELIC_DEFS.size + slot
         if (index >= relics.size || relics[index] != null) {
             model.destroy(true)
             return
         }
-        val (display, at, radius) = CRYSTAL_DEFS[slot]
-        model.setName("Crystal_$slot")
+        val (display, at, radius) = EXTRA_RELIC_DEFS[slot]
+        model.setName("ExtraRelic_$slot")
         model.components.get<TransformComponent>()?.apply {
             position = at
             scaleVector = Vector3(1f, 1f, 1f)
         }
-        // 初次拾取 model 与 proxy 都能命中（模拟器上 proxy-only 反而打不中新挂的
-        // 独立 GLB）；拿起后两者都不可用——proxy 禁用、model 碰撞在 onCarried 里移除
+        // 初次拾取 model 与 proxy 都能命中；拿起后两者都不可用——proxy 禁用、model 碰撞在 onCarried 里移除
         val modelCollision = CollisionComponent(
             listOf(ShapeResource.createStaticMesh(MeshResource.createSphere(radius))),
             PhysicsMaterialResource(),
@@ -555,7 +602,7 @@ class SortScene {
         root.addChild(model)
         val scale = Vector3(1f, 1f, 1f)
         val proxy = Entity().apply {
-            setName("PickProxy_Crystal_$slot")
+            setName("PickProxy_Extra_$slot")
             components.set(TransformComponent().apply { position = at })
             components.set(
                 CollisionComponent(
@@ -565,7 +612,8 @@ class SortScene {
             )
         }
         root.addChild(proxy)
-        relics[index] = Relic(model, at, scale, 1f, proxy, modelCollision)
+        val holdScale = if (radius < 0.1f) 1.6f else 1f
+        relics[index] = Relic(model, at, scale, holdScale, proxy, modelCollision)
         colliderToRelic[model] = index
         colliderToRelic[proxy] = index
         EventLog.modelMaterials(display, materialCount(model))
@@ -612,15 +660,21 @@ class SortScene {
             setMetallic(0f)
         }
 
-    /** 装进去的小纸团落在箱底，不再浮在箱子头顶。 */
+    /** 装进去的记忆光珠落在箱内，颜色随箱而异并带微弱自发光。 */
     private fun motePosition(center: Vector3, slot: Int): Vector3 =
-        Vector3(center.x - 0.12f + (slot % 4) * 0.06f, center.y + CRATE_BOTTOM + 0.05f, center.z - 0.04f + (slot / 4) * 0.06f)
+        Vector3(center.x - 0.12f + (slot % 4) * 0.08f, center.y + CRATE_BOTTOM + 0.08f, center.z - 0.05f + (slot / 4) * 0.09f)
 
     private fun spawnBoxes() {
         val wood = plainMaterial(WOOD, 0.82f)
         val dark = plainMaterial(WOOD_DARK, 0.88f)
-        val paper = plainMaterial(PAPER, 0.9f)
         SortBox.values().forEachIndexed { i, box ->
+            val cloth = BOX_CLOTH[i]
+            val moteMat = PhysicallyBasedMaterial.create().apply {
+                setBaseColor(cloth)
+                setEmissiveColor(Color4(cloth.red * 0.55f, cloth.green * 0.55f, cloth.blue * 0.55f, 1f))
+                setRoughness(0.55f)
+                setMetallic(0f)
+            }
             val entity = Entity().apply {
                 setName("SortBox_${box.name}")
                 components.set(
@@ -633,7 +687,7 @@ class SortScene {
                     )
                 )
             }
-            buildCrate(entity, wood, dark, plainMaterial(BOX_CLOTH[i], 0.92f))
+            buildCrate(entity, wood, dark, plainMaterial(cloth, 0.92f))
             root.addChild(entity)
             boxEntities.add(entity)
             boxToIndex[entity] = i
@@ -642,9 +696,9 @@ class SortScene {
                     setName("BoxMote_${box.name}_$slot")
                     components.set(TransformComponent().apply {
                         position = motePosition(BOX_CENTERS[i], slot)
-                        scaleVector = Vector3(0.018f, 0.012f, 0.018f)
+                        scaleVector = Vector3(0.026f, 0.018f, 0.026f)
                     })
-                    components.set(ModelComponent(MeshResource.createSphere(1f), paper))
+                    components.set(ModelComponent(MeshResource.createSphere(1f), moteMat))
                     enabled = false
                 }
                 root.addChild(mote)
@@ -750,11 +804,13 @@ class SortScene {
         }
     }
 
-    /** 每帧把手里的遗物拉到射线锚点（没有位姿时退回胸前固定点）。 */
-    fun updateCarry(anchor: Vector3) {
+    /** 每帧把手里的遗物拉到射线锚点，并附带轻微的呼吸微浮（端详感）。 */
+    fun updateCarry(anchor: Vector3, timeSec: Float = 0f) {
         val relic = carried ?: return
+        val bob = 0.008f * sin((timeSec * 2.2f).toDouble()).toFloat()
+        val floated = Vector3(anchor.x, anchor.y + bob, anchor.z)
         relic.entity.getParent()?.let { parent ->
-            relic.entity.components.get<TransformComponent>()?.position = parent.convertPositionFrom(anchor, null)
+            relic.entity.components.get<TransformComponent>()?.position = parent.convertPositionFrom(floated, null)
         }
     }
 
@@ -803,17 +859,26 @@ class SortScene {
         }
         if (endingT >= 0f) {
             endingT += dt
-            when {
-                endingT > 2.4f -> {
-                    env?.scale = 0.35f
-                    sun?.enabled = false
-                }
-                endingT > 0.9f -> {
-                    env?.scale = 0.8f
-                    lampFar?.enabled = false
-                }
-                endingT > 0.3f -> lampNear?.enabled = false
+            val k = (endingT / ENDING_SECONDS).coerceIn(0f, 1f)
+            // 三段丝滑淡出：近灯先收、远灯余温再灭、日光与环境光随虚拟墙面一起溶进现实
+            val nearFade = (1f - k / 0.45f).coerceIn(0f, 1f)
+            val farFade = (1f - ((k - 0.15f) / 0.55f)).coerceIn(0f, 1f)
+            val sunFade = (1f - k).coerceIn(0f, 1f)
+            lampNear?.apply {
+                enabled = nearFade > 0.02f
+                components.set(PointLightComponent(Color4(1f, 0.68f, 0.40f, 1f), 42f * lightBoost * nearFade, 14f))
             }
+            lampFar?.apply {
+                enabled = farFade > 0.02f && mood > -0.8f
+                val farPeak = if (mood > 0f) 42f * mood else 18f
+                components.set(PointLightComponent(Color4(1f, 0.78f, 0.56f, 1f), farPeak * lightBoost * farFade, 14f))
+            }
+            sun?.apply {
+                enabled = sunFade > 0.02f
+                components.set(DirectionalLightComponent(Color4(1f, 0.94f, 0.86f, 1f), 0.98f * lightBoost * sunFade))
+            }
+            env?.scale = (0.72f * (1f - 0.82f * k)).coerceAtLeast(0.12f)
+            shell.fadeOut(1f - k)
         }
     }
 
@@ -821,12 +886,13 @@ class SortScene {
         endingT = 0f
     }
 
-    /** 再来一轮：遗物回原位、重新可见，灯全部点亮。 */
+    /** 再来一轮：遗物回原位、重新可见，灯全部点亮，情绪归零。 */
     fun reset() {
         dropAnim = null
         carried = null
         carriedIndex = -1
         endingT = -1f
+        mood = 0f
         // applyProgress 改过灯的强度，重玩必须一并复位，否则第二轮一开局就是暗的
         applyProgress(0, relics.size)
         updateBoxProgress(List(SortBox.values().size) { 0 })
@@ -872,5 +938,6 @@ class SortScene {
 
     companion object {
         private const val DROP_SECONDS = 0.4f
+        private const val ENDING_SECONDS = 3.2f
     }
 }

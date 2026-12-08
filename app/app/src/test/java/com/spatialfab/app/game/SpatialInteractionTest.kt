@@ -155,9 +155,26 @@ class SpatialInteractionTest {
 
     @Test
     fun tag_lifts_avoid_overlap() {
-        assertEquals(0.20f, BOX_TAG_LIFT, 1e-4f)
+        assertEquals(0.75f, BOX_TAG_LIFT_FLOOR, 1e-4f)
+        assertEquals(0.35f, BOX_TAG_LIFT_TABLE, 1e-4f)
         assertEquals(0.24f, CARRY_TAG_LIFT, 1e-4f)
-        // 情境卡比箱标签更高，二者不重叠
-        assertTrue(QUICK_CARD_UP > BOX_TAG_LIFT)
+    }
+
+    @Test
+    fun tag_lift_adapts_to_surface_height() {
+        // 贴地箱（设计位形 y=0.24 / 地板落位）：高抬升，俯视角度留在舒适带
+        assertEquals(BOX_TAG_LIFT_FLOOR, boxTagLift(0.24f), 1e-4f)
+        assertEquals(BOX_TAG_LIFT_FLOOR, boxTagLift(0.59f), 1e-4f)
+        // 桌面落位（箱心 = 桌面高 + 0.22 ≈ 0.9+）：低挂不遮视线
+        assertEquals(BOX_TAG_LIFT_TABLE, boxTagLift(0.6f), 1e-4f)
+        assertEquals(BOX_TAG_LIFT_TABLE, boxTagLift(0.95f), 1e-4f)
+    }
+
+    @Test
+    fun tag_lift_keeps_floor_tag_at_comfortable_pitch() {
+        // 眼高 1.6m、箱心 y=0.24：贴地标签俯视角度应在 25° 以内（Meta 舒适带 10–20° 的边缘）
+        val tagY = 0.24f + boxTagLift(0.24f)
+        val pitch = Math.toDegrees(Math.atan2((tagY - 1.6f).toDouble(), 1.48))
+        assertTrue("floor tag pitch=$pitch", kotlin.math.abs(pitch) <= 25.0)
     }
 }

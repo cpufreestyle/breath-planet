@@ -122,6 +122,7 @@ fun EmulatorUiWindow() {
             // 窗口由系统 caption 管理、场景码只留广播入口：隐藏以减少调试感
             showWindowActions = false,
             showDebugSceneCodes = false,
+            reaction = BreathApp.reaction,
         )
     }
 }

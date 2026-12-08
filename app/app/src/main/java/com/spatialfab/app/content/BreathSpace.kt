@@ -31,7 +31,7 @@ import com.spatialfab.app.game.AimRay
 import com.spatialfab.app.game.BOX_SELECT_FLASH_MS
 import com.spatialfab.app.game.BreathApp
 import com.spatialfab.app.game.CARRY_TAG_LIFT
-import com.spatialfab.app.game.CRYSTAL_MODEL_PATHS
+import com.spatialfab.app.game.EXTRA_RELIC_PATHS
 import com.spatialfab.app.game.DOCK_POSITION
 import com.spatialfab.app.game.EventLog
 import com.spatialfab.app.game.HoverHighlight
@@ -47,6 +47,7 @@ import com.spatialfab.app.game.SortScene
 import com.spatialfab.app.game.SpatialAudioBus
 import com.spatialfab.app.game.SpatialStage
 import com.spatialfab.app.game.TargetVisualState
+import com.spatialfab.app.game.V2FUN_REPLACE_PATHS
 import com.spatialfab.app.game.VirtualAim
 import com.spatialfab.app.game.boxVisualState
 import com.spatialfab.app.game.quickActionCard
@@ -119,10 +120,10 @@ fun BreathSpace() {
     val prevSorted = remember { intArrayOf(0) }
     val flashBox = remember { intArrayOf(-1) }
     val flashAt = remember { longArrayOf(0L) }
-    // 房间 GLB（144MB 原件压到 22.4MB）解一次要好几秒，水晶虽小也是解 GLB，
-    // 都放在 IO 线程解完再于 update（渲染循环）里挂载
+    // 房间 GLB 与 12 件减面后的 V2Fun 遗物 GLB 并行在 IO 线程解码，就绪后于 update 里挂载
     var pendingRoom by remember { mutableStateOf<Entity?>(null) }
-    var pendingCrystals by remember { mutableStateOf<List<Pair<Int, Entity>>?>(null) }
+    var pendingReplacements by remember { mutableStateOf<Map<String, Entity>>(emptyMap()) }
+    var pendingExtras by remember { mutableStateOf<List<Pair<Int, Entity>>?>(null) }
     // update 回调在模拟器上每秒被调上千次而不是跟随 vsync，计时必须用真实时钟
     val lastFrame = remember { longArrayOf(0L) }
     // 官方 SpatialView 约定：update 只在「内部 Compose state 变化」时被调用，
@@ -140,13 +141,21 @@ fun BreathSpace() {
     // 并行后总耗时约等于最慢的那一个（房间），省掉后面三段的串行等待。
     LaunchedEffect(Unit) {
         val roomJob = async(Dispatchers.IO) { scene.loadModel(context, ROOM_MODEL_PATH) }
-        val crystalJob = async(Dispatchers.IO) {
-            CRYSTAL_MODEL_PATHS.mapIndexedNotNull { slot, path ->
+        val replaceJobs = V2FUN_REPLACE_PATHS.mapValues { (_, path) ->
+            async(Dispatchers.IO) { scene.loadModel(context, path) }
+        }
+        val extraJob = async(Dispatchers.IO) {
+            EXTRA_RELIC_PATHS.mapIndexedNotNull { slot, path ->
                 scene.loadModel(context, path)?.let { slot to it }
             }
         }
+        pendingReplacements = buildMap {
+            replaceJobs.forEach { (key, job) ->
+                job.await()?.let { put(key, it) }
+            }
+        }
         pendingRoom = roomJob.await()
-        pendingCrystals = crystalJob.await()
+        pendingExtras = extraJob.await()
     }
 
     DisposableEffect(Unit) {
@@ -242,6 +251,7 @@ fun BreathSpace() {
                     stageAlive = true,
                     ritualActive = BreathApp.ritual != RitualBeat.None,
                     ritualCue = BreathApp.ritualCue,
+                    reaction = BreathApp.reaction,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -255,9 +265,9 @@ fun BreathSpace() {
                     )
                 }
             }
-            AttachmentPanel(CARRY_TAG_ID, size = IntSize(360, 90)) {
+            AttachmentPanel(CARRY_TAG_ID, size = IntSize(520, 150)) {
                 BreathApp.state.carried?.let { index ->
-                    SpatialCarryTag(scene.relicName(index))
+                    SpatialCarryTag(scene.relicName(index), BreathApp.reaction)
                 }
             }
             AttachmentPanel(QUICK_CARD_ID, size = IntSize(400, 220)) {
@@ -321,16 +331,21 @@ fun BreathSpace() {
             pendingRoom?.let {
                 // 墙透明度可由启动参数覆盖（--ef breath_shell_alpha 0.2），真机上换 alpha 重启即可对比
                 val alpha = (context as? Activity)?.intent?.getFloatExtra(EXTRA_SHELL_ALPHA, -1f) ?: -1f
-                scene.attachRoom(it, if (alpha >= 0f) alpha else RoomShell.DEFAULT_ALPHA)
+                scene.attachRoom(
+                    it,
+                    if (alpha >= 0f) alpha else RoomShell.DEFAULT_ALPHA,
+                    pendingReplacements,
+                )
                 BreathApp.syncTotal(scene.relicCount())
                 EventLog.itemListed(scene.relicCount())
                 pendingRoom = null
+                pendingReplacements = emptyMap()
             }
-            pendingCrystals?.let { list ->
-                list.forEach { (slot, model) -> scene.attachCrystal(model, slot) }
+            pendingExtras?.let { list ->
+                list.forEach { (slot, model) -> scene.attachExtraRelic(model, slot) }
                 BreathApp.syncTotal(scene.relicCount())
                 EventLog.itemListed(scene.relicCount())
-                pendingCrystals = null
+                pendingExtras = null
             }
             val frame = frameCounter++
             val now = SystemClock.elapsedRealtime()
@@ -351,7 +366,8 @@ fun BreathSpace() {
                     it.position.z + it.direction.z * 0.5f,
                 )
             } ?: CARRY_ANCHOR_FALLBACK
-            scene.updateCarry(anchor)
+            val timeSec = now / 1000f
+            scene.updateCarry(anchor, timeSec)
 
             // 每帧 hover：与 confirm 拾取共用 scene.hitTest 的 rayCast 链路；
             // 异常只记日志、当无命中，不打断帧循环
@@ -363,7 +379,7 @@ fun BreathSpace() {
                     null
                 }
             }
-            if (ray != null) pointerVisuals.show(ray, hit?.distance) else pointerVisuals.hide()
+            if (ray != null) pointerVisuals.show(ray, hit?.distance, timeSec) else pointerVisuals.hide()
             val carriedIdx = state.carried
             val hoverRelic = hit?.entity?.let { scene.relicIndexAt(it) }
                 ?.takeIf { it >= 0 && it != carriedIdx && !state.sortedSet.contains(it) } ?: -1
@@ -373,15 +389,16 @@ fun BreathSpace() {
             val relicState = relicVisualState(carried = carriedIdx != null, sorted = false, hovered = hoverRelic >= 0)
             when {
                 hoverBox >= 0 -> scene.boxWorldCenter(hoverBox)?.let {
-                    hoverHighlight.show(it, 0.34f, TargetVisualState.POINTING)
+                    hoverHighlight.show(it, 0.34f, TargetVisualState.POINTING, timeSec)
                 }
                 relicState == TargetVisualState.SELECTED && carriedIdx != null -> hoverHighlight.show(
                     anchor,
                     scene.relicRadius(carriedIdx) * 1.3f,
                     relicState,
+                    timeSec,
                 )
                 relicState == TargetVisualState.POINTING -> scene.relicWorldPosition(hoverRelic)?.let {
-                    hoverHighlight.show(it, scene.relicRadius(hoverRelic) * 1.3f, relicState)
+                    hoverHighlight.show(it, scene.relicRadius(hoverRelic) * 1.3f, relicState, timeSec)
                 }
                 else -> hoverHighlight.hide()
             }
@@ -417,7 +434,9 @@ fun BreathSpace() {
                 panel.enabled = card.visible
                 if (card.visible) {
                     val target = when {
-                        hoverBox >= 0 -> scene.boxWorldCenter(hoverBox)
+                        // 指向箱子时锚到箱标签而不是箱心：标签已抬高（贴地 +0.75），
+                        // 卡片再从标签上方起跳，二者不重叠
+                        hoverBox >= 0 -> scene.boxTagPosition(hoverBox)
                         hoverRelic >= 0 -> scene.relicWorldPosition(hoverRelic)
                         else -> anchor
                     }

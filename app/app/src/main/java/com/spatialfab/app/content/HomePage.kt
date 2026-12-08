@@ -162,6 +162,7 @@ fun HomePage() {
                 }
             },
             debugControls = (context as? Activity)?.intent?.getBooleanExtra(EXTRA_DEBUG_HUD, false) == true,
+            reaction = BreathApp.reaction,
         )
     }
 }

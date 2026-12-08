@@ -75,4 +75,15 @@ class RoomShellTest {
         assertTrue("不应包含 item: 节点", all.none { it.startsWith("item:") })
         assertTrue("不应包含 furniture: 节点", all.none { it.startsWith("furniture:") })
     }
+
+    @Test
+    fun progress_alpha_dissolves_monotonically() {
+        val start = RoomShell.progressAlpha(RoomShell.DEFAULT_ALPHA, 0f)
+        val mid = RoomShell.progressAlpha(RoomShell.DEFAULT_ALPHA, 0.5f)
+        val end = RoomShell.progressAlpha(RoomShell.DEFAULT_ALPHA, 1f)
+        assertTrue("开局应略高于默认以保留房间存在感", start > RoomShell.DEFAULT_ALPHA)
+        assertTrue("进度推进时墙体应逐渐更透: $start -> $mid -> $end", start > mid && mid > end)
+        assertEquals(RoomShell.END_ALPHA, end, 1e-5f)
+        assertEquals(0f, RoomShell.progressAlpha(0f, 0.5f), 1e-6f)
+    }
 }

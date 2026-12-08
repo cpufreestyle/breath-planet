@@ -80,9 +80,39 @@ def arp(seconds, peak):
     return out
 
 
+def memory_clip(index, seconds=8.0, peak=0.05):
+    """第 index 件遗物的记忆声：慢起慢落的持续音 + 五度 + 慢颤动，像隔着墙的回忆。
+
+    占位素材：正式版应替换为每件遗物的旁白/环境录音（同名 memory_XX.wav 直接覆盖）。
+    音高按小调五声音阶逐件走远，32 件各不相同又同属一个调。
+    """
+    base = 110.0  # A2
+    scale = [0, 3, 5, 7, 10]
+    degree = scale[index % len(scale)] + 12 * ((index // len(scale)) % 2)
+    freq = base * (2.0 ** (degree / 12.0))
+    tremolo_hz = 0.11 + (index % 5) * 0.017
+    n = int(SR * seconds)
+    out, phase = [0.0] * n, 0.0
+    for i in range(n):
+        t = i / SR
+        p = i / n
+        env = math.sin(math.pi * p) ** 2
+        tremolo = 0.82 + 0.18 * math.sin(2.0 * math.pi * tremolo_hz * t + index)
+        voice = (
+            math.sin(phase)
+            + 0.40 * math.sin(2.0 * math.pi * freq * 1.5 * t + index * 0.7)
+            + 0.18 * math.sin(2.0 * math.pi * freq * 2.0 * t)
+        )
+        phase += 2.0 * math.pi * freq / SR
+        out[i] = voice * env * tremolo * peak
+    return out
+
+
 os.makedirs(OUT_DIR, exist_ok=True)
 write_wav("item_pick.wav", tone(440.0, 660.0, 0.16, 0.80))
 write_wav("item_sort.wav", tone(700.0, 392.0, 0.22, 0.85))
 write_wav("round_start.wav", tone(330.0, 440.0, 0.45, 0.60, decay=3.0))
 write_wav("round_end.wav", arp(0.9, 0.55))
 write_wav("breath_pad.wav", breath_pad(cycle_seconds=BREATH_PERIOD_SECONDS, cycles=2))
+for i in range(32):
+    write_wav(f"memory_{i:02d}.wav", memory_clip(i))

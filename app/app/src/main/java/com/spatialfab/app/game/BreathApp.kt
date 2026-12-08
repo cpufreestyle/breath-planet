@@ -1,5 +1,6 @@
 package com.spatialfab.app.game
 
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -32,6 +33,33 @@ object BreathApp {
 
     var scene: SortScene? = null
         private set
+
+    /**
+     * 歧义遗物的情境反应（HUD 状态行临时替换）。读取时按截止时钟惰性失效，
+     * 不在读取侧写状态；没有它，整理过程只有数字在跳。
+     */
+    private var reactionText by mutableStateOf("")
+    private var reactionDeadlineMs = 0L
+    val reaction: String
+        get() = if (reactionText.isNotEmpty() && SystemClock.elapsedRealtime() <= reactionDeadlineMs) {
+            reactionText
+        } else {
+            ""
+        }
+
+    private fun showReaction(line: String, seconds: Long = 6L) {
+        reactionText = line
+        reactionDeadlineMs = SystemClock.elapsedRealtime() + seconds * 1000
+    }
+
+    /** 本局已经听过记忆的遗物：每件只在第一次拿起时响一次。 */
+    private val memoriesHeard = mutableSetOf<Int>()
+
+    private fun resetRoundFeel() {
+        memoriesHeard.clear()
+        reactionText = ""
+        reactionDeadlineMs = 0L
+    }
 
     /** 呼吸节拍。只在回合进行时推进，不写入 [SortState]。 */
     private val breath = BreathMetronome()
@@ -111,6 +139,7 @@ object BreathApp {
         val total = scene?.relicCount() ?: state.total
         update(SortState(phase = Phase.Idle, total = total, muted = state.muted))
         placementMap = emptyMap()
+        resetRoundFeel()
         scene?.reset()
         breath.reset()
         ritual = RitualBeat.Intro
@@ -128,6 +157,7 @@ object BreathApp {
         clearRitual()
         update(state.startSort(), logFrom = if (replay) Phase.Ended else null)
         placementMap = emptyMap()
+        resetRoundFeel()
         scene?.reset()
         breath.reset()
         spatial?.startPad()
@@ -140,6 +170,7 @@ object BreathApp {
         clearRitual()
         update(state.startSort())
         placementMap = emptyMap()
+        resetRoundFeel()
         scene?.reset()
         breath.reset()
         spatial?.startPad()
@@ -158,6 +189,14 @@ object BreathApp {
         update(next)
         val entity = scene?.relicEntity(index)
         if (spatial?.playPick(entity) != true) audio.playPick()
+        // 第一次拿起：先在原处播空间记忆，并同步显示字幕（歧义件优先使用其独立台词）
+        val firstHear = memoriesHeard.add(index)
+        if (firstHear) {
+            val line = ambiguousRelic(index)?.pickupLine ?: memorySubtitle(index)
+            if (!line.isNullOrEmpty()) showReaction(line, seconds = 7L)
+            val playedSpatial = spatial?.playMemory(index, entity) ?: false
+            if (!playedSpatial) audio.playMemory()
+        }
         EventLog.itemPicked(index = index, name = scene?.relicName(index) ?: "?", source = source)
         return true
     }
@@ -177,6 +216,14 @@ object BreathApp {
         if (next.lastSorted == state.lastSorted) return false
         update(next)
         placementMap = placementMap + (item to box)
+        // 歧义遗物放进箱子：给一句反应；到三幕转折件数时再覆盖以主线推进句
+        ambiguousRelic(item)?.let { relic ->
+            showReaction(if (box == SortBox.KEEP.ordinal) relic.keepLine else relic.letGoLine)
+        }
+        storyMilestone(next.sortedCount, next.total)?.let { milestone ->
+            showReaction(milestone, seconds = 8L)
+        }
+        scene?.setMood(moodLevel(dispositionScore(placementMap)))
         if (spatial?.playSort(box) != true) audio.playSort()
         EventLog.itemSorted(
             index = item,

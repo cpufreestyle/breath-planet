@@ -49,6 +49,7 @@ class SpatialAudioBus {
         }
 
     private var scene: SortScene? = null
+    private var appContext: Context? = null
     private var pickAsset: AudioResource? = null
     private var sortAsset: AudioResource? = null
     private var startSfx: AudioResource? = null
@@ -56,6 +57,9 @@ class SpatialAudioBus {
     private var padAsset: AudioResource? = null
     private var pad: AudioPlayerController? = null
     private var padSpeed = 1f
+
+    /** 记忆音频按需懒加载：32 件遗物各一段，attach 时全量开 fd 太贵。 */
+    private val memoryAssets = HashMap<Int, AudioResource>()
 
     /** 房间底噪：老屋的低频嗡鸣与窗缝气流，表现"这个房间本身"。 */
     private var roomToneAsset: AudioResource? = null
@@ -90,6 +94,7 @@ class SpatialAudioBus {
             target.boxEntity(3)?.components?.set(objectAudio())
 
             scene = target
+            appContext = context.applicationContext
             ready = true
             lastError = null
             EventLog.spatialAudio(ready = true, sources = 4, via = loadedVia)
@@ -196,6 +201,26 @@ class SpatialAudioBus {
     /** 拿起遗物：声音从那件遗物的位置发出；实体拿不到（场景未挂上）就退回 false。 */
     fun playPick(entity: Entity?): Boolean = if (entity == null) false else playOn(entity, pickAsset)
 
+    /**
+     * 记忆音频：每件遗物第一次被拿起时，在它原来的位置响一段（懒加载素材）。
+     * 素材缺失或加载失败返回 false，调用方退回 [AudioBus] 的平面提示音。
+     */
+    fun playMemory(index: Int, entity: Entity?): Boolean {
+        if (entity == null) return false
+        val cached = memoryAssets[index]
+        val asset = cached ?: run {
+            val ctx = appContext ?: return false
+            try {
+                load(memoryClipName(index), loop = false, ctx).also { memoryAssets[index] = it }
+            } catch (t: Throwable) {
+                // 不缓存失败：素材后补进来下次就能响
+                Log.w(TAG, "memory $index load failed: ${t.javaClass.simpleName}: ${t.message}")
+                return false
+            }
+        }
+        return playOn(entity, asset)
+    }
+
     /** 装入箱子：声音从那个箱子的位置发出。 */
     fun playSort(boxIndex: Int): Boolean {
         val box = scene?.boxEntity(boxIndex) ?: return false
@@ -297,6 +322,9 @@ class SpatialAudioBus {
         ready = false
         loadedVia = null
         plays = 0
+        appContext = null
+        memoryAssets.values.forEach { runCatching { it.close() } }
+        memoryAssets.clear()
         runCatching { pad?.stop() }
         runCatching { pad?.close() }
         pad = null
