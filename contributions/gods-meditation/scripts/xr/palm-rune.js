@@ -1,8 +1,9 @@
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, Color, DoubleSide, DynamicDrawUsage,
   Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4,
-  Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, RingGeometry, ShaderMaterial, Vector3
+  Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, Points, PointsMaterial, RingGeometry, ShaderMaterial, Vector3
 } from "three";
+import { makePalmHalo } from "./palm-aftermath.js";
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const ease = x => x * x * (3 - 2 * x);
@@ -215,6 +216,104 @@ void main() {
 const FX_CAP = 320;
 
 export function createPalmRuneSystem(root) {
+  const handEffects = new Map();
+  const areaRing=Array.from({length:32},(_,i)=>{
+    const a=2*Math.PI*i/32;
+    return new Vector3(Math.cos(a)*.058,0,Math.sin(a)*.058);
+  });
+  const newHandEffect = source => {
+    const suffix = source ? "-" + (source.handedness ?? "unknown") : "";
+    const geometry = new BufferGeometry();
+    const positions = new Float32BufferAttribute(new Float32Array(24 * 3), 3).setUsage(DynamicDrawUsage);
+    geometry.setAttribute("position", positions);
+    const material = new PointsMaterial({color:0xffcb72, size:3, sizeAttenuation:false, transparent:true, depthWrite:false, blending:AdditiveBlending});
+    material.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <map_particle_fragment>", `
+        #include <map_particle_fragment>
+        float radius = length(gl_PointCoord * 2.0 - 1.0);
+        if (radius >= 1.0) discard;
+        float core = 1.0 - smoothstep(0.05, 0.40, radius);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.96, 0.83), core);
+        diffuseColor.a *= (1.0 - smoothstep(0.10, 1.0, radius));
+      `);
+    };
+    material.customProgramCacheKey = () => "palm-charge-photon";
+    const gather = new Points(geometry,material);
+    gather.name = "divine-palm-inflow" + suffix;
+    gather.frustumCulled = false;
+    gather.visible = false;
+    root.add(gather);
+    const halo = makePalmHalo(root,"divine-palm-outline"+suffix);
+    return { gather,positions,halo,outline:[], locked:false, width:0, lastUpdate:0 };
+  };
+  function focusPalm(point,progress,locked,now,cityUnitsPerMeter,source,outline,worldToLocal){
+    let effect = handEffects.get(source);
+    if (!effect && !point) return;
+    if (!effect) {
+      effect = newHandEffect(source);
+      handEffects.set(source,effect);
+    }
+    const {gather,positions,halo} = effect;
+    effect.lastUpdate = now;
+    effect.locked = !!point && !!locked;
+    gather.visible = !!point;
+    halo.mesh.visible = false;
+    if (!point) {
+      effect.outline.length = 0;
+      return;
+    }
+    const amount = clamp(progress || 0,0,1);
+    gather.material.opacity = locked ? .94 : .34 + amount*.51;
+    gather.material.size = 3.4 + amount*2.2;
+    gather.scale.setScalar(cityUnitsPerMeter);
+    gather.position.copy(point);
+    for(let i=0;i<positions.count;i++){
+      const phase=(i/positions.count+now*(.0010+amount*.0013))%1;
+      const angle=i*2.39996+phase*2.7;
+      const radius=(.16+amount*.075+(i%5)*.023)*(1-phase)**1.55;
+      positions.setXYZ(i,Math.cos(angle)*radius,(i%3-1)*radius*.85,Math.sin(angle)*radius);
+    }
+    positions.needsUpdate=true;
+    if (locked && outline?.length >= 3) {
+      for (let i = 0; i < outline.length; i++) {
+        effect.outline[i] ??= new Vector3();
+        effect.outline[i].copy(outline[i]);
+        if (worldToLocal) effect.outline[i].applyMatrix4(worldToLocal);
+        effect.outline[i].sub(point);
+      }
+      effect.outline.length = outline.length;
+      effect.width = cityUnitsPerMeter * .007;
+      halo.mesh.position.copy(point);
+      halo.mesh.scale.setScalar(1);
+      halo.mesh.visible = halo.write(effect.outline,effect.width);
+      halo.uniforms.tick.value = now * .001;
+    }else if(locked){
+      // Grip-only tracking reports a position but no finger outline.
+      effect.outline.length=0;
+      halo.mesh.position.copy(point);
+      halo.mesh.scale.setScalar(cityUnitsPerMeter);
+      halo.mesh.visible=halo.write(areaRing,.006);
+      halo.uniforms.tick.value=now*.001;
+    }
+  }
+  function handSnapshot(source) {
+    const effect = handEffects.get(source);
+    if (!effect?.locked || !effect.outline.length) return null;
+    return { origin:effect.gather.position.clone(), outline:effect.outline.map(p=>p.clone()), width:effect.width };
+  }
+  function clearHands() {
+    for (const [source,effect] of handEffects) {
+      if (source) disposeHand(source,effect);
+      else focusPalm(null,0,false,0,1);
+    }
+  }
+  function disposeHand(source,effect) {
+    effect.gather.removeFromParent();
+    effect.gather.geometry.dispose();
+    effect.gather.material.dispose();
+    effect.halo.dispose();
+    handEffects.delete(source);
+  }
   const craterGeo = makeScorchedCraterGeometry();
   const runePlaneGeo = new PlaneGeometry(2, 2);
   const rubbleGeo = new BoxGeometry(1, 1, 1);
@@ -461,9 +560,9 @@ export function createPalmRuneSystem(root) {
     const energy = opts.fingers === 2 ? 1.28 : 1.0;
     const seed = opts.seed ?? (rng() * 6.283);
     const flightDuration = opts.flightDuration ?? .26;
-    const cometOrigin = opts.cometOrigin
+    const cometOrigin = opts.hand?.origin ?? (opts.cometOrigin
       ? opts.cometOrigin.clone()
-      : new Vector3(site.x - Math.sin(angle) * radius * 1.4, site.y + Math.max(9.5, radius * 3.1), site.z - Math.cos(angle) * radius * 1.4);
+      : new Vector3(site.x - Math.sin(angle) * radius * 1.4, site.y + Math.max(9.5, radius * 3.1), site.z - Math.cos(angle) * radius * 1.4));
 
     const visual = new Group();
     visual.name = "palm-comet-impact";
@@ -484,6 +583,12 @@ export function createPalmRuneSystem(root) {
     cometMesh.scale.setScalar(radius * 1.18);
     cometMesh.renderOrder = 8;
     visual.add(cometMesh);
+    const handHalo = opts.hand ? makePalmHalo(visual,"divine-palm-falling-outline") : null;
+    if (handHalo) {
+      handHalo.mesh.position.copy(cometOrigin);
+      handHalo.mesh.visible = handHalo.write(opts.hand.outline,opts.hand.width);
+      cometMesh.visible = false;
+    }
 
     // 2. Early-Z friendly deep scorched palm crater with rune-matched burning fissures
     const craterMat = new ShaderMaterial({
@@ -604,6 +709,7 @@ export function createPalmRuneSystem(root) {
       visual,
       cometMesh,
       cometMat,
+      handHalo,
       craterGroup,
       craterMat,
       hole,
@@ -611,6 +717,7 @@ export function createPalmRuneSystem(root) {
       waveMat,
       rubble,
       chunks,
+      collapse:opts.collapse,
       envelopes,
       envItems,
       chimeGroup,
@@ -634,9 +741,15 @@ export function createPalmRuneSystem(root) {
       const k = tFlight * tFlight;
       vA.lerpVectors(impact.cometOrigin, impact.site, k);
       vA.y += Math.sin(tFlight * Math.PI) * 1.1;
-      impact.cometMesh.visible = true;
-      impact.cometMesh.position.copy(vA);
-      impact.cometMesh.rotation.z = ageSec * 5.2;
+      if (impact.handHalo) {
+        impact.handHalo.mesh.position.copy(vA);
+        impact.handHalo.mesh.scale.setScalar(1+tFlight*tFlight*.85);
+        impact.handHalo.uniforms.tick.value = now*.001;
+      } else {
+        impact.cometMesh.visible = true;
+        impact.cometMesh.position.copy(vA);
+        impact.cometMesh.rotation.z = ageSec * 5.2;
+      }
       if (now - impact.lastTrailAt >= 18) {
         impact.lastTrailAt = now;
         for (let i = 0; i < 4; i++) {
@@ -663,6 +776,7 @@ export function createPalmRuneSystem(root) {
 
     // Impact moment & aftermath
     impact.cometMesh.visible = false;
+    if (impact.handHalo) impact.handHalo.mesh.visible = false;
     const after = ageSec - impact.flightDuration;
     if (!impact.impacted) {
       impact.impacted = true;
@@ -754,11 +868,10 @@ export function createPalmRuneSystem(root) {
       const u = clamp(after / ch.dur, 0, 1);
       const h = 4 * u * (1 - u) * ch.peak;
       const d = ch.dist * ease(u);
-      dummy.position.set(
-        impact.site.x + ch.ax * d,
-        impact.site.y + ch.sy * .5 + h,
-        impact.site.z + ch.az * d
-      );
+      const collapse=i%2===0?impact.collapse:null;
+      const origin=collapse?.base??impact.site;
+      const fall=collapse?collapse.height*(.08+.05*(i%5))*(1-u)**2:0;
+      dummy.position.set(origin.x+ch.ax*d,origin.y+ch.sy*.5+h+fall,origin.z+ch.az*d);
       dummy.rotation.set(ch.rx + ch.spin * u, ch.ry, ch.rz + ch.spin * u * .7);
       dummy.scale.set(ch.sx, ch.sy, ch.sz);
       dummy.updateMatrix();
@@ -814,6 +927,7 @@ export function createPalmRuneSystem(root) {
     clearFx(impact);
     impact.visual.removeFromParent();
     impact.cometMat.dispose();
+    impact.handHalo?.dispose();
     impact.craterMat.dispose();
     impact.waveMat.dispose();
     impact.rubble.dispose();
@@ -821,6 +935,9 @@ export function createPalmRuneSystem(root) {
   }
 
   function updateFx(now) {
+    for (const [source,effect] of handEffects) {
+      if (source && now - effect.lastUpdate > 1800) disposeHand(source,effect);
+    }
     if (runeState.phase !== "idle") {
       runeMat.uniforms.uTime.value = (now - runeState.startedAt) * .001;
       if (runeState.phase === "armed") {
@@ -892,6 +1009,7 @@ export function createPalmRuneSystem(root) {
     clearFx();
     runeMesh.removeFromParent();
     pMesh.removeFromParent();
+    for (const [source,effect] of handEffects) disposeHand(source,effect);
     pMesh.dispose();
     pGeo.dispose();
     pMat.dispose();
@@ -911,6 +1029,9 @@ export function createPalmRuneSystem(root) {
   }
 
   return {
+    focusPalm,
+    handSnapshot,
+    clearHands,
     runeState,
     beginRune,
     traceRune,
