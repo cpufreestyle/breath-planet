@@ -27,7 +27,7 @@ export function parkActions(doc,inspect){
 // In passthrough the two original ground meshes meet the real floor. Keep the
 // source shaders (including wakes, wet pavement and time of day) and every
 // gameplay object; only feather the outer, flat portions of these two meshes.
-function shorelineMaterials(state){
+export function shorelineMaterials(state){
  const surfaces=[],amount={value:1};
  function add(mesh,shape){
    if(!mesh||state.mode!=="immersive-ar"||surfaces.some(s=>s.mesh===mesh))return;

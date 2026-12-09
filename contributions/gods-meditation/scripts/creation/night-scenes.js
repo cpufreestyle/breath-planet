@@ -114,5 +114,5 @@ export function makeNightScene(theme,preparedGrain){
    batch(geo(new T.BoxGeometry()),basic(0xffffff),harbourLights);
  }
  Object.assign(root.userData,{theme,offline:true,originalProceduralMaterials:true});
- return {root,update(t){if(dead)return;for(const tick of ticks)tick(Number.isFinite(t)?t:0)},dispose(){if(dead)return;dead=true;root.removeFromParent();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());grain.dispose();districtTexture?.dispose();root.clear();ticks.length=0}};
+ return {root,update(t){if(dead)return;for(const tick of ticks)tick(Number.isFinite(t)?t:0)},dispose(){if(dead)return;dead=true;root.removeFromParent();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());if(!preparedGrain)grain.dispose();districtTexture?.dispose();root.clear();ticks.length=0}};
 }

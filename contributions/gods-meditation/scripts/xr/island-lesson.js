@@ -21,13 +21,13 @@ export function floatingLesson(stage){
    dispose(){mesh.removeFromParent();texture.dispose();material.dispose();geometry.dispose()}
  };
 }
-const prompts={place:"看向桌面或地板 · 捏合或按扳机放置",placed:"看向「神掌游乐」捏合 · 也可渡海去乐园",
+const prompts={place:"猫岛正在展开",placed:"单手捏住物体 · 双手捏合缩放 · 平掌稳住 3 秒后下拍",
  crossing:"正在准备乐园 · 点「取消渡海」可留在猫岛",retry:"乐园暂未就绪 · 点「重试渡海」再出发",
  park:"点「游乐设施」选项目 · 点「回到猫岛」返航",play:""};
 export function islandLesson(stage){
  const label=floatingLesson(stage);
  let phase="",since=0;
- return {update(time,locked,harbor,playing){
+ return {mesh:label.mesh,update(time,locked,harbor,playing){
    const next=!locked?"place":harbor==="loading"?"crossing":harbor==="retry"?"retry":harbor==="visiting"?"park":playing?"play":"placed";
    if(next!==phase){phase=next;since=time}
    const expired=(phase==="placed"||phase==="park")&&time-since>=6500;
