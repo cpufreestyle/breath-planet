@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "source_root": "/Users/a1-6/AI Shared/repo/gamejam-2027",
+  "language": "javascript",
+  "three_version": "0.170.0",
+  "build_tool": "none",
+  "entrypoints": [
+    "webxr/index.html"
+  ],
+  "source_globs": [
+    "webxr/**/*.html"
+  ],
+  "asset_roots": [
+    "assets/models/starcore",
+    "design"
+  ],
+  "framework": "native-three",
+  "dependencies": {
+    "three": "0.170.0（已 vendoring 到 webxr/vendor/three，无 CDN 依赖）"
+  },
+  "notes": "three 及其 postprocessing/loaders 依赖已随仓库提供：本机与常见目标网络下 cdn.jsdelivr.net 不可达，若仍走 CDN 会导致白屏。"
+}

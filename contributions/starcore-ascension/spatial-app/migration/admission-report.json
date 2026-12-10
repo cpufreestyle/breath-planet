@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "target_score": 100.0,
+  "floor": 70.0,
+  "score": 97.89,
+  "shortfall": 2.11,
+  "status": "degraded_approved",
+  "admitted": true,
+  "requires_degradation_approval": false,
+  "degraded_capabilities": [
+    "effect.points-sprite"
+  ],
+  "hard_blockers": [],
+  "low_confidence_core": [],
+  "weighted_total": 64.0,
+  "weighted_retained": 62.65,
+  "counts": {
+    "direct": 12,
+    "rebuild": 13,
+    "approximate": 1,
+    "drop": 1,
+    "block": 0
+  }
+}
