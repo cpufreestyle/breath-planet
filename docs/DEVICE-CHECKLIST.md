@@ -247,7 +247,7 @@ adb -s "$serial" logcat -v threadtime -s BREATH_:I
 
 模拟器因本机 Vulkan/ANGLE 崩溃无法验证，本节全部 5 项均**待真机首验**。
 
-## 10. PR 合并与真机前置（2026-12-08）
+## 10. PR 合并与真机前置（2026-12-10 已收口）
 
 ### 协作者权限实测
 
@@ -255,14 +255,15 @@ adb -s "$serial" logcat -v threadtime -s BREATH_:I
 - `main` **没有分支保护**（`Branch not protected` 404），没有必需评审/状态检查。
 - 结论：**协作者可以直接点合并任何 PR**（包括 #5 v2、#3 草稿），GitHub 不区分谁提的 PR；没有审批闸门。一个协作者就能把 #5 合进 `main`（183 文件纯新增到 `contributions/gods-mitation/`），仓主回滚要 revert。
 
-### 合并顺序与互斥
+### 合并结果（已实测）
 
-- **#5（v2，MERGEABLE/CLEAN）与 #3（0.6.11，Draft）互斥**：同一作品两个版本，**只合 #5**，#3 合入后关闭（重复版本，不必双合）。
-- **#5 与 #4 不互斥（技术上）**：#5 只新增 `contributions/`，#4 改的是主线代码，路径结构无关。但 #4 的 rebase 工作量不变——仍须按 `app/`→`space-pro/` 映射解冲突。
+- **#5 已合并**：合并提交 `b086334`（2026-12-10T02:36:38Z），183 文件 +39625 全为 `contributions/gods-meditation/` 新增，零删除。合并前本地 `git merge --no-commit` 试合并 `Automatic merge went well`、无冲突；合后 `main` 的 `contributions/` 树与 #5 head 逐文件一致，主线 `space-pro/`、`openxr/`、`docs/`、`device-test/` 零改动。
+- **#3 随 #5 一并合入，无法再关闭**：#5 分支构建在 #3 分支之上（#3 head `54bcb1d` 是 `origin/main` 的祖先），GitHub 自动标 MERGED。已核实 #3 文件集合是 #5 的严格子集（`comm -23` 为空），**非双作品并存，是新版取代旧版**，符合原定「二选一」意图。
+- **#5 与 #4 不互斥（技术上）**：#5 只新增 `contributions/`，#4 改主线代码，路径无关。合并 #5 后 #4 的 rebase 工作量不变。
 - **#4 不要由管理员代解冲突**（2 提交 `a9fdefb`+`89750de`，37 文件，主线核心文件）：解冲突 = 本仓库盖章承担未验证代码（PR body 的 test plan 全未勾，单测命令还是旧路径 `cd app`）。须原作者在分支上 rebase 自测通过后再请合并。
 
-### 真机前置
+### 主线冒烟（合并后已执行）
 
-- [ ] 确认 #5 是否合入（仓主拍板）；合则合后跑 `space-pro` 单测冒烟确认主线无损。
+- [x] `space-pro/` 下 `./gradlew --no-daemon :app:cleanTestDebugUnitTest :app:testDebugUnitTest` BUILD SUCCESSFUL：**11 个测试类、63 项单测全绿（0 失败 / 0 错误 / 0 跳过）**，确认合并未破坏《清空 · MR》主线。
 - [ ] #4 等原作者 rebase 到 `space-pro/` 并自测（BreathRitual/MrPlacement/SceneCodes/SpatialInteraction 五个新测试类）。
 - [ ] OrbitX 无线 ADB：Pico 设备开无线调试后 `adb connect <ip>:5555`，序列号以 `adb devices -l` 为准（不要再用 `kill-server`）。
