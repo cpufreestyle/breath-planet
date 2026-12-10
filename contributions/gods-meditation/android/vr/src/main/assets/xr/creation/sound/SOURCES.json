@@ -1,0 +1,69 @@
+{
+  "repository": "https://github.com/euuuuuuan/todak-public",
+  "revision": "f298bf5d4fa9a0f1552ce8ca437ea1d940b42d4f",
+  "inputs": [
+    {
+      "id": "waves",
+      "url": "https://raw.githubusercontent.com/euuuuuuan/todak-public/f298bf5d4fa9a0f1552ce8ca437ea1d940b42d4f/assets/ambience/waves_calm.ogg",
+      "sha256": "5f3d2df706c43d27f11eb75b447d260df3ef644db7c97054f22f368dbf36fd45",
+      "bytes": 276944
+    },
+    {
+      "id": "music",
+      "url": "https://raw.githubusercontent.com/euuuuuuan/todak-public/f298bf5d4fa9a0f1552ce8ca437ea1d940b42d4f/assets/music/ambient/Ambient_Soundscape.ogg",
+      "sha256": "62af8e6e0fda67c45fa9af9f251ed34bbb091697dcffbfc1b74be5d86f555c6d",
+      "bytes": 1610429
+    }
+  ],
+  "outputs": [
+    {
+      "file": "shore.ogg",
+      "sha256": "3fd44dfdaa617b43e6bb1a29601c15ffc56c2f8a3ac3da6188164202e8867f06",
+      "bytes": 206990,
+      "filter_complex": "[0:a]highpass=f=80,lowpass=f=6500,volume=0.64[w];[1:a]highpass=f=110,lowpass=f=4000,volume=0.20[m];[w][m]amix=inputs=2:normalize=0,alimiter=limit=0.85:level=0,atrim=end=26,asplit[a][b];[a]atrim=start=24:end=26,asetpts=PTS-STARTPTS[tail];[b]atrim=end=24,asetpts=PTS-STARTPTS[body];[tail][body]acrossfade=d=2:c1=tri:c2=tri[out]",
+      "sample_rate": 32000,
+      "channels": 2,
+      "seconds": 24,
+      "codec": "Vorbis quality 3",
+      "decode": "ffmpeg exit 0"
+    },
+    {
+      "file": "deep.ogg",
+      "sha256": "70b792314542df7c0fd158b4bfb2c5428243940fcd4ec642b7a06b3b2392fc7e",
+      "bytes": 170096,
+      "filter_complex": "[0:a]highpass=f=65,lowpass=f=650,volume=0.65[w];[1:a]highpass=f=80,lowpass=f=1500,volume=0.26[m];[w][m]amix=inputs=2:normalize=0,alimiter=limit=0.85:level=0,atrim=end=26,asplit[a][b];[a]atrim=start=24:end=26,asetpts=PTS-STARTPTS[tail];[b]atrim=end=24,asetpts=PTS-STARTPTS[body];[tail][body]acrossfade=d=2:c1=tri:c2=tri[out]",
+      "sample_rate": 32000,
+      "channels": 2,
+      "seconds": 24,
+      "codec": "Vorbis quality 3",
+      "decode": "ffmpeg exit 0"
+    },
+    {
+      "file": "stars.ogg",
+      "sha256": "38de33952f314c166158fb4e870549a9881f6ec493483118fdfc34895cd1abe3",
+      "bytes": 185973,
+      "filter_complex": "[0:a]highpass=f=350,lowpass=f=1800,volume=0.035[w];[1:a]highpass=f=110,lowpass=f=5500,volume=0.46[m];[w][m]amix=inputs=2:normalize=0,alimiter=limit=0.85:level=0,atrim=end=26,asplit[a][b];[a]atrim=start=24:end=26,asetpts=PTS-STARTPTS[tail];[b]atrim=end=24,asetpts=PTS-STARTPTS[body];[tail][body]acrossfade=d=2:c1=tri:c2=tri[out]",
+      "sample_rate": 32000,
+      "channels": 2,
+      "seconds": 24,
+      "codec": "Vorbis quality 3",
+      "decode": "ffmpeg exit 0"
+    }
+  ],
+  "music_credit": {
+    "file": "Ambient_Soundscape.ogg",
+    "genre": "ambient",
+    "title": "Ambient Soundscape",
+    "artist": "OpenGameArt contributor",
+    "licence": "CC0 1.0 (offered: CC-BY 3.0, CC0)",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://opengameart.org/content/ambient-soundscape",
+    "seconds": 151.1
+  },
+  "recording_credit": {
+    "author": "profispiesser",
+    "source": "https://freesound.org/people/profispiesser/sounds/543819/",
+    "licence": "CC0 1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  }
+}

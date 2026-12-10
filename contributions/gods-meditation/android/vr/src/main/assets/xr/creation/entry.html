@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>猫岛</title></head>
+<body><script>
+// Keep the host capability on its own history entry, out of the original game URL and storage.
+addEventListener("pageshow", () => {
+  if (!history.state?.islandReturn) {
+    history.replaceState({islandReturn:true}, "");
+    history.pushState(null, "");
+    location.replace("../cat-city/index.html?mode=mr&from=creation&entry=island");
+    return;
+  }
+  const room = sessionStorage.getItem("creation.returnRoom");
+  const next = new URL("index.html", location.href);
+  next.searchParams.set("mode", "mr");
+  next.hash = location.hash;
+  if (["lamp","bell","leaf","film"].includes(room)) {
+    next.searchParams.set("door", "island");
+    next.searchParams.set("room", room);
+  }
+  location.replace(next.href);
+});
+</script></body></html>

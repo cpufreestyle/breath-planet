@@ -1,0 +1,25 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:name=".SpatialPlayerApplication" android:label="上帝的冥想"
+        android:icon="@drawable/still_icon"
+        android:theme="@style/StillSpatialTheme"
+        android:allowBackup="false" android:dataExtractionRules="@xml/still_data_extraction"
+        android:usesCleartextTraffic="true">
+        <activity android:name=".WorldActivity" android:exported="false" android:hardwareAccelerated="true"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|density|keyboardHidden" />
+        <activity android:name=".CatIslandLaunch" android:exported="true" android:theme="@android:style/Theme.NoDisplay">
+            <meta-data android:name="pico.spatial.windowcontainer.id" android:value="Home" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".SpatialLaunch" android:exported="true"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|density|uiMode|keyboardHidden|navigation|keyboard">
+            <meta-data android:name="pico.spatial.windowcontainer.id" android:value="Home" />
+            <meta-data android:name="pico.spatial.windowcontainer.style" android:value="1" />
+            <meta-data android:name="pico.spatial.windowcontainer.defaultsize" android:value="2304x1360" />
+            <meta-data android:name="pico.spatial.windowcontainer.worldscaletype" android:value="2" />
+            <meta-data android:name="pico.spatial.windowcontainer.materialbackground" android:value="0" />
+        </activity>
+    </application>
+</manifest>

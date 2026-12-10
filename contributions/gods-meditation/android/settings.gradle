@@ -1,0 +1,21 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+        google()
+        mavenCentral()
+        maven {
+            url = uri('https://artifact.bytedance.com/repository/Volcengine')
+            content { includeGroupByRegex('com\\.pico(\\..*)?') }
+        }
+    }
+}
+rootProject.name = 'GodsMeditation'
+include ':common', ':vr'
+

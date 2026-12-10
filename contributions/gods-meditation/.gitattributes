@@ -1,0 +1,2 @@
+# Retain upstream and generated asset bytes, including embedded shader whitespace.
+android/vr/src/main/assets/** -text -whitespace

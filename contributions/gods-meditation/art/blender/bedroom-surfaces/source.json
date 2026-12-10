@@ -1,0 +1,16 @@
+{
+  "model": "openai/gpt-image-2-6-sunburst",
+  "artifact": "CGLKgInJUC236nPt",
+  "referenceSha256": "fd7bdf56daeab81e101774d4348a09607c40eb83141131081b2376daffffbe97",
+  "atlasSize": [
+    2048,
+    2048
+  ],
+  "tileSize": 512,
+  "tiles": {
+    "plaster.jpg": "a7b9bd128cf5701f89e42192bb55115992d9cf21bd3d9b84da2fa03b54901552",
+    "walnut.jpg": "5d56e895eb10127a2b789b60b4f121995fbe92c9539a9fad8be42c41dcc5530b",
+    "linen.jpg": "bafb15a59ab6dadf4957366c36aad79a68c4e22489a3744245faebba1947402d",
+    "curtain.jpg": "e8568321d9d504c949fc79a43497b62048e2a3084257eb90671d31c65ef1e039"
+  }
+}
