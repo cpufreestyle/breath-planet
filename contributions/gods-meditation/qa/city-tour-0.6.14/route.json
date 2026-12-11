@@ -1,0 +1,33 @@
+{
+  "route": [
+    "city",
+    "bedroom",
+    "shore",
+    "bedroom",
+    "city"
+  ],
+  "sameSession": true,
+  "pageErrors": [],
+  "viewports": [
+    [
+      390,
+      844
+    ],
+    [
+      844,
+      390
+    ],
+    [
+      360,
+      800
+    ],
+    [
+      840,
+      720
+    ],
+    [
+      1024,
+      800
+    ]
+  ]
+}

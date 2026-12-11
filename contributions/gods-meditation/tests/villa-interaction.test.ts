@@ -38,7 +38,7 @@ function fixture(t:TestContext){
     createElement(tag:string){
       assert.equal(tag,"canvas");
       const canvas={getContext:()=>context};
-      const context=new Proxy({fillText:(text:string)=>labels.set(canvas,text)},{
+      const context=new Proxy({fillText:(text:string)=>labels.set(canvas,text),createLinearGradient:()=>({addColorStop(){}})},{
         get:(ctx,key)=>Reflect.get(ctx,key)??(()=>{})
       });
       return canvas;

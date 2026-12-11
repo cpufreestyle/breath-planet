@@ -1,0 +1,31 @@
+{
+  "route": [
+    "city",
+    "single-pinch stayed in city",
+    "double-pinch opened bedroom"
+  ],
+  "sameSession": true,
+  "pageErrors": [],
+  "viewports": [
+    [
+      390,
+      844
+    ],
+    [
+      844,
+      390
+    ],
+    [
+      360,
+      800
+    ],
+    [
+      840,
+      720
+    ],
+    [
+      1024,
+      800
+    ]
+  ]
+}

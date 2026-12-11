@@ -1,9 +1,13 @@
+import {createSceneCurtain} from "./scene-curtain.js";
+import {createPortalInput} from "./portal-input.js";
+import {yogaExterior} from "../creation/yoga-gallery.js";
+import {createGuestCabinet,GUEST_GAMES,openGuestGame} from "./guest-arcade.js";
 import {createCityCadence} from "./city-cadence.ts";
 import {WebGLRenderer} from "three";
 import {createVilla} from "./villa.js";
 import {bindIslandLayer} from "./villa-portal.js";
 // Called only by the bundled world's renderer, before any XR rendering is installed.
-import {Scene,Group,PerspectiveCamera,Vector3,Matrix4,Quaternion,CanvasTexture,MeshBasicMaterial,Mesh,PlaneGeometry,SphereGeometry,DoubleSide,Raycaster,SRGBColorSpace} from "three";
+import {BoxGeometry,Scene,Group,PerspectiveCamera,Vector3,Matrix4,Quaternion,CanvasTexture,MeshBasicMaterial,Mesh,PlaneGeometry,SphereGeometry,DoubleSide,Raycaster,SRGBColorSpace} from "three";
 import {cityProgram} from "./city-program.js";
 import {parkHarbor,parkActions} from "./park-harbor.js";
 import {createSurround,surroundControl} from "./surround.js";
@@ -182,6 +186,54 @@ else{
 document.addEventListener("DOMContentLoaded",()=>{document.body.append(entry,vrRallyBtn,mrRallyBtn,tapCurtain);if(!islandEntry)desktopRally?.mount()});
 let source,renderer,session,anchor,space,stage,model,camera,pose,reset,placing=true,opening=false;
 const controls=[];
+const portalInput=createPortalInput();
+let switchingPortal=false,doorCurtain=null;
+function leaveThrough(name,action){
+ if(switchingPortal)return;
+ switchingPortal=true;reportIslandPhase("door-"+name);
+ Promise.resolve().then(()=>doorCurtain?doorCurtain.cross(action):action()).catch(()=>{switchingPortal=false;bootLesson("入口未能打开，请再点一次")});
+}
+let guestPier=null,yogaHouse=null;
+async function enterYogaHouse(visit="yoga"){
+ const target=new URL("../creation/index.html",location.href);target.searchParams.set("visit",visit);
+ target.searchParams.set("mode","vr");
+ if(session)await session.end();
+ location.assign(target.href);
+}
+const guestCabinets=[];
+function addGuestPlaza(){
+ yogaHouse=yogaExterior();model.add(yogaHouse.root);
+ yogaHouse.root.position.set(-13,0,37);yogaHouse.root.rotation.y=.16;
+ yogaHouse.face.userData.portal=true;
+ controls.push({mesh:yogaHouse.face,action:()=>leaveThrough("yoga",enterYogaHouse)});
+ guestPier=new Mesh(new BoxGeometry(19,.75,5.5),new MeshBasicMaterial({color:0x435d62}));
+ guestPier.name="游戏广场";guestPier.position.set(18,-.18,37);
+ model.add(guestPier);
+ for(const [index,game] of GUEST_GAMES.entries()){
+   const cabinet=createGuestCabinet(game);
+   cabinet.root.position.set((index-1)*6,.38,0);
+   cabinet.root.scale.setScalar(5.25);
+   cabinet.root.rotation.y=-.18;
+   guestPier.add(cabinet.root);guestCabinets.push(cabinet);
+   cabinet.face.userData.portal=true;
+   controls.push({mesh:cabinet.face,action:()=>leaveThrough(game.id,()=>openGuestGame(game.id,session))});
+ }
+}
+function disposeGuestPlaza(){
+ if(yogaHouse){
+   const index=controls.findIndex(item=>item.mesh===yogaHouse.face);
+   if(index>=0)controls.splice(index,1);
+   yogaHouse.dispose();yogaHouse=null;
+ }
+ if(!guestPier)return;
+ for(const cabinet of guestCabinets){
+   const index=controls.findIndex(item=>item.mesh===cabinet.face);
+   if(index>=0)controls.splice(index,1);
+   cabinet.dispose();
+ }
+ guestCabinets.length=0;
+ guestPier.removeFromParent();guestPier.geometry.dispose();guestPier.material.dispose();guestPier=null;
+}
 let anchorOffset=null;
 let anchorLostAt=null;
 let panorama=null;
@@ -492,7 +544,10 @@ function select(event){
  const target=pointedControl(event.frame,event.inputSource);
  const activeList=xrRally?.active?xrRally.controls:controls;
  const item=activeList.find(({mesh})=>mesh===target);
- if(item){lastNativeSelectAt=now;item.action()}
+ if(item){
+   if(target.userData.portal&&!portalInput.select(event.inputSource,target))return;
+   lastNativeSelectAt=now;item.action();
+ }
 }
 const inputNames={gaze:"视线瞄准",head:"头向瞄准",hand:"手部瞄准",controller:"手柄瞄准","transient-pointer":"系统选择射线"};
 function tell(value){
@@ -584,12 +639,14 @@ function playEvent(event,start){
  }finally{model.remove(s);s.updateMatrixWorld(true)}
 }
 function cleanup(){
+ portalInput.reset();
  if(islandEntry&&!villaEntry){
    session?.removeEventListener("visibilitychange",applyStreetSound);
    window.setIslandStreetSound?.(false);
    islandSound.setEnabled(false);
    delete window.islandAudioVisible;
  }
+ disposeGuestPlaza();
  villaCanvasEvents?.abort();villaCanvasEvents=null;
  villa?.dispose();villa=null;delete state.villa;
  handVisuals?.dispose();handVisuals=null;state.hands=null;
@@ -640,6 +697,7 @@ async function begin(auto=false,launchOpts=null){
     const err=new Error("当前运行环境不支持所选 XR 模式");err.name="NotSupportedError";throw err;
   }
   const optFeatures=villaEntry?["anchors","hit-test","hand-tracking"]:islandEntry?["hand-tracking"]:city?["anchors","hit-test","hand-tracking"]:["anchors"];
+  doorCurtain?.dispose();doorCurtain=null;switchingPortal=false;portalInput.reset();
   session=await navigator.xr.requestSession(sessionMode,{requiredFeatures:["local-floor"],optionalFeatures:optFeatures});
   if(islandEntry&&!villaEntry){
     window.islandAudioVisible=()=>session?.visibilityState==="visible";
@@ -697,7 +755,7 @@ async function begin(auto=false,launchOpts=null){
   if(sessionMode==="immersive-ar"&&state.blend==="opaque")throw Error("当前设备未提供透视合成");
   camera=new PerspectiveCamera(65,1,.025,120);stage=new Group();model=new Group();stage.add(model);
   applyIslandScale(baseScale);
-  const world=new Scene();world.add(stage);world.environment=source.scene.environment;
+  const world=new Scene();doorCurtain=createSceneCurtain(world);world.add(stage);world.environment=source.scene.environment;
   handVisuals=createHandVisuals(world);
   state.hands=handVisuals.status;
   menuCursor=new Mesh(new SphereGeometry(.010,10,8),new MeshBasicMaterial({color:0x80ffad,transparent:true,opacity:.95,depthTest:false,depthWrite:false,toneMapped:false}));
@@ -849,9 +907,10 @@ async function begin(auto=false,launchOpts=null){
     const nursery=label("进入育苗间",0,()=>enterIslandRoom("leaf"));
     menuToggle=label("功能菜单 ▾",.15,()=>setMenuExpanded(!menuExpanded));
     positionMenuButton(menuToggle.mesh,.15,.76);
+    const bedroom=label("回窗边卧室",0,()=>leaveThrough("bedroom",()=>enterYogaHouse("bedroom")));
     const rows=[
       [placeBtn,scaleBtn,eventBtn,soundBtn,exitBtn],
-      [crossing,door,nursery,panBtn],
+      [crossing,door,nursery,panBtn,bedroom],
     ];
     rows.forEach((row,i)=>row.forEach((item,j)=>{
       positionMenuButton(item.mesh,(j-(row.length-1)/2)*.28,.865+i*.105);
@@ -886,6 +945,7 @@ async function begin(auto=false,launchOpts=null){
     state.setRallyImmersion=v=>xrRally?.setImmersion(v);
     state.setRallyView=v=>xrRally?.setView(v);
   }
+  if(islandEntry&&!villaEntry)addGuestPlaza();
   if(islandEntry)divineControls();
   if(islandEntry)lesson=islandLesson(stage);
   if(lesson?.mesh)lesson.mesh.position.set(0,.60,.22);
@@ -896,6 +956,7 @@ async function begin(auto=false,launchOpts=null){
       handVisuals?.setPointerPinch(event.inputSource,true);
       if(islandEntry&&!placing){
         const target=pointedControl(event.frame,event.inputSource);
+        portalInput.start(event.inputSource,target?.userData.portal?target:null,performance.now());
         if(target)pressedMenuButtons.set(event.inputSource,target);
       }
       if(!xrRally?.active&&islandResize?.startSelect(event,space))return;
@@ -908,8 +969,8 @@ async function begin(auto=false,launchOpts=null){
       if(islandResize?.endSelect(event))return;
       playEvent(event,false);
     },
-    interrupt(){pressedMenuButtons.clear();fingerButtons?.reset();islandResize?.cancel();islandGrab?.cancel();stopPlay()},
-    remove(input){pressedMenuButtons.delete(input);handVisuals?.setPointerPinch(input,false);fingerButtons?.remove(input);playInput?.remove(input);capturedInputs.delete(input)}
+    interrupt(){portalInput.reset();pressedMenuButtons.clear();fingerButtons?.reset();islandResize?.cancel();islandGrab?.cancel();stopPlay()},
+    remove(input){portalInput.remove(input);pressedMenuButtons.delete(input);handVisuals?.setPointerPinch(input,false);fingerButtons?.remove(input);playInput?.remove(input);capturedInputs.delete(input)}
   });
   reset=()=>{
     selection.update(false);
@@ -941,10 +1002,17 @@ async function begin(auto=false,launchOpts=null){
        if(target){
          const activeList=xrRally?.active?xrRally.controls:controls;
          const item=activeList.find(({mesh})=>mesh===target);
-         if(item){lastHandPinchClickAt=now;item.action()}
+         if(item&&(!target.userData.portal||portalInput.pinch(input,now))){lastHandPinchClickAt=now;item.action()}
        }
      }
    });
+   if(state.frames>0&&state.locked&&session.visibilityState==="visible"){
+     for(const input of session.inputSources){
+       const h=state.hands,side=input===h.leftInput?"left":input===h.rightInput?"right":null;
+       if(input.hand){if(side&&h[side+"RayActive"])portalInput.sample(input,h[side+"Pinch"])}
+       else if(input.gamepad?.buttons.length)portalInput.sample(input,input.gamepad.buttons[0].pressed);
+     }
+   }
    if(state.frames%30===0){
      state.inputDebug=Array.from(session.inputSources,inp=>({h:inp.handedness,m:inp.targetRayMode,p:inp.profiles,hand:!!inp.hand,handSize:inp.hand?.size||0,grip:!!inp.gripSpace,ray:!!inp.targetRaySpace}));
    }
@@ -987,6 +1055,11 @@ async function begin(auto=false,launchOpts=null){
     resolvedPose.multiplyMatrices(anchorPose,anchorOffset).decompose(stage.position,stage.quaternion,unit)}
    selection.update(true);
    if(playMenu)playMenu.show(playMenu.opened,state.locked,!!(harbor?.visiting||harbor?.loading),controls);
+   if(guestPier){
+     guestPier.visible=state.locked&&!playMenu?.opened&&!harbor?.visiting&&!harbor?.loading;
+     for(const cabinet of guestCabinets)cabinet.face.visible=guestPier.visible;
+     yogaHouse.root.visible=yogaHouse.face.visible=guestPier.visible;
+   }
    stage.updateMatrixWorld(true);
    updateFocus(frame);
    if(islandResize){
@@ -1047,9 +1120,10 @@ async function begin(auto=false,launchOpts=null){
        }
      }
      eyeHighlight?.beforeRender();
-     renderer.render(world,camera);
+     doorCurtain?.update();renderer.render(world,camera);
    }finally{eyeHighlight?.afterRender();powers?.afterFrame();islandGrab?.afterRender();islandWater?.afterRender?.();harbor?.detach(parkScene);model.remove(s);restoreTurboLighting(islandEntry);s.updateMatrixWorld(true)}
    state.perf={calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,jsMs:Math.round((performance.now()-frameStart)*10)/10};
+   if(state.locked&&session.visibilityState==="visible")portalInput.rendered(performance.now());
    if(state.frames===0)reportIslandPhase("rendered");
    state.frames++;state.skyAlpha=sessionMode==="immersive-ar"?0:1;state.orientation=stage.quaternion.toArray();state.position=stage.position.toArray();state.eye=[view.transform.position.x,view.transform.position.y,view.transform.position.z];
   });
