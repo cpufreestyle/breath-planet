@@ -1,8 +1,12 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>猫岛</title></head>
 <body><script>
-// Keep the host capability on its own history entry, out of the original game URL and storage.
 addEventListener("pageshow", () => {
+  if (new URLSearchParams(location.search).get("mode") !== "mr") {
+    location.replace("index.html?visit=tour&mode=vr");
+    return;
+  }
+  // The MR return entry retains the host capability. The game itself never receives it.
   if (!history.state?.islandReturn) {
     history.replaceState({islandReturn:true}, "");
     history.pushState(null, "");

@@ -82,7 +82,7 @@ export function makeNature(theme,invalidate){
  const root=new T.Group(),land=new T.Group(),sky=dome(theme,light);root.add(sky,land);
  const images=[],starts={},request=new AbortController();
  async function resource(file){
-   const response=await fetch("nature/"+file,{signal:request.signal});
+   const response=await fetch("/xr/creation/nature/"+file,{signal:request.signal});
    if(!response.ok)throw Error(file+" HTTP "+response.status);
    return response
  }
@@ -129,7 +129,7 @@ export function makeNature(theme,invalidate){
  }
  if(theme!=="stars"){
    const fish=theme==="deep",file=fish?"emperor_angelfish":"coast_land_rocks_03_lod2";
-   resource(file+".glb").then(r=>r.arrayBuffer()).then(bytes=>loader.parseAsync(bytes,new URL("nature/",document.baseURI).href)).then(({scene:model})=>{
+   resource(file+".glb").then(r=>r.arrayBuffer()).then(bytes=>loader.parseAsync(bytes,new URL("/xr/creation/nature/",document.baseURI).href)).then(({scene:model})=>{
      if(!live){disposeTree(model);return}
      const box=new T.Box3().setFromObject(model),size=box.getSize(new T.Vector3()),mid=box.getCenter(new T.Vector3());
      const scale=(fish?.82:3.4)/Math.max(size.x,size.y,size.z);

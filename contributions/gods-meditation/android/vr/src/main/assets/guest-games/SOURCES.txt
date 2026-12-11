@@ -1,0 +1,7 @@
+https://github.com/cpufreestyle/starcore-ascension/tree/b74678067fe8a9a38ddb374429afa81288f9c708
+https://github.com/cpufreestyle/candy-match3-mr/tree/2f6ed104a2964b3b6b558c0c6a4eda368cab4f55
+StarCore uses the vendored Three.js 0.170 core from Candy Match 3 MR. Upstream MIT notices are included.
+Cat Island packaging skips PWA service-worker registration. The local arcade entry adds an immersive AR tabletop at the viewer's waist height, in-scene navigation and a return to Cat Island. The original engine, boards, models and online editions retain their upstream attribution. Three.js license: Three-r170-LICENSE.txt.
+
+InkRidge by MichaelQiu: https://github.com/cpufreestyle/InkRidge/tree/c488acc2d9b58a8fcb476f6f0ed009a6a32f3de3
+Cat Island includes an independently implemented WebXR interpretation of four breathing scenes, not the upstream Unity app. Original license and asset exceptions: InkRidge-LICENSE.txt.

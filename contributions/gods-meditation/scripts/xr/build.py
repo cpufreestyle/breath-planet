@@ -10,6 +10,11 @@ esbuild=str(Path("node_modules/.bin/"+("esbuild.cmd" if os.name=="nt" else "esbu
 subprocess.run([esbuild,"scripts/xr/spatial.js","--bundle","--minify","--outfile="+str(xr/"bridge.js")],check=True)
 subprocess.run([esbuild,"scripts/creation/app.js","--bundle","--minify","--outfile="+str(xr/"creation/app.js")],check=True)
 subprocess.run([esbuild,"scripts/creation/room-decoder-worker.js","--bundle","--minify","--outfile="+str(xr/"creation/room-decoder.js")],check=True)
+arcade=xr/"arcade"
+arcade.mkdir(exist_ok=True)
+shutil.copyfile("scripts/xr/guest-launcher.html",arcade/"index.html")
+subprocess.run([esbuild,"scripts/xr/guest-launcher.js","--bundle","--minify","--format=esm","--external:./ink-ridge.js","--outfile="+str(arcade/"launcher.js")],check=True)
+subprocess.run([esbuild,"scripts/xr/ink-ridge.js","--bundle","--minify","--format=esm","--outfile="+str(arcade/"ink-ridge.js")],check=True)
 def hook(s):
     pattern=r"(this\.render=function\(([$\w]+),([$\w]+)\)\{)(?=if\(\3!==void 0&&\3\.isCamera)"
     out,n=re.subn(pattern,lambda m:m[1]+"if(window.meditationCapture?.(this,"+m[2]+"))return;",s)

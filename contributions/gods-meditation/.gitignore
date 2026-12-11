@@ -1,12 +1,8 @@
 node_modules/
 dist/
-.gradle/
-.kotlin/
+.playwright-mcp/
 **/build/
+**/.gradle/
+**/.kotlin/
 local.properties
-.env*
-*.jks
-*.keystore
-*.apk
-*.aab
 __pycache__/
