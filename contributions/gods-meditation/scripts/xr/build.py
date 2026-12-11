@@ -2,6 +2,9 @@
 from pathlib import Path
 import base64,gzip,re,subprocess,os,shutil
 from island_grab_tags import tag_island_grab
+from restore_release_assets import restore_release_assets
+
+restore_release_assets()
 assets=Path("android/vr/src/main/assets")
 xr=assets/"xr"
 xr.mkdir(exist_ok=True)
