@@ -20,7 +20,7 @@ internal object SpatialWorldServer {
     private var server: ServerSocket?=null
     private val etags=java.util.concurrent.ConcurrentHashMap<String,String>()
     private val workers=Executors.newFixedThreadPool(4)
-    private val files=setOf("island-sound/touch.ogg","island-sound/sweep.ogg","island-sound/collapse.ogg","creation/cat-island-arcade.glb","creation/entry.html","creation/index.html","creation/app.js","creation/room-decoder.js","creation/park-island.glb","creation/library.flac","creation/workshop.flac","creation/greenhouse.flac","bridge.js","cat-city/index.html","starlight/index.html",
+    private val files=setOf("arcade/index.html","arcade/launcher.js","arcade/ink-ridge.js","island-sound/touch.ogg","island-sound/sweep.ogg","island-sound/collapse.ogg","creation/cat-island-arcade.glb","creation/entry.html","creation/index.html","creation/app.js","creation/room-decoder.js","creation/park-island.glb","creation/library.flac","creation/workshop.flac","creation/greenhouse.flac","bridge.js","cat-city/index.html","starlight/index.html",
         "cat-city/cat-street-e05c76a37e768578.js","cat-city/cat-street-6300645e90d6aacd.bin",
         "cat-city/cat-voice-bcb3a451f008c7b5.mp3")
     private val natureFiles=setOf(
@@ -37,7 +37,7 @@ internal object SpatialWorldServer {
         "creation/nature/shore-atelier.glb",
         "creation/nature/deep-atelier.glb",
         "creation/nature/emperor_angelfish.glb","creation/nature/coast_land_rocks_03_lod2.glb",
-        "creation/nature/seated-room.glb","creation/nature/water-detail.png","creation/nature/evening-sky.jpg","creation/sound/shore.ogg","creation/sound/deep.ogg","creation/sound/stars.ogg",
+        "creation/nature/yoga-wall.jpg","creation/nature/seated-room.glb","creation/nature/water-detail.png","creation/nature/evening-sky.jpg","creation/sound/shore.ogg","creation/sound/deep.ogg","creation/sound/stars.ogg",
         "creation/sound/forest.ogg","creation/sound/spring.ogg","creation/sound/camp.ogg","creation/sound/waves.ogg",
         "creation/sound/aurora.ogg","creation/sound/fireworks.ogg","creation/sound/citynight.ogg")
     @Synchronized private fun start(context: Context) {
@@ -84,6 +84,28 @@ internal object SpatialWorldServer {
         }
         val path=line.getOrNull(1).orEmpty().substringBefore('?').removePrefix("/xr/")
         val bodyLength=length ?: 0
+        // Keep the imported games on a separate browser origin from creation storage.
+        if(host=="localhost:"+PORT){
+            val asset=line.getOrNull(1).orEmpty().substringBefore('?').removePrefix("/")
+            if(line.firstOrNull()=="GET" && bodyLength==0 &&
+                asset.startsWith("guest-games/") && asset.split('/').all { it.matches(Regex("[A-Za-z0-9_-]+(?:[.][A-Za-z0-9_-]+)*")) }){
+                val stream=try {context.assets.open(asset)} catch(_:java.io.FileNotFoundException){null}
+                if(stream!=null){
+                    val mime=when(asset.substringAfterLast('.')){
+                        "html"->"text/html; charset=utf-8";"js"->"application/javascript";"json"->"application/json"
+                        "css"->"text/css; charset=utf-8"
+                        "glb"->"model/gltf-binary";"png"->"image/png";else->"application/octet-stream"
+                    }
+                    stream.use {
+                        out.write("HTTP/1.1 200 OK\r\nContent-Type: $mime\r\nConnection: close\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\n\r\n".toByteArray())
+                        it.copyTo(out)
+                    }
+                    return false
+                }
+            }
+            out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+            return false
+        }
         if(path=="creation/state" && host=="127.0.0.1:"+PORT){
             return CreationStore.serve(context,line.first(),auth,origin,bodyLength,reader,out,
                 keepAlive && (bodyLength==0 || line.first()=="POST"))
@@ -137,10 +159,17 @@ internal object SpatialWorldServer {
     }
     fun openCreation(context: Context,vr:Boolean=false,room:String="") { openUrl(context,"creation",vr,room) }
     fun openIsland(context: Context) { openUrl(context,"creation",false,island=true) }
+    fun openCityTour(context: Context) {
+        launchPage(context, "creation/index.html?visit=tour&mode=vr")
+    }
     private fun openUrl(context: Context,folder:String,vr:Boolean,room:String="",island:Boolean=false){
-        start(context.applicationContext)
         val page=if(island)"entry.html" else "index.html"
-        val url="http://127.0.0.1:"+PORT+"/xr/"+folder+"/"+page+"?mode="+(if(vr)"vr" else "mr")+(if(room in setOf("lamp","film","leaf","bell"))"&room="+room else "")+(if(folder=="creation")"#"+CreationStore.token else "")
+        val path=folder+"/"+page+"?mode="+(if(vr)"vr" else "mr")+(if(room in setOf("lamp","film","leaf","bell"))"&room="+room else "")+(if(folder=="creation")"#"+CreationStore.token else "")
+        launchPage(context,path)
+    }
+    private fun launchPage(context:Context,path:String) {
+        start(context.applicationContext)
+        val url="http://127.0.0.1:"+PORT+"/xr/"+path
         val intent=Intent(Intent.ACTION_VIEW,Uri.parse(url)).setPackage("com.picoxr.browser")
         if(context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)

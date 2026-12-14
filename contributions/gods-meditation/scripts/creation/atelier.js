@@ -80,7 +80,7 @@ export function withAtelier(base,theme,invalidate){
  },5000);
  async function load(){
    try{
-     const response=await fetch("nature/"+theme+"-atelier.glb",{signal:controller.signal});
+     const response=await fetch("/xr/creation/nature/"+theme+"-atelier.glb",{signal:controller.signal});
      if(!response.ok)throw Error("HTTP "+response.status);
      const bytes=await response.arrayBuffer();
      if(disposed||state!=="loading")return;

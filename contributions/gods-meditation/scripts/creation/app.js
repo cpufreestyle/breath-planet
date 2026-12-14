@@ -1,3 +1,4 @@
+import {trailKeys,islandGuideAvailable} from "./yoga-gallery.js";
 import {CanvasTexture,TextureLoader,SRGBColorSpace} from "three";
 import {createWorld,edit,rooms,seeds} from "./world.js";
 import {createAmbience} from "./ambience.js";
@@ -6,6 +7,20 @@ import {loadCatalog,saveCatalog,generateMedia,readMedia} from "./storage.js";
 import {landscapes,familiar,further} from "./landscapes.js";
 import {STORIES} from "./scene-stories.js";
 import {interpretGardenInstruction} from "./garden-steward.js";
+const visit=new URLSearchParams(location.search).get("visit");
+const tourVisit=visit==="tour";
+const bedroomVisit=visit==="bedroom",yogaVisit=tourVisit||bedroomVisit||visit==="yoga";
+async function toIsland(){
+ if(view.mode)await view.end();
+ location.assign("../cat-city/index.html?entry=island&mode=mr");
+}
+const stamps=new Set();
+if(yogaVisit){try{for(const key of JSON.parse(localStorage.getItem("yoga.letters")||"[]"))if(Object.hasOwn(landscapes,key))stamps.add(key)}catch{}}
+function visitPrint(key){
+ if(key==="shore"&&view.letterFlipped){view.flipLetter();return}
+ if(key==="room"){quiet=false;go("room")}
+ else {chosenLandscape=key;quiet=true;go("quiet");chooseLandscape(key)}
+}
 let moreScenery=false,chosenLandscape="shore",leafPreview=false,fromIslandDoor=false,priorWorld;
 function chooseLandscape(key){
  chosenLandscape=key;view.chooseTheme(key);
@@ -47,6 +62,10 @@ function renderActions(){
 function refreshStory(){
  if(!db||screen!=="quiet")return;
  const state=view.environment();
+ if(yogaVisit&&state.storyActive&&Object.hasOwn(landscapes,state.theme)&&!stamps.has(state.theme)){
+   stamps.add(state.theme);view.stamp(state.theme);
+   try{localStorage.setItem("yoga.letters",JSON.stringify([...stamps]))}catch{}
+ }
  const text=state.storyReady?storyLine(state):"";
  const destination=state.journeyDestination||chosenLandscape;
  const waiting=leafPreview?"坐稳后环顾四周，"+landscapes[destination]+"正在展开。":
@@ -102,8 +121,31 @@ function propose(type,value){
  preview=edit(world,cmd);previewCommand=cmd;screen="preview";notify("");draw();
 }
 function mainActions(){
+ if(tourVisit){
+   const move=(to,title)=>item(to,title,()=>{quiet=false;go(to)});
+   const destinations=Object.entries(landscapes).filter(([key])=>screen!=="quiet"||key!==chosenLandscape).map(([key,title])=>item("wall-"+key,title,()=>visitPrint(key)));
+   const state=view.environment();
+   return [
+     ...(screen==="room"?[item("sit","坐在床边",()=>{quiet=true;go("quiet");chooseLandscape("room")})]:[move("room",screen==="city"?"进入窗边卧室":chosenLandscape==="room"?"从床边起身":"回窗边卧室")]),
+     ...(screen==="city"?[]:[move("city","回猫岛城市")]),
+     ...(screen==="quiet"&&state.storyReady?[item("story",STORIES[state.theme][state.storyActive?"undo":"action"],()=>view.toggleStory())]:[]),
+     ...(screen==="quiet"&&state.journeyAction?[item("leaf-"+state.journeyAction,STORIES.spring[state.journeyAction],()=>view.travelLeaf())]:[]),
+     item("sound",muted?"开启声音":"关闭声音",toggle),...destinations];
+ }
  const back=(s,label="返回")=>item("back",label,()=>go(s));
  const w=world,r=w?.scene.rooms[room],theme=rooms[room];
+ if(yogaVisit&&screen==="gallery")return [
+   ...Object.entries({room:"窗边卧室",...landscapes}).map(([key,title])=>item("wall-"+key,title,()=>{
+     visitPrint(key);
+   })),
+   ...(islandGuideAvailable()?[item("guide","游览手记",()=>{
+     const link=document.createElement("a");link.href="cat-island://guide";link.click();
+   })]:[]),
+   item("letter","海岸来信",()=>{const next=trailKeys.find(key=>!stamps.has(key));if(next)visitPrint(next);else view.flipLetter()}),
+   item("trail","拾光手记",()=>{if(view.letterFlipped)view.flipLetter();visitPrint(trailKeys.find(key=>!stamps.has(key))||"shore")}),
+   item("island","回猫岛",toIsland)
+ ];
+ if(yogaVisit&&screen==="room")return [item("sit","坐在床边",()=>{quiet=true;chosenLandscape="room";go("quiet");chooseLandscape("room")}),back("gallery","走到摄影展墙"),item("island","托起猫岛",toIsland)];
  if(screen==="home")return [item("new","创造世界",()=>go("draft")),...(w?[item("continue","继续这座城",()=>go("city")),...(w.scene.buildings[rooms[w.lastRoom].track]?[item("resume","回上次房间",()=>enter(w.lastRoom))]:[]),item("worlds","我的世界",()=>go("worlds"))]:[])];
  if(screen==="worlds")return [...listWorlds().map((v,i)=>item(v.id,v.seed+" · "+(i+1),()=>{world=v;remember();go("city")})),back("home")];
  if(screen==="draft")return [item("seed","换一个傍晚",()=>{seed=(seed+1)%seeds.length;draftPreview=draft();draw()}),item("place","准备放置",()=>{go("place");view.reposition?.()}),back("home","取消")];
@@ -124,6 +166,7 @@ function mainActions(){
    if(state.journeyAction)
      storyButtons.push(item("leaf-"+state.journeyAction,STORIES.spring[state.journeyAction],()=>view.travelLeaf()));
    const leave=item("leave",leafPreview?"结束试玩":"保存离开",()=>{muted=true;leaveSeat("home")});
+   if(yogaVisit)return [...storyButtons,sound,item("gallery",chosenLandscape==="room"?"从床边起身":"回摄影展墙",()=>{quiet=false;go(chosenLandscape==="room"?"room":"gallery")})];
    if(leafPreview)return [...storyButtons,sound,leave];
    return [sound,
    ...(moreScenery?further:familiar).map(key=>item(key,landscapes[key],()=>chooseLandscape(key))),
@@ -165,20 +208,23 @@ async function audio(scene,id){
  if(mediaUrl){URL.revokeObjectURL(mediaUrl);mediaUrl=""}if(!key)return;
  let url=rooms[id].track+".flac";
  if(asset.startsWith("asset:")){const blob=await readMedia(asset);if(ticket!==soundEpoch)return;if(blob){mediaUrl=URL.createObjectURL(blob);url=mediaUrl}}
- sample.src=url;sample.playbackRate=asset.startsWith("builtin:")?[1,.94,1.06][Number(asset.at(-1))]:1;sample.volume=quiet?.32:.50;await sample.play().catch(()=>{if(ticket===soundEpoch){musicKey="";notify("请点击配乐按钮开启声音")}});
+ sample.src=url;sample.playbackRate=asset.startsWith("builtin:")?[1,.94,1.06][Number(asset.at(-1))]:1;sample.volume=quiet?.32:.50;await sample.play().catch(()=>{if(ticket===soundEpoch){musicKey="";if(!tourVisit)notify("请点击配乐按钮开启声音")}});
 }
 function travel(folder,asIsland=false){sessionStorage.setItem("creation.voyage",world.id);const link=()=>location.assign("../"+folder+"/index.html?mode="+(view.mode==="immersive-vr"?"vr":"mr")+"&from=creation"+(asIsland?"&entry=island":""));if(view.mode)view.end().then(link);else link()}
 function draw(){
  if(!db)return;
+ if(yogaVisit)document.body.dataset.yoga=screen;
+ if(tourVisit)document.body.dataset.tour=view.mode?"immersive":"preview";
  actions=mainActions();
- const titles={home:"创世海湾",worlds:"我的世界",draft:seeds[seed],place:"把城放在这里",city:world?.seed,port:"海湾码头",door:names[house],room:rooms[room].name,edit:rooms[room].surface,preview:"预览改变",growth:room==="leaf"?"雨后的花槽":"亮窗旁的街角",quiet:"在窗边坐一会儿",themes:"图案与声音",media:kind==="music"?"试听配乐":"试挂纹样"};
- const hints={home:"为雨里的城市留一盏灯。",worlds:"选一座城，回到上次留下的街区。",draft:"先看街区，再决定在哪里落下它。",place:"窗口内确认即可建城，空间模式下朝向落点并按扳机。",city:"点一栋楼，或从码头出发。拖动可绕城观察。",door:"从门牌选房间；建筑改动可撤销。",room:"拖动环顾卧室，点窗榻编辑物件，或在床边坐下。",edit:"先预览，确认后世界才会改变。",growth:"从窗前望过去，居民停在亮起的街角。",quiet:chosenLandscape==="room"?"留在房间里，随时可以再选一处风景。":"目的地 · "+landscapes[chosenLandscape]+"。坐稳后环顾四周，或选择另一处风景。",preview:previewCommand?.type==="remove"?"移除物件会同步移除关联的街灯或植株。":"确认将保存当前预览；取消可还原。",media:candidate.startsWith("builtin:")?"正在预览随包候选。":"正在预览外部生成素材。",port:"原版世界保留游乐设施、事件与音效；返回可继续创世。"};
+ const titles={gallery:"海边瑜伽冥想屋",home:"创世海湾",worlds:"我的世界",draft:seeds[seed],place:"把城放在这里",city:world?.seed,port:"海湾码头",door:names[house],room:rooms[room].name,edit:rooms[room].surface,preview:"预览改变",growth:room==="leaf"?"雨后的花槽":"亮窗旁的街角",quiet:"在窗边坐一会儿",themes:"图案与声音",media:kind==="music"?"试听配乐":"试挂纹样"};
+ const hints={gallery:"指向墙上的画再捏合，或直接点击一幅画进入。",home:"为雨里的城市留一盏灯。",worlds:"选一座城，回到上次留下的街区。",draft:"先看街区，再决定在哪里落下它。",place:"窗口内确认即可建城，空间模式下朝向落点并按扳机。",city:"点一栋楼，或从码头出发。拖动可绕城观察。",door:"从门牌选房间；建筑改动可撤销。",room:"拖动环顾卧室，点窗榻编辑物件，或在床边坐下。",edit:"先预览，确认后世界才会改变。",growth:"从窗前望过去，居民停在亮起的街角。",quiet:chosenLandscape==="room"?"留在房间里，随时可以再选一处风景。":"目的地 · "+landscapes[chosenLandscape]+"。坐稳后环顾四周，或选择另一处风景。",preview:previewCommand?.type==="remove"?"移除物件会同步移除关联的街灯或植株。":"确认将保存当前预览；取消可还原。",media:candidate.startsWith("builtin:")?"正在预览随包候选。":"正在预览外部生成素材。",port:"原版世界保留游乐设施、事件与音效；返回可继续创世。"};
  if(screen==="growth"&&room==="leaf")hints.growth="窗外细雨落下，花槽泛起水纹，花园幼苗正在抽出新叶。放弃可还原，点「留下这次生长」才会写入这座城。";
- note("path",leafPreview?"":world?world.seed+" / "+(inRoom()?names[house]:"海湾街区"):"猫岛 · 梦幻海湾");
+ note("path",yogaVisit?"猫岛 · 海边瑜伽冥想屋":leafPreview?"":world?world.seed+" / "+(inRoom()?names[house]:"海湾街区"):"猫岛 · 梦幻海湾");
+ if(yogaVisit&&screen==="room"){titles.room="窗边卧室";hints.room="在床边坐下，或从床头去摄影展墙和猫岛。"}
  note("title",leafPreview?"一片叶子的下游":titles[screen]||"");note("hint",hints[screen]||"");
  renderActions();
  const showing=currentScene();const inside=inRoom()?room:null;
- view.show(showing,inside,screen==="growth"?room:null,actions,quiet);view.sound(!muted);
+ view.show(showing,inside,screen==="growth"?room:null,actions,quiet,screen==="gallery");view.sound(!muted);
  if(quiet)refreshStory();
  const ticket=++epoch;texture?.dispose();texture=null;
  if(inside)textureFor(screen==="media"&&kind==="image"?candidate:showing.scene.rooms[room].image,ticket).catch(()=>notify("纹理无法读取，已显示基础材质"));
@@ -187,15 +233,39 @@ function draw(){
 async function pick(key){
  if(!db||busy)return;
  if(key==="@placed"){if(screen!=="place")return;key="confirm"}
+ if(tourVisit&&screen==="city"&&key==="house:library")key="room";
+ if(tourVisit&&screen==="room"){
+   if(key==="wall-room")key="sit";
+   if(key==="trail"||key==="letter")key="wall-"+(trailKeys.find(theme=>!stamps.has(theme))||"shore");
+ }
  const a=actions.find(v=>v.key===key);if(!a)return;
  busy=true;view.busy(true);document.body.setAttribute("aria-busy","true");for(const b of $("actions").children)b.disabled=true;
- try{await a.fn()}catch(e){notify(e.message);if(e.message.includes("重新载入")){try{const oldId=world?.id;db=await loadCatalog();world=db.catalog[oldId]||listWorlds().at(-1);screen=world?"city":"home";previewType="";previewCommand=null;quiet=false;draw();notify("存档已刷新，请重新选择操作")}catch{notify("存档刷新失败，请重试")}}}
+ const crossing=yogaVisit&&(key.startsWith("wall-")||["back","sit","gallery","island","trail","letter","room","city"].includes(key));
+ try{if(tourVisit&&crossing&&!muted)ambience.cue();if(crossing)await view.cross(a.fn);else await a.fn()}catch(e){notify(e.message);if(e.message.includes("重新载入")){try{const oldId=world?.id;db=await loadCatalog();world=db.catalog[oldId]||listWorlds().at(-1);screen=world?"city":"home";previewType="";previewCommand=null;quiet=false;draw();notify("存档已刷新，请重新选择操作")}catch{notify("存档刷新失败，请重试")}}}
  finally{busy=false;view.busy(false);document.body.removeAttribute("aria-busy");for(const b of $("actions").children)b.disabled=false}
 }
-for(const [id,mode] of [["mr","immersive-ar"],["vr","immersive-vr"]])$(id).onclick=async()=>{try{await view.start(mode,leafPreview?"spring":null);draw()}catch(e){notify(e.message)}};
+for(const [id,mode] of [["mr","immersive-ar"],["vr","immersive-vr"]])$(id).onclick=async()=>{try{await view.start(mode,leafPreview?"spring":yogaVisit&&quiet?chosenLandscape:null);draw()}catch(e){notify(e.message)}};
 document.addEventListener("visibilitychange",()=>{if(document.hidden){sample.pause();musicKey=""}else if(db)draw()});
 window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
-(async()=>{try{db=await loadCatalog();world=db.catalog[localStorage.getItem("creation.last")]||listWorlds().at(-1);
+(async()=>{try{
+ if(yogaVisit){
+   db={catalog:{},legacy:0,version:0};world=createWorld(seeds[0],0);if(tourVisit)muted=false;go(tourVisit?"city":bedroomVisit?"room":"gallery");
+   if(tourVisit)$("vr").textContent="进入猫岛 VR";
+   for(const key of stamps)view.stamp(key);
+   document.querySelector("canvas").setAttribute("aria-label",tourVisit?"猫岛城市。抬头选择目的地。":bedroomVisit?"窗边卧室。环顾房间，在床边坐下、走到展墙或托起猫岛。":"摄影展墙。左右拖动看展，点击照片进入。");
+   for(const [id,type] of [["mr","immersive-ar"],["vr","immersive-vr"]]){
+     $(id).hidden=true;
+     if(tourVisit&&id==="mr")continue;
+     navigator.xr?.isSessionSupported(type).then(ok=>{$(id).hidden=!ok}).catch(()=>{});
+   }
+   const mode=new URLSearchParams(location.search).get("mode")||"vr";
+   if(mode&&navigator.xr)try{await view.start(mode==="vr"?"immersive-vr":"immersive-ar");draw()}
+   catch{
+     if(!document.getElementById("vr").hidden)notify(tourVisit?"点「VR 沉浸」进入猫岛城市。":bedroomVisit?"点「VR 沉浸」进入卧室。":"点「VR 沉浸」走进摄影展。");
+   }
+   return;
+ }
+ db=await loadCatalog();world=db.catalog[localStorage.getItem("creation.last")]||listWorlds().at(-1);
  const params=new URLSearchParams(location.search);
  if(params.get("journey")==="leaf"){
    leafPreview=true;priorWorld=world;world=createWorld(seeds[0],0);

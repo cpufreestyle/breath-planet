@@ -25,7 +25,7 @@ function sceneLights(group){
 
 const eye=new T.Vector3(.12,1.48,1.23), up=new T.Vector3(0,1,0);
 const smooth=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
-export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryChange,renderer,camera){
+export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryChange,renderer,camera,tourVisit=false){
  const root=new T.Group(),room=new T.Group(),shell=new T.Group();scene.add(root);root.add(room);room.add(shell);root.visible=false;
  room.scale.setScalar(3.5);
  const gate=makeAperture(root,eye);
@@ -316,7 +316,7 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
    tracking=canTrack;root.visible=canTrack;
    if(!canTrack||suspended){resetClock();mix(theme,0,false);notifyStory();return}
    const dt=prevTime===null?0:Math.max(0,Math.min(1,(t-prevTime)/1000));prevTime=t;
-   prepareStep();if(preview)return;elapsed+=dt;
+   prepareStep();if(preview)return;elapsed+=dt*(tourVisit?4:1);
    // Hold inside the complete room while the chosen environment loads or fails.
    if(environment&&!environment.ready&&elapsed>13)elapsed=13;
    // Only transitions begun during enclosure return through the room.

@@ -9,6 +9,7 @@ import {shorelineMaterials} from "./park-harbor.js";
 import {villaTargets} from "./villa-aim.js";
 import {createVillaSensory} from "./villa-sensory.js";
 import {createVillaPortal,villaCrossing} from "./villa-portal.js";
+import {createGuestCabinet,GUEST_GAMES,openGuestGame} from "./guest-arcade.js";
 
 const marquee={
  shore:"海边 · 听潮看灯塔",deep:"深海 · 珊瑚与游鱼",stars:"星空 · 观星与流星",
@@ -16,6 +17,8 @@ const marquee={
  waves:"海浪 · 礁岸逐浪",aurora:"极光 · 冰原天幕",fireworks:"烟花 · 海湾夜空",
  citynight:"夜城 · 港湾万家灯火"
 };
+const guestKey=game=>"guest-"+game.id;
+const guestGames=new Map(GUEST_GAMES.map(game=>[guestKey(game),game]));
 
 function sign(text,width,height,islandEmblem=false){
  const root=new T.Group(),canvas=document.createElement("canvas");
@@ -49,7 +52,7 @@ function sign(text,width,height,islandEmblem=false){
 
 function frameProbe(targets){
  const phases=["placing","island","hall","seated","preview","game"];
- const keys=[null,"villa","sit","back","enter","retry","return",...Object.keys(landscapes),"story"];
+ const keys=[null,"villa","sit","back","enter","retry","return",...Object.keys(landscapes),...guestGames.keys(),"story"];
  const capacity=256,stride=7,samples=new Float32Array(capacity*stride);
  let previous=null;
  return {capacity,stride,samples,phases,keys,reasons:targets.reasons,
@@ -111,7 +114,7 @@ export function createVilla({world,stage,model,camera,renderer,state,cityScene,r
  const portal=createVillaPortal(renderer,display,[enter,retry,rim,cursor],gameEye),crossing=villaCrossing();
  detail.activePortalMode=portal.mode(detail.portalMode);
  const savedPosition=new T.Vector3(),savedRotation=new T.Quaternion(),machines=new Map();
- const cabinets=[],localEye=new T.Vector3(),cadenceEpsilon=.00001;
+ const cabinets=[],guestCabinets=[],localEye=new T.Vector3(),cadenceEpsilon=.00001;
  const seatedPhases=["seated","preview"];
  let layout,mini,destination,machine,dead=false,now=0,lastPreview=-Infinity,firstPaint=null,viewer=null,phase="placing";
  let generation=0,intent=null,highlight=null,trackingLost=false;
@@ -192,10 +195,27 @@ export function createVilla({world,stage,model,camera,renderer,state,cityScene,r
        // Local coordinates remain the logical slot used by existing callers.
        // A translation on this parent damps the whole visible and hittable subtree.
        const slide=new T.Group();cabinet.parent.add(slide);slide.add(cabinet);
+       const name=sign(marquee[key].split(" · ")[0],.88,.224);
+       const titleMaterial=name.userData.panel.face.material;
+       titleMaterial.alphaTest=.5;titleMaterial.transparent=false;titleMaterial.depthWrite=true;
+       name.name="CabinetTitle_"+key;name.position.set(0,1.966,.632);cabinet.add(name);
        const item={key,cabinet,screen,slide,art:nodes.get("ScreenArt_"+key),home:cabinet.position.clone()};
        machines.set(key,item);cabinets.push(item);
        targets.register(key,cabinet,seatedPhases,{anchor:screen});
      }
+     // Use the right side gaps in the cabinet ring, keeping the central aisle
+     // and the original cabinet faces open from the entrance and the seat.
+     const parent=nodes.get("CatIslandArcade");
+     GUEST_GAMES.forEach((game,index)=>{
+       const guest=createGuestCabinet(game);
+       const angle=T.MathUtils.degToRad(34*(index+1));
+       guest.root.position.set(3.63*Math.sin(angle),0,-3.63*Math.cos(angle));
+       guest.root.scale.y=1.18;
+       guest.root.rotation.y=-angle;
+       guest.root.userData.feedback=(hover,pressed)=>guest.face.material.color.setHex(pressed?0xc9e7db:hover?0xe4fff4:0xffffff);
+       parent.add(guest.root);guestCabinets.push(guest);
+       targets.register(guestKey(game),guest.face,["hall",...seatedPhases],{feedback:guest.root});
+     });
      invalidate();detail.modelReady=true;
    },undefined,()=>{if(!dead){marker.userData.write("点此重试载入");detail.loadError=true}});
  }
@@ -366,6 +386,7 @@ export function createVilla({world,stage,model,camera,renderer,state,cityScene,r
      }
    }
    else if(key==="retry")preview(machine.key);
+   else if(guestGames.has(key))void openGuestGame(guestGames.get(key).id,renderer.xr.getSession());
    else if(machines.has(key)&&detail.theme!==key)preview(key);
  }
  function resolveAim(pointerTransform,viewerTransform,phase){
@@ -518,6 +539,7 @@ export function createVilla({world,stage,model,camera,renderer,state,cityScene,r
    if(dead)return;
    dead=true;sensory.dispose();resetGame();coast.dispose();mini?.removeFromParent();
    grainWork?.return();grainWork=null;grain?.dispose();grain=null;
+   for(const guest of guestCabinets)guest.dispose();
    porch.removeFromParent();rim.removeFromParent();hoverTag.removeFromParent();if(layout)releaseModel(layout);
    for(const obj of [sit,enter,retry,loading,hoverTag,back,porch,returnSign,storySign,prompt,marker]){
      const face=obj.userData.panel.face;
