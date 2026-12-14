@@ -1,5 +1,6 @@
 package org.stillplayer.vr
 
+import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 import android.app.Application
 import android.media.MediaPlayer
 import kotlinx.coroutines.launch
@@ -65,6 +66,7 @@ private fun Sound(application: Application, track: Int, indoor: Boolean) {
 
 @Composable
 internal fun Meditation(application: Application) {
+    val navigator = LocalSpatialNavigator.current
     val prefs = remember { application.getSharedPreferences("rooms_v1",0) }
     var house by remember { mutableStateOf(House.LIBRARY) }
     var mode by remember { mutableStateOf<IslandMode?>(null) }
@@ -144,6 +146,7 @@ internal fun Meditation(application: Application) {
                         }
                     }
                 } }
+                Strip { Control("游览手记") { navigator.openWindowContainer(GUIDE_WINDOW) } }
                 Strip { House.entries.forEach { h -> Control(h.title,house==h) { house=h } } }
                 Strip { house.rooms.forEachIndexed { i,name -> Control("进入"+name) { room=i; error="" } } }
             } else {

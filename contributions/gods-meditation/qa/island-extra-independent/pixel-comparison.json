@@ -1,0 +1,42 @@
+{
+  "fixed-noRings": {
+    "pxAbove1": 9073,
+    "max": 149,
+    "bbox": [
+      331,
+      200,
+      456,
+      300
+    ]
+  },
+  "fixed-original": {
+    "pxAbove1": 199712,
+    "max": 135,
+    "bbox": [
+      0,
+      0,
+      703,
+      479
+    ]
+  },
+  "fixed-restored": {
+    "pxAbove1": 0,
+    "max": 0,
+    "bbox": null
+  },
+  "wake-noWakes": {
+    "pxAbove1": 9404,
+    "max": 105,
+    "bbox": [
+      414,
+      156,
+      641,
+      479
+    ]
+  },
+  "wake-restored": {
+    "pxAbove1": 0,
+    "max": 0,
+    "bbox": null
+  }
+}

@@ -218,5 +218,5 @@ export function makeWildScene(theme,preparedGrain){
    }
  }
  root.userData={theme,offline:true,originalProceduralMaterials:true};
- return {root,update(t){if(disposed)return;const seconds=Number.isFinite(t)?t:0;for(const fn of animated)fn(seconds)},dispose(){if(disposed)return;disposed=true;root.removeFromParent();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()});ownedGeometry.forEach(g=>g.dispose());ownedMaterial.forEach(m=>m.dispose());grain?.dispose();root.clear();animated.length=0}};
+ return {root,update(t){if(disposed)return;const seconds=Number.isFinite(t)?t:0;for(const fn of animated)fn(seconds)},dispose(){if(disposed)return;disposed=true;root.removeFromParent();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()});ownedGeometry.forEach(g=>g.dispose());ownedMaterial.forEach(m=>m.dispose());if(!preparedGrain)grain?.dispose();root.clear();animated.length=0}};
 }

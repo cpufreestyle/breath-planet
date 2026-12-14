@@ -52,6 +52,10 @@ export const STORIES = {
     action: "放下落叶",
     changed: "叶子落在水面上。你盯着它，差点把猜好的答案说出声来。",
     undo: "拾回落叶",
+    atOutlet: "缺了一角的叶子在泉口打转。",
+    follow: "去下游看看",
+    atSea: "木舟旁漂来一片叶子。右边也缺了一角。",
+    return: "回到泉边",
   },
   camp: {
     opening: "守夜的人交班时，特意留了一根好柴。轮到你坐在火边了。",

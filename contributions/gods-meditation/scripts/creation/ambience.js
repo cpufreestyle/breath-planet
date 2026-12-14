@@ -73,5 +73,17 @@ export function createAmbience() {
           console.warn("Meditation ambience unavailable:", theme, error.message);
       });
   }
-  return { update, stop };
+  let cueContext;
+  function cue(){
+    if(!globalThis.AudioContext)return;
+    try{
+      cueContext??=new AudioContext();void cueContext.resume().catch(()=>{});
+      const time=cueContext.currentTime, tone=cueContext.createOscillator(), gain=cueContext.createGain();
+      tone.frequency.setValueAtTime(330,time);tone.frequency.exponentialRampToValueAtTime(196,time+.36);
+      gain.gain.setValueAtTime(.001,time);gain.gain.exponentialRampToValueAtTime(.07,time+.045);gain.gain.exponentialRampToValueAtTime(.001,time+.36);
+      tone.connect(gain);gain.connect(cueContext.destination);tone.start();tone.stop(time+.37);
+      tone.onended=()=>{tone.disconnect();gain.disconnect()};
+    }catch{/* Playback is optional in runtimes without audio. */}
+  }
+  return { update, stop, cue };
 }

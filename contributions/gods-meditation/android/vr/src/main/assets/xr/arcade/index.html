@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>墨岭 · 猫岛</title>
+  <style>
+    html { background:#132d30; color:#fff3df; font:18px/1.65 system-ui,sans-serif }
+    body { margin:0 }
+    #guest-recovery { display:flex; align-items:center; flex-wrap:wrap; gap:1rem; padding:1rem }
+    #guest-recovery[hidden] { display:none }
+    #guest-recovery a,#retry { color:inherit; min-height:44px; align-content:center }
+    #retry { background:#29494a; border:1px solid #557273; border-radius:.4em; padding:.45em .9em; cursor:pointer }
+  </style>
+</head>
+<body>
+  <section id="experience" aria-label="墨岭四景"></section>
+  <nav id="guest-recovery">
+    <span role="status" id="message">正在展开墨岭四景…</span>
+    <a id="return" href="/xr/cat-city/index.html?entry=island&amp;mode=mr">返回猫岛</a>
+    <button id="retry" type="button" hidden onclick="location.reload()">重新载入</button>
+  </nav>
+  <script src="./launcher.js" type="module"></script>
+</body>
+</html>

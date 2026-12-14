@@ -100,7 +100,7 @@ export function createSurround(scene,passthrough){
    const dt=last===null?0:Math.max(0,Math.min(90,time-last));last=time;
    travel=full?Math.min(1,travel+dt/transitionMs):Math.max(0,travel-dt/transitionMs);
    mix=travel*travel*(3-2*travel);
-   fade.value=1-mix;fill.value=mix;sky.visible=visible&&passthrough&&mix>0;mask.visible=visible&&mix<1;
+   fade.value=1-mix;fill.value=mix;sky.visible=visible&&passthrough&&mix>0;mask.visible=visible&&(!passthrough||mix>0)&&mix<1;
    if(mask.visible){
      anchor.updateWorldMatrix(true,false);mask.position.copy(center).applyMatrix4(anchor.matrixWorld);
      anchor.getWorldQuaternion(mask.quaternion);

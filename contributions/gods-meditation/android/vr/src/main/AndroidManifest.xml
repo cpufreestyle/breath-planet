@@ -6,6 +6,15 @@
         android:usesCleartextTraffic="true">
         <activity android:name=".WorldActivity" android:exported="false" android:hardwareAccelerated="true"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|density|keyboardHidden" />
+        <activity android:name=".GuideLinkActivity" android:exported="true"
+            android:noHistory="true" android:excludeFromRecents="true" android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="cat-island" android:host="guide" />
+            </intent-filter>
+        </activity>
         <activity android:name=".CatIslandLaunch" android:exported="true" android:theme="@android:style/Theme.NoDisplay">
             <meta-data android:name="pico.spatial.windowcontainer.id" android:value="Home" />
             <intent-filter>

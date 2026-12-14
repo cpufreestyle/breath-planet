@@ -1,0 +1,18 @@
+{
+  "android/vr/src/main/assets/guest-games/candy-match3-mr/assets/web/candy-orange.glb": {
+    "url": "https://raw.githubusercontent.com/cpufreestyle/candy-match3-mr/2f6ed104a2964b3b6b558c0c6a4eda368cab4f55/assets/web/candy-orange.glb",
+    "sha256": "0ce90578bc71f1314b83780b5539a9e881a19e7998ee00943ae6b95849c672e6"
+  },
+  "android/vr/src/main/assets/guest-games/candy-match3-mr/assets/web/candy-special-cross.glb": {
+    "url": "https://raw.githubusercontent.com/cpufreestyle/candy-match3-mr/2f6ed104a2964b3b6b558c0c6a4eda368cab4f55/assets/web/candy-special-cross.glb",
+    "sha256": "3a6a03e246a3e5b11bcc0842f1617daae905ef57b2bfbf162a55536088c1e804"
+  },
+  "android/vr/src/main/assets/guest-games/candy-match3-mr/webxr/vendor/three/build/three.module.js": {
+    "url": "https://raw.githubusercontent.com/cpufreestyle/candy-match3-mr/2f6ed104a2964b3b6b558c0c6a4eda368cab4f55/webxr/vendor/three/build/three.module.js",
+    "sha256": "ce1fa418de16a19495a9f72495580e3015d7745c296d3ce0485897f902ddedfb"
+  },
+  "android/vr/src/main/assets/guest-games/starcore-ascension/webxr/vendor/three/build/three.module.js": {
+    "url": "https://raw.githubusercontent.com/cpufreestyle/candy-match3-mr/2f6ed104a2964b3b6b558c0c6a4eda368cab4f55/webxr/vendor/three/build/three.module.js",
+    "sha256": "ce1fa418de16a19495a9f72495580e3015d7745c296d3ce0485897f902ddedfb"
+  }
+}

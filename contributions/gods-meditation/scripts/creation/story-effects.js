@@ -150,15 +150,84 @@ function buoy(group){
   const model=bed(group,assembly(parts),1.45,-.04,-4.45);
   return(t,a)=>{model.position.y=(1-a)*.42+.041*Math.sin(t*1.23);model.rotation.z=.12*Math.sin(t*.81)};
 }
+export const leafContact=.65, leafArrival=4.2;
+const springStart=vector(-.38,-.027,-2.18), springOutlet=vector(.23,.055,-3.38);
+function leafModel(){
+  const center=[0,.055,.015], tip=[0,0,-.37], base=[0,0,.30];
+  const left=[tip,[-.14,.006,-.20],[-.20,.013,.020],[-.13,.006,.18],base];
+  const right=[tip,[.15,.006,-.19],[.216,.008,-.08],[.074,.031,-.027],[.215,.008,.076],[.13,.006,.18],base];
+  const face=edge=>polygon([center,...edge],edge.slice(1).flatMap((_,i)=>[0,i+1,i+2]));
+  return assembly([
+    [face(left),0xc27529],[face(right),0xeaa943],
+    [twig([0,.010,-.30],center,.009),0xffd47b],
+    [twig(center,[0,.015,.29],.011),0xffd47b],
+    [twig(center,[-.16,.027,-.095],.006),0xf9c755],
+    [twig(center,[.15,.028,.119],.006),0xffd47b],
+    [twig([0,.015,.29],[.04,.021,.42],.011),0xa26534],
+  ]);
+}
 function leaf(group){
-  const spine=[[0,.01,-.41],[0,.067,-.17],[0,.07,.12],[0,0,.34]],parts=[];
-  for(const side of [-1,1]){
-    const edge=[[0,.01,-.41],[side*.15,.019,-.18],[side*.19,.018,.07],[0,0,.34]];
-    parts.push([polygon([...spine,...edge],[0,1,5,1,2,5,2,6,5,2,3,6]),side===1?0xd89234:0xbe6f2c]);
+  const model=leafModel(), rings=[];
+  group.add(model);
+  const contact=vector(.04,.021,.42).applyAxisAngle(vector(0,1,0),.12).add(springStart);
+  contact.y=-.028;
+  const geometry=new T.RingGeometry(.93,1,48);
+  geometry.rotateX(-Math.PI/2);
+  for(let i=0;i<2;i++){
+    const material=new T.MeshBasicMaterial({color:0xb8e4d1,transparent:true,depthWrite:false,side:T.DoubleSide});
+    const ring=new T.Mesh(i?geometry.clone():geometry,material);
+    ring.position.copy(contact);
+    group.add(ring);rings.push(ring);
   }
-  parts.push([twig([0,.02,.28],[.04,.04,.47],.014),0x79502c]);
-  const model=bed(group,assembly(parts),-.38,.018,-2.55);
-  return(t,a)=>{model.position.set(.12*Math.sin(t*.29),.85*(1-a)+.011*Math.sin(t*.53),.12*Math.cos(t*.25));model.rotation.set(.28*(1-a),.8+.27*Math.sin(t*.21),.66*(1-a))};
+  const animate=(seconds,amount)=>{
+    const floatTime=Math.max(0,seconds-leafContact);
+    const glide=T.MathUtils.smoothstep(seconds,leafContact,leafArrival);
+    const hover=Math.max(0,seconds-leafArrival);
+    const drop=1-T.MathUtils.smoothstep(seconds,0,leafContact);
+    const lift=1-amount;
+    model.position.copy(springStart).lerp(springOutlet,glide);
+    model.position.x+=.16*Math.sin(Math.PI*glide)+.07*Math.sin(hover*.9);
+    model.position.y+=(drop+lift)*.48+.008*Math.sin(floatTime*2.1);
+    model.rotation.set((drop+lift)*.28+.32*glide,.12+.56*glide+.17*Math.sin(hover*.64),.40*(drop+lift));
+    for(let i=0;i<rings.length;i++){
+      const ring=rings[i];
+      const age=seconds-leafContact-i*.23;
+      ring.visible=age>=0&&age<1.25&&amount===1;
+      if(ring.visible){
+        ring.scale.setScalar(.035+.64*age);
+        ring.material.opacity=.62*(1-age/1.25);
+      }
+    }
+  };
+  const target=vector(.12,1.25,.82), releasePoint=vector(0,0,0);
+  let fromHand=false;
+  animate.grip=point=>{
+    fromHand=false;
+    model.position.copy(point??target);
+    model.rotation.set(.52,.12,0);
+    model.scale.setScalar(.28);
+    for(const ring of rings)ring.visible=false;
+  };
+  animate.release=()=>{releasePoint.copy(model.position);fromHand=true};
+  animate.position=model.position;
+  return Object.assign((seconds,amount)=>{
+    animate(seconds,amount);
+    const approach=fromHand?T.MathUtils.smoothstep(seconds,0,leafContact):1;
+    if(approach<1){
+      model.position.copy(releasePoint).lerp(springStart,approach);
+      model.rotation.set(.52*(1-approach),.12,0);
+    }
+    model.scale.setScalar(.28+.72*approach);
+  },{grip:animate.grip,release:animate.release,position:model.position});
+}
+function downstreamLeaf(group){
+  // The baked shore scene supplies the fixed dinghy beside the dock.
+  const model=leafModel();group.add(model);
+  return seconds=>{
+    const approach=T.MathUtils.smoothstep(seconds,0,1.6);
+    model.position.set(.70+.25*(1-approach),.054+.015*Math.sin(seconds*1.6),-4.73+.42*(1-approach));
+    model.rotation.set(.32+.04*Math.sin(seconds),.68,.055*Math.sin(seconds*1.6));
+  };
 }
 function log(group){
   const parts=[[twig([-.47,0,.28],[.47,.16,-.25],.13,10),0x9e6550],
@@ -169,18 +238,21 @@ function log(group){
   return(t,a)=>{model.position.set(.63*(1-a),.60*(1-a),.38*(1-a));model.rotation.z=.48*(1-a)};
 }
 
-const make={shore:boat,deep:g=>swarm(g,false),stars:constellation,forest:g=>swarm(g,true),aurora:curtain,fireworks:bloom,citynight:windows,waves:buoy,spring:leaf,camp:log};
+const make={shore:boat,deep:g=>swarm(g,false),stars:constellation,forest:g=>swarm(g,true),aurora:curtain,fireworks:bloom,citynight:windows,waves:buoy,spring:leaf,camp:log,downstream:downstreamLeaf};
 export function createStoryEffect(theme){
   if(!Object.hasOwn(make,theme))throw new RangeError("Unknown story theme: "+theme);
   const group=new T.Group();group.name="story-"+theme;group.visible=false;
   const animate=make[theme](group);
   let disposed=false;
-  return {group,update(seconds,amount){
+  return {group,position:animate.position,grip(point){
+    if(disposed||!animate.grip)return;
+    group.visible=true;animate.grip(point);
+  },release:animate.release,update(seconds,amount){
     if(disposed)return;
     const a=Number.isFinite(amount)?T.MathUtils.clamp(amount,0,1):0;
     group.visible=a>0;
     if(!group.visible)return;
-    group.scale.setScalar(Math.min(1,a*4));
+    if(theme!=="spring")group.scale.setScalar(Math.min(1,a*4));
     animate(Number.isFinite(seconds)?Math.max(0,seconds):0,a);
   },dispose(){
     if(disposed)return;disposed=true;group.visible=false;group.removeFromParent();

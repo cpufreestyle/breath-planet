@@ -5,7 +5,7 @@ const {createDivineInput}=await import(new URL("../scripts/xr/divine-input.js",i
 const point=(x=0,y=0,z=0)=>({x,y,z});
 const transform=(x=0)=>({position:point(x),orientation:{x:0,y:0,z:0,w:1}});
 type Point=ReturnType<typeof point>;
-type Ray={origin:Point};
+type Ray={origin:Point;direction:Point};
 function pointer(mode:string,handedness="right"){
   return {targetRayMode:mode,handedness,targetRaySpace:{},gripSpace:{}};
 }
@@ -23,25 +23,36 @@ function fixture(){
     getPose:(s:object)=>poses.has(s)?{transform:poses.get(s)}:null,
     getJointPose:(s:string)=>joints.has(s)?{transform:{position:joints.get(s)}}:null
   };
-  const record={aim:"",origin:0,grip:0,starts:0,ends:[] as boolean[],palms:0};
+  const record={aim:"",origin:0,grip:0,starts:0,ends:[] as boolean[],palms:0,palmOrigin:0,palmDirection:point(),palmLocked:false};
+  const casts:{source:object;origin:Point}[]=[];
+  const halos=new Map<object,Point[]>();
+  const charging=new Map<object,number>();
   const blocked=new Set<object>(),space={};
   const input=createDivineInput({
     aim:(r:Ray,k:string)=>{record.origin=r.origin.x;record.aim=k},
     begin:(r:Ray,p:Point,k:string)=>{record.origin=r.origin.x;record.grip=p.x;record.aim=k;record.starts++;return true},
     move:(p:Point)=>{record.grip=p.x},end:(cancelled:boolean)=>record.ends.push(cancelled),
-    palm:()=>record.palms++,blocked:(_:object,s:object)=>blocked.has(s)
+    palm:(r:Ray,source:object)=>{record.palms++;record.palmOrigin=r.origin.x;record.palmDirection=point(r.direction.x,r.direction.y,r.direction.z);casts.push({source,origin:point(r.origin.x,r.origin.y,r.origin.z)})},
+    palmFocus:(center:Point|null,progress:number,locked:boolean,source:object,outline:Point[]|null)=>{
+      record.palmLocked=locked;
+      if(outline)halos.set(source,outline);else halos.delete(source);
+      if(center&&!locked)charging.set(source,progress);else charging.delete(source);
+    },
+    blocked:(_:object,s:object)=>blocked.has(s)
   });
-  function spread(y:number,gap:number){
-    joints.set("wrist",point(0,y,0));
-    joints.set("index-finger-phalanx-proximal",point(-.025,y,-.035));
-    joints.set("pinky-finger-phalanx-proximal",point(.025,y,-.035));
+  function spread(y:number,gap:number,offset=0){
+    joints.set("wrist",point(offset,y,0));
     for(const [i,finger] of ["index","middle","ring","pinky"].entries()){
-      joints.set(finger+"-finger-tip",point(-.025+i*.016,y,-.14));
-      joints.set(finger+"-finger-phalanx-intermediate",point(-.025+i*.016,y,-.075));
+      joints.set(finger+"-finger-tip",point(offset-.025+i*.016,y,-.14));
+      joints.set(finger+"-finger-phalanx-distal",point(offset-.025+i*.016,y,-.111));
+      joints.set(finger+"-finger-phalanx-intermediate",point(offset-.025+i*.016,y,-.075));
+      joints.set(finger+"-finger-phalanx-proximal",point(offset-.025+i*.016,y,-.035));
     }
-    joints.set("thumb-tip",point(-.025+gap,y,-.14));
+    joints.set("thumb-tip",gap>=.08?point(offset-.064,y,-.052):point(offset-.025+gap,y,-.14));
+    joints.set("thumb-phalanx-proximal",point(offset-.027,y,-.020));
+    joints.set("thumb-phalanx-distal",point(offset-.047,y,-.036));
   }
-  return {left,right,gaze,intent,hand,poses,joints,record,blocked,frame,input,space,spread,
+  return {left,right,gaze,intent,hand,poses,joints,record,casts,halos,charging,blocked,frame,input,space,spread,
     tick:(ms:number)=>input.update(frame,space,ms,true),event:(s:object)=>({frame,inputSource:s})};
 }
 
@@ -90,12 +101,103 @@ test("joint pinch has hysteresis, one owner and explicit re-arm after tracking l
   assert.deepEqual(f.record.ends,[false,true,false]);
 });
 
-test("open palm requires downward travel over time and respects cooldown",()=>{
+test("flat palm reports charging for three seconds before showing its outline and following a slow press",()=>{
   const f=fixture();f.frame.session.inputSources=[f.hand];
   const sample=(t:number,y:number)=>{f.spread(y,.08);f.tick(t)};
-  sample(0,1);sample(50,1);sample(110,1);sample(150,.97);sample(190,.90);
-  assert.equal(f.record.palms,1);sample(220,.86);sample(280,.8);assert.equal(f.record.palms,1);
-  f.blocked.add(f.hand);sample(2000,1);sample(2110,1);sample(2180,.92);assert.equal(f.record.palms,1);
+  for(let t=0;t<3000;t+=100){sample(t,1);assert.equal(f.record.palmLocked,false)}
+  sample(2999,1);assert.equal(f.record.palmLocked,false);assert.equal(f.charging.get(f.hand),2999/3000);
+  sample(3000,1);
+  assert.equal(f.record.palmLocked,true);
+  assert.equal(f.charging.size,0);assert.equal(f.halos.size,1);
+  f.poses.set(f.hand.targetRaySpace,transform(20));
+  for(let i=1;i<=7;i++)sample(3000+i*100,1-i*.01);
+  assert.equal(f.record.palms,1);assert.ok(Math.abs(f.record.palmOrigin)<.002);
+  assert.deepEqual(f.record.palmDirection,point(0,-1,0));
+  assert.equal(f.record.palmLocked,false);
+  sample(3770,.86);sample(3820,.8);assert.equal(f.record.palms,1);
+  f.blocked.add(f.hand);for(let t=4000;t<=7100;t+=100)sample(t,1);sample(7190,.92);
+  assert.equal(f.record.palms,1);
+});
+
+test("a relaxed thumb and a side-bent finger can charge and lateral movement repositions a locked aim",()=>{
+  const f=fixture();f.frame.session.inputSources=[f.hand];
+  for(let i=0;i<=30;i++){
+    f.spread(1,.08);
+    f.joints.set("thumb-phalanx-distal",point(-.05,.982,-.033));
+    f.tick(i*100);
+  }
+  assert.equal(f.record.palmLocked,true);
+  for(let i=0;i<=30;i++){
+    f.spread(1,.08);
+    f.joints.set("ring-finger-phalanx-distal",point(.045,1,-.111));
+    f.tick(3200+i*100);
+  }
+  assert.equal(f.record.palmLocked,true);
+  for(let i=0;i<=30;i++){f.spread(1,.08);f.tick(6400+i*100)}
+  assert.equal(f.record.palmLocked,true);
+  f.spread(1,.08,.08);f.tick(9490);
+  assert.equal(f.record.palmLocked,true);
+  f.spread(.91,.08,.13);f.tick(9560);
+  assert.equal(f.record.palms,1);
+  assert.ok(Math.abs(f.record.palmOrigin-.13)<.002);
+});
+
+test("moving or curled palms cannot lock, and loss of joints clears a lock",()=>{
+  const f=fixture();f.frame.session.inputSources=[f.hand];
+  for(let i=0;i<=30;i++){f.spread(1-i*.016,.08);f.tick(i*100)}
+  assert.equal(f.record.palmLocked,false);assert.equal(f.record.palms,0);
+  for(let i=0;i<=30;i++){
+    f.spread(1,.08);
+    for(const finger of ["ring","middle","pinky"])f.joints.set(finger+"-finger-tip",point(.02,.96,-.042));
+    f.tick(3200+i*100);
+  }
+  assert.equal(f.record.palmLocked,false);
+  for(let i=0;i<=30;i++){f.spread(1,.08);f.tick(6400+i*100)}
+  assert.equal(f.record.palmLocked,true);
+  f.joints.delete("wrist");f.tick(9480);assert.equal(f.record.palmLocked,false);
+  f.spread(.90,.08);f.tick(9500);assert.equal(f.record.palms,0);
+});
+
+test("small drift preserves a lock, but turning around a fixed wrist cancels even during a drop",()=>{
+  const f=fixture();f.frame.session.inputSources=[f.hand];
+  for(let i=0;i<=30;i++){f.spread(1,.08,i*.0003);f.tick(i*100)}
+  assert.equal(f.record.palmLocked,true);
+  f.spread(1,.08,.010);f.tick(3050);
+  assert.equal(f.record.palmLocked,true);
+  f.spread(.90,.08,.010);
+  for(const [key,p] of f.joints)f.joints.set(key,point(.010-p.z,p.y,p.x-.010));
+  f.tick(3100);
+  assert.equal(f.record.palmLocked,false);
+  assert.equal(f.record.palms,0);
+});
+
+test("left and right palms show separate silhouettes, release together, and clear independently on tracking loss",()=>{
+  const f=fixture();
+  const left={...pointer("tracked-pointer","left"),hand:{get:(key:string)=>"left:"+key}};
+  f.frame.session.inputSources=[left,f.hand];
+  function sample(t:number,y:number,offset=0,leftTracked=true){
+    f.spread(y,.08,offset);
+    for(const [name,p] of Array.from(f.joints).filter(([key])=>!key.startsWith("left:"))){
+      if(leftTracked)f.joints.set("left:"+name,point(-p.x-.25,p.y,p.z));
+      else f.joints.delete("left:"+name);
+    }
+    f.tick(t);
+  }
+  for(let t=0;t<=3000;t+=100)sample(t,1);
+  assert.equal(f.halos.size,2);
+  assert.equal(f.halos.get(left)?.length,45);
+  assert.equal(f.halos.get(f.hand)?.length,45);
+  assert.ok(f.halos.get(left)?.every(p=>p.x<-.16));
+  for(let i=1;i<=7;i++)sample(3000+i*100,1-i*.01,.15);
+  assert.equal(f.halos.size,0);
+  assert.deepEqual(f.casts.map(c=>c.source),[left,f.hand]);
+  assert.ok(Math.abs(f.casts[0].origin.x+.40)<.002);
+  assert.ok(Math.abs(f.casts[1].origin.x-.15)<.002);
+  for(let t=3800;t<=6800;t+=100)sample(t,1);
+  sample(6870,1,0,false);
+  assert.deepEqual([...f.halos.keys()],[f.hand]);
+  sample(6930,.9,0,false);
+  assert.deepEqual(f.casts.map(c=>c.source),[left,f.hand,f.hand]);
 });
 
 test("system pinch works without exposed joints and sticks to its own ray",()=>{
@@ -131,4 +233,22 @@ test("a tracked grip cannot jump to a ray when the grip pose drops out",()=>{
   f.poses.delete(f.right.gripSpace);f.tick(280);assert.deepEqual(f.record.ends,[true]);
   f.poses.set(f.right.gripSpace,transform(13));f.poses.delete(f.right.targetRaySpace);
   assert.equal(f.input.selectStart(e,f.space),false);
+});
+
+test("an unassigned transient hand charges inside the region despite jitter and a brief tracking gap",()=>{
+  const f=fixture();
+  const hand={...f.hand,handedness:"none",targetRayMode:"transient-pointer"};
+  f.frame.session.inputSources=[hand];
+  for(let t=0;t<=3200;t+=100){
+    f.spread(1,.08,.036*Math.sin(t/250));
+    f.joints.delete("thumb-phalanx-distal");
+    f.joints.delete("pinky-finger-phalanx-intermediate");
+    if(t===1500)f.joints.delete("index-finger-tip");
+    f.tick(t);
+    if(t===3000)assert.equal(f.record.palmLocked,false);
+  }
+  assert.equal(f.record.palmLocked,true);
+  assert.equal(f.halos.get(hand)?.length,45);
+  f.spread(.94,.08);f.tick(3250);
+  assert.equal(f.record.palms,1);
 });

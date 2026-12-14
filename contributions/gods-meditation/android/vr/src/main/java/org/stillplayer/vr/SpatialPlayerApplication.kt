@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.sp
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.foundation.dsl.DefaultWindowContainer
+import com.pico.spatial.ui.foundation.dsl.Form
+import com.pico.spatial.ui.foundation.dsl.WindowContainer
 import com.pico.spatial.ui.foundation.dsl.Stage
 import com.pico.spatial.ui.foundation.dsl.launch
 import com.pico.spatial.ui.platform.stub.SpatialLaunchActivity
@@ -70,6 +72,7 @@ class SpatialPlayerApplication : Application() {
                     } else Meditation(this@SpatialPlayerApplication)
                 }
             }
+            WindowContainer(id = GUIDE_WINDOW, form = Form.Planar) { PicoTheme { IslandGuide() } }
             Stage(id = IslandMode.MR.stage) { SpatialView(initial = { _, _ -> }) }
             Stage(id = IslandMode.VR.stage) { IslandBackdrop() }
             Stage(id = NIGHT_STAGE) { SpatialView(initial = { _, _ -> }) }

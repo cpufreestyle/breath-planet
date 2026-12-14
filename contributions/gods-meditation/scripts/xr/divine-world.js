@@ -6,62 +6,88 @@ import {
 import {acceptsTrialTarget,makeTrial,trialScripts} from "./divine-trials.js";
 import {createActionParticles} from "./action-particles.js";
 import {createPalmRuneSystem} from "./palm-rune.js";
+import {createPalmAftermath} from "./palm-aftermath.js";
+import {createPalmScenery} from "./palm-scenery.js";
+import {measureIslandObject} from "./island-bounds.js";
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const ease=x=>x*x*(3-2*x);
 const names={person:"居民",cat:"猫咪",dog:"小狗",car:"汽车",prop:"街头物件",building:"大楼"};
 const propNames={bench:"长椅",postbox:"邮筒",planter:"花箱",crate:"木箱",bin:"垃圾桶"};
 
-export function createDivineWorld(stage,cityScene){
+export function createDivineWorld(stage,cityScene,{onPalmImpact=()=>{},getPlacedBuildingTargets}={}){
   const root=new Group();root.name="divine-session-effects";
   const particles=createActionParticles(root);
   const palmRune=createPalmRuneSystem(root);
+  const aftermath=createPalmAftermath(root);
+  const scenery=createPalmScenery(cityScene);
+  const scorchMaterial=new MeshBasicMaterial({color:0x342c27});
   const ringGeometry=new RingGeometry(.84,1,48);ringGeometry.rotateX(-Math.PI/2);
   const ringMaterial=new MeshBasicMaterial({color:0xffcf78,transparent:true,opacity:.94,side:DoubleSide,depthWrite:false});
   const focus=new Mesh(ringGeometry,ringMaterial);root.add(focus);focus.visible=false;
   const gold=new MeshBasicMaterial({color:0xe6ab58});
   let springGeometry=null;
   let targets=[],selection=null,aimHitPoint=null,held=null,trial=null,time=0,nextQuery=0,attached=false;
+  let baseTargets=[];
+  const placedTargets=new Map();
   const transactions=[],ephemerals=[],byNode=new Map(),originals=[];
-  const status={targetId:null,targetKind:null,targetName:null,heldId:null,trial:null,runePhase:"idle",lastAction:null,message:"",actions:0,undos:0,available:0,effects:0,active:false};
+  const collapseByTarget=new Map(),ruins=[],landings=[],scorchOriginals=[],scorchParts=[];
+  const islandBounds=new Box3(),cloudCenter=new Vector3(),cloudSize=new Vector3(),palmLocal=new Vector3();
+  const cloudByEvent=new Map(),paired=new Set(),clouds=[];
+  const status={targetId:null,targetKind:null,targetName:null,heldId:null,trial:null,runePhase:"idle",palmCloud:null,palmClouds:0,palmRuins:0,palmSceneryRuins:0,lastAction:null,message:"",actions:0,undos:0,available:0,effects:0,active:false};
   const inverseCity=new Matrix4(),transform=new Matrix4(),parentTransform=new Matrix4(),delta=new Matrix4(),partMatrix=new Matrix4(),composeMatrix=new Matrix4();
   const occlusionRay=new Raycaster(),occlusionHits=[];
   const ray=new Ray(),groundPlane=new Plane(new Vector3(0,1,0),0),hit=new Vector3(),center=new Vector3(),size=new Vector3(),temp=new Vector3(),goal=new Vector3();
   const bbox=new Box3(),dummy=new Object3D(),shift=new Matrix4();
   const maxActions=8;
   function coordinates(v){return new Vector3().copy(v).applyMatrix4(inverseCity)}
+  function palmFocus(point,progress,locked,source,outline){
+    const local=point?palmLocal.copy(point).applyMatrix4(inverseCity):null;
+    const cityUnitsPerMeter=Math.hypot(inverseCity.elements[0],inverseCity.elements[1],inverseCity.elements[2]);
+    palmRune.focusPalm(local,progress,locked,time,cityUnitsPerMeter,source,outline,inverseCity);
+  }
+  function targetRecord(t){
+    const parts=[];t.object.traverse(child=>{if(child.userData.xrInstance)parts.push(child.userData.xrInstance)});
+    const title=t.kind==="building"?globalThis.catIslandCatalogue?.buildings?.[t.id]:
+      t.kind==="prop"?propNames[t.propType]:null;
+    const o=t.object;
+    const localBounds=t.kind==="building"?measureIslandObject(o,new Box3(),o):null;
+    const surfaces=[];
+    if(localBounds)o.traverseVisible(child=>{if(child.isMesh&&!child.isInstancedMesh)surfaces.push(child)});
+    return {...t,parts,localBounds,name:title??names[t.kind],baseBox:new Box3(),shownBox:new Box3(),
+      surfaces,move:new Matrix4(),original:new Matrix4(),partOriginals:parts.map(()=>new Matrix4())};
+  }
   function refresh(){
-    if(targets.length||time<nextQuery)return;
-    nextQuery=time+300;
-    const list=globalThis.meditationCity?.xrTargets?.()??[];
-    targets=list.filter(t=>t.object&&names[t.kind]).map(t=>{
-      const parts=[];t.object.traverse(child=>{if(child.userData.xrInstance)parts.push(child.userData.xrInstance)});
-      const title=t.kind==="building"?globalThis.catIslandCatalogue?.buildings?.[t.id]:
-        t.kind==="prop"?propNames[t.propType]:null;
-      const o=t.object;
-      let localBounds=null;
-      if(t.kind==="building"){
-        localBounds=new Box3().makeEmpty();
-        const inv=new Matrix4().copy(o.matrixWorld).invert(),relative=new Matrix4();
-        o.traverse(child=>{
-          if(!child.geometry)return;
-          if(child.isInstancedMesh&&!child.boundingBox)child.computeBoundingBox();
-          if(!child.geometry.boundingBox)child.geometry.computeBoundingBox();
-          const b=child.isInstancedMesh?child.boundingBox:child.geometry.boundingBox;
-          if(b)localBounds.union(b.clone().applyMatrix4(relative.multiplyMatrices(inv,child.matrixWorld)));
-        });
-        if(localBounds.isEmpty())localBounds=null;
+    let changed=false;
+    if(!baseTargets.length&&time>=nextQuery){
+      nextQuery=time+300;
+      const list=globalThis.meditationCity?.xrTargets?.()??[];
+      baseTargets=list.filter(t=>t.object&&names[t.kind]).map(targetRecord);
+      changed=baseTargets.length>0;
+    }
+    if(getPlacedBuildingTargets){
+      const list=getPlacedBuildingTargets();
+      for(const t of list){
+        if(!t.object||placedTargets.has(t.object))continue;
+        placedTargets.set(t.object,targetRecord(t));
+        changed=true;
       }
-      return {...t,parts,localBounds,name:title??names[t.kind],baseBox:new Box3(),shownBox:new Box3(),
-        move:new Matrix4(),original:new Matrix4(),partOriginals:parts.map(()=>new Matrix4())};
-    });
+      if(placedTargets.size!==list.length){
+        for(const object of placedTargets.keys()){
+          if(list.some(t=>t.object===object))continue;
+          placedTargets.delete(object);
+          changed=true;
+        }
+      }
+    }
+    if(changed)targets=baseTargets.concat([...placedTargets.values()]);
     status.available=targets.length;
   }
   function active(object){for(let n=object;n;n=n.parent){if(!n.visible)return false;if(n===cityScene)return true}return false}
   function sampleBounds(t){
     const o=t.object,box=t.baseBox;
     transform.multiplyMatrices(inverseCity,o.matrixWorld);
-    if(t.localBounds)box.copy(t.localBounds).applyMatrix4(transform);
+    if(t.localBounds&&!t.localBounds.isEmpty())box.copy(t.localBounds).applyMatrix4(transform);
     else {
       const r=t.radius??.65;
       center.setFromMatrixPosition(transform);
@@ -235,37 +261,47 @@ export function createDivineWorld(stage,cityScene){
     }
     if(mode!=="palm")return false;
     if(target.kind!=="building"&&target.kind!=="street")return false;
-    const consumed=palmRune.consumeRune();
+    scenery.refresh();
+    const hand=palmRune.handSnapshot(options?.source);
+    const consumed=hand?null:palmRune.consumeRune();
     const runeOpts={
       time,
       cometOrigin:options?.cometOrigin??consumed?.origin??null,
       angle:options?.angle??consumed?.angle??Math.PI,
       fingers:options?.fingers??consumed?.fingers??1,
-      seed:options?.seed??consumed?.seed
+      seed:options?.seed??consumed?.seed,
+      hand
     };
     let base,height=0,radius=3.4,site;
     if(target.kind==="building"){
       bbox.copy(target.baseBox);bbox.getSize(size);bbox.getCenter(center);
       base=new Vector3(center.x,bbox.min.y,center.z);height=size.y;
       radius=clamp(Math.max(size.x,size.z)*.48,2.5,6);
-      site=new Vector3(base.x,Math.max(.02,base.y),bbox.max.z+radius*1.05);
+      site=hand?new Vector3(hand.origin.x,Math.max(.02,base.y),hand.origin.z):
+        new Vector3(base.x,Math.max(.02,base.y),bbox.max.z+radius*1.05);
       site.y=streetHeight(site,radius)+.06;
     }else{
       site=(aimHitPoint??target.point).clone();
       site.y=streetHeight(site,radius)+.06;
       base=site.clone();
     }
+    if(target.kind==="building")runeOpts.collapse={base,height};
     const impact=palmRune.createImpact(site,radius,runeOpts);
     // Gather nearby street objects & neighboring buildings for distance-ordered shockwave chain reaction
-    const chainTargets=[];
+    const chainTargets=[],buildings=[];
+    islandBounds.copy(scenery.bounds);
     for(const t of targets){
       if(!active(t.object))continue;
-      if(target.kind==="building"&&t===target)continue;
       bounds(t,bbox);bbox.getCenter(center);bbox.getSize(size);
       const dx=center.x-site.x,dz=center.z-site.z;
       const dist=Math.hypot(dx,dz);
-      if(dist>impact.waveMax)continue;
       const len=dist||1;
+      if(t.kind==="building"){
+        islandBounds.union(t.baseBox);
+        buildings.push(buildingDamage(t,site,t===target));
+        continue;
+      }
+      if(dist>impact.waveMax)continue;
       chainTargets.push({
         target:t,dist,dirX:dx/len,dirZ:dz/len,
         base:new Vector3(center.x,bbox.min.y,center.z),
@@ -273,15 +309,20 @@ export function createDivineWorld(stage,cityScene){
       });
     }
     chainTargets.sort((a,b)=>a.dist-b.dist);
+    islandBounds.getCenter(cloudCenter);islandBounds.getSize(cloudSize);
+    cloudCenter.y=site.y;
     const event={
       mode:"palm",
       target:target.kind==="building"?target:null,
-      base,height,start:time,impact,chainTargets,
+      base,height,start:time,impact,chainTargets,buildings,
+      trackedPlaced:new Set(placedTargets.keys()),
+      side:options?.side??options?.source?.handedness, landedAt:time+impact.flightDuration*1000,notified:false,
+      islandSite:cloudCenter.clone(),islandSpan:Math.max(42,cloudSize.x,cloudSize.z)*1.28,
       energy:impact.energy
     };
     storeTransaction(event);
     particles.play(event,"palm",site,radius,time,ray.direction);
-    say("palm",target.kind==="street"?"彗星神掌砸落街面，掌风掀翻信封与风铃；可撤回":"彗星掌印砸落，大楼塌损焦黑冒烟；可撤回");
+    say("palm","掌印坠地，烟尘与震动穿过全岛，可撤回");
     return true;
   }
   function startTrial(kind,targetId){
@@ -318,10 +359,13 @@ export function createDivineWorld(stage,cityScene){
   function reset(){
     particles.clear();
     palmRune.cancelRune();
+    palmRune.clearHands();
     if(trial){trial.dispose();trial=null}
     held=null;selection=null;aimHitPoint=null;focus.visible=false;
     for(const e of ephemerals)removeEvent(e);ephemerals.length=0;
     for(const e of transactions)removeEvent(e);transactions.length=0;
+    status.palmCloud=null;status.palmClouds=0;status.palmRuins=0;status.palmSceneryRuins=0;
+    aftermath.update(time,[],[]);
     updateFlags();status.message="街区已复原";status.lastAction="reset";
   }
   function moveTo(t,p){
@@ -336,6 +380,14 @@ export function createDivineWorld(stage,cityScene){
   function applyNodeMatrix(target,mat){
     if(byNode.has(target))target.move.premultiply(mat);
     else byNode.set(target,target.move.copy(mat));
+  }
+  function buildingDamage(target,site,immediate=false){
+    const box=target.baseBox;
+    box.getCenter(center);box.getSize(size);
+    const dx=center.x-site.x,dz=center.z-site.z;
+    const dist=Math.hypot(dx,dz),len=dist||1;
+    return {target,base:new Vector3(center.x,box.min.y,center.z),width:size.x,depth:size.z,
+      dirX:dx/len,dirZ:dz/len,delay:immediate?0:Math.min(2.2,dist/47),amount:0};
   }
   function buildingPose(e,age){
     if(e.mode==="spring"){
@@ -352,16 +404,23 @@ export function createDivineWorld(stage,cityScene){
     }
     const waveR=palmRune.updateImpact(e.impact,time,age);
     const after=Math.max(0,age-e.impact.flightDuration);
-    if(e.target&&active(e.target.object)){
-      const a=ease(clamp(after/.29,0,1));
-      const crush=clamp(.77*e.energy,.72,.84);
-      const sy=1-crush*a;
-      dummy.position.copy(e.base);
-      dummy.rotation.set(.12*a*Math.cos(e.impact.angle),0,-.19*a*Math.sin(e.impact.angle||1));
-      const spread=1+.11*a;
-      dummy.scale.set(spread,sy,spread);dummy.updateMatrix();
-      composeMatrix.copy(dummy.matrix).multiply(shift.makeTranslation(-e.base.x,-e.base.y,-e.base.z));
-      byNode.set(e.target,e.target.move.copy(composeMatrix));
+    if(e.impact.impacted){
+      landings.push(e);
+      for(const [object,record] of placedTargets){
+        if(e.trackedPlaced.has(object)||!active(object))continue;
+        e.trackedPlaced.add(object);
+        e.buildings.push(buildingDamage(record,e.impact.site));
+      }
+      for(const item of e.buildings){
+        const local=after-item.delay;
+        if(local<=0||!active(item.target.object))continue;
+        if(e.trackedPlaced.has(item.target.object)){
+          item.target.baseBox.getCenter(item.base);
+          item.base.y=item.target.baseBox.min.y;
+        }
+        item.amount=ease(clamp(local/.68,0,1));
+        if(item.amount>(collapseByTarget.get(item.target)?.amount??0))collapseByTarget.set(item.target,item);
+      }
     }
     // Distance-ordered shockwave chain reactions on surrounding props, actors & buildings
     if(waveR>0&&e.chainTargets?.length){
@@ -371,29 +430,73 @@ export function createDivineWorld(stage,cityScene){
         affected++;
         const localT=after-item.dist/e.impact.waveSpeed;
         const falloff=clamp(1-item.dist/e.impact.waveMax,.18,1)*e.energy;
-        if(item.target.kind==="building"){
-          const wobble=Math.sin(localT*7.2)*Math.exp(-localT*1.4)*.14*falloff;
-          const settle=ease(clamp(localT/.35,0,1))*.18*falloff;
-          dummy.position.copy(item.base);
-          dummy.rotation.set(item.dirZ*(wobble+settle*.4),0,-item.dirX*(wobble+settle*.4));
-          dummy.scale.set(1+settle*.15,Math.max(.68,1-settle*.75),1+settle*.15);
-          dummy.updateMatrix();
-          composeMatrix.copy(dummy.matrix).multiply(shift.makeTranslation(-item.base.x,-item.base.y,-item.base.z));
-          applyNodeMatrix(item.target,composeMatrix);
-        }else{
-          const hop=Math.sin(clamp(localT/.75,0,1)*Math.PI)*1.35*falloff;
-          const push=ease(clamp(localT/.55,0,1))*1.45*falloff;
-          const tilt=Math.sin(localT*9.5)*Math.exp(-localT*1.8)*.32*falloff;
-          dummy.position.set(item.base.x+item.dirX*push,item.base.y+hop,item.base.z+item.dirZ*push);
-          dummy.rotation.set(item.dirZ*tilt,0,-item.dirX*tilt);
-          dummy.scale.set(1,1,1);
-          dummy.updateMatrix();
-          composeMatrix.copy(dummy.matrix).multiply(shift.makeTranslation(-item.base.x,-item.base.y,-item.base.z));
-          applyNodeMatrix(item.target,composeMatrix);
-        }
+        const hop=Math.sin(clamp(localT/.75,0,1)*Math.PI)*1.35*falloff;
+        const push=ease(clamp(localT/.55,0,1))*1.45*falloff;
+        const tilt=Math.sin(localT*9.5)*Math.exp(-localT*1.8)*.32*falloff;
+        dummy.position.set(item.base.x+item.dirX*push,item.base.y+hop,item.base.z+item.dirZ*push);
+        dummy.rotation.set(item.dirZ*tilt,0,-item.dirX*tilt);
+        dummy.scale.set(1,1,1);
+        dummy.updateMatrix();
+        composeMatrix.copy(dummy.matrix).multiply(shift.makeTranslation(-item.base.x,-item.base.y,-item.base.z));
+        applyNodeMatrix(item.target,composeMatrix);
       }
       e.impact.chainTriggered.affectedActors=affected;
     }
+  }
+  function updateAftermath(){
+    if(!landings.length&&status.palmCloud===null)return;
+    cloudByEvent.clear();paired.clear();clouds.length=0;
+    status.palmCloud=null;
+    for(let i=0;i<landings.length;i++){
+      const e=landings[i];
+      let combined=false;
+      if(e.side==="left"||e.side==="right"){
+        for(let j=i-1;j>=0;j--){
+          const other=landings[j];
+          if(e.landedAt-other.landedAt>350)break;
+          if(paired.has(other)||(other.side!=="left"&&other.side!=="right")||other.side===e.side)continue;
+          paired.add(other);paired.add(e);
+          cloudByEvent.delete(other);
+          combined=true;break;
+        }
+      }
+      if(!e.notified){
+        e.notified=true;
+        onPalmImpact({collapse:e.buildings.length>0||!scenery.bounds.isEmpty(),combined,point:e.target?e.base:e.impact.site});
+      }
+      cloudByEvent.set(e,{at:e.landedAt,site:combined?e.islandSite:e.impact.site,span:combined?e.islandSpan:Math.max(14,e.impact.radius*5)});
+      status.palmCloud=combined?"combined":"single";
+    }
+    for(const item of collapseByTarget.values()){
+      const {base,amount}=item;
+      dummy.position.copy(base);
+      dummy.rotation.set(item.dirZ*.14*amount,0,-item.dirX*.14*amount);
+      dummy.scale.set(1+amount*.12,1-amount*.87,1+amount*.12);
+      dummy.updateMatrix();
+      composeMatrix.copy(dummy.matrix).multiply(shift.makeTranslation(-base.x,-base.y,-base.z));
+      byNode.set(item.target,item.target.move.copy(composeMatrix));
+      if(amount>=.5){
+        ruins.push(item);
+        for(const mesh of item.target.surfaces){
+          scorchOriginals.push(mesh,mesh.material);
+          mesh.material=scorchMaterial;
+        }
+        for(const {mesh,index} of item.target.parts){
+          const color=mesh.instanceColor;
+          if(!color)continue;
+          const offset=index*3;
+          const {array}=color;
+          scorchParts.push(color,offset,array[offset],array[offset+1],array[offset+2]);
+          array[offset]*=.22;array[offset+1]*=.19;array[offset+2]*=.16;
+          color.addUpdateRange(offset,3);color.needsUpdate=true;
+        }
+      }
+    }
+    status.palmRuins=ruins.length;
+    const first=landings[0];
+    status.palmSceneryRuins=first?scenery.update((time-first.landedAt)*.001,first.impact.site,ruins):0;
+    for(const cloud of cloudByEvent.values())clouds.push(cloud);
+    status.palmClouds=aftermath.update(time,clouds,ruins);
   }
   function renderMoves(){
     for(const [t,change] of byNode){
@@ -414,23 +517,33 @@ export function createDivineWorld(stage,cityScene){
       }
     }
   }
-  function frame(now){
+  function preparePalm(now){
     time=now;
     if(!attached){cityScene.add(root);attached=true}
-    // The city is temporarily reparented for each XR render. Its matrices from
-    // the simulation are in street units until this single attachment refresh.
-    root.visible=true;cityScene.updateWorldMatrix(false,true);
+    root.visible=true;
+    cityScene.updateWorldMatrix(true,false);
     inverseCity.copy(cityScene.matrixWorld).invert();
-    refresh();byNode.clear();
+  }
+  function samplePalmTargets(){
+    cityScene.updateWorldMatrix(false,true);
+    refresh();
     for(const t of targets)sampleBounds(t);
+  }
+  function frame(now){
+    // The city is temporarily reparented for each XR render.
+    preparePalm(now);
+    samplePalmTargets();
+    byNode.clear();
+    collapseByTarget.clear();ruins.length=0;landings.length=0;
     for(let i=0;i<transactions.length;i++){
       const e=transactions[i],age=Math.max(0,(time-e.start)*.001);
-      if(e.target&&!active(e.target.object)){if(!e.particlesCleared){particles.clear(e);e.particlesCleared=true}continue}
+      if(e.mode==="drop"&&e.target&&!active(e.target.object)){if(!e.particlesCleared){particles.clear(e);e.particlesCleared=true}continue}
       e.particlesCleared=false;
       if(e.mode==="drop"){
         goal.copy(e.origin);goal.y+=(e.floor-e.origin.y)*ease(clamp(age/.55,0,1));moveTo(e.target,goal);
       }else buildingPose(e,age);
     }
+    updateAftermath();
     for(let i=ephemerals.length-1;i>=0;i--){
       const e=ephemerals[i],age=Math.max(0,(time-e.start)*.001);
       if(!active(e.target.object)||(e.mode==="parade"&&age>5.6)||(e.mode==="spring"&&age>3.4)){
@@ -467,11 +580,22 @@ export function createDivineWorld(stage,cityScene){
       }
     }
     originals.length=0;root.visible=false;
+    for(let i=scorchOriginals.length-2;i>=0;i-=2)scorchOriginals[i].material=scorchOriginals[i+1];
+    scorchOriginals.length=0;
+    for(let i=scorchParts.length-5;i>=0;i-=5){
+      const color=scorchParts[i],offset=scorchParts[i+1];
+      color.array[offset]=scorchParts[i+2];color.array[offset+1]=scorchParts[i+3];color.array[offset+2]=scorchParts[i+4];
+      color.addUpdateRange(offset,3);color.needsUpdate=true;
+    }
+    scorchParts.length=0;
+    scenery.restore();
   }
   function dispose(){
     afterFrame();reset();root.removeFromParent();
     particles.dispose();palmRune.dispose();
+    aftermath.dispose();scorchMaterial.dispose();
+    scenery.dispose();
     ringGeometry.dispose();ringMaterial.dispose();springGeometry?.dispose();gold.dispose();
   }
-  return {aim,frame,afterFrame,grab:startGrab,drag,release,cancelGrab,traceRune,finishRune,cancelRune,cast,undo,reset,dispose,startTrial,decideTrial,cancelTrial,status,read:()=>({...status})};
+  return {aim,frame,preparePalm,samplePalmTargets,afterFrame,grab:startGrab,drag,release,cancelGrab,palmFocus,traceRune,finishRune,cancelRune,cast,undo,reset,dispose,startTrial,decideTrial,cancelTrial,status,read:()=>({...status})};
 }

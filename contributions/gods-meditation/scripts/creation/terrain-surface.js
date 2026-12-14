@@ -16,8 +16,9 @@ export function* prepareGroundGrain(){
    return (x,y)=>{
      const u=x*n/size,v=y*n/size,i=Math.floor(u),j=Math.floor(v);
      const f=u-i,g=v-j,a=f*f*(3-2*f),b=g*g*(3-2*g);
-     const at=(dx,dy)=>lattice[((j+dy)%n)*n+(i+dx)%n];
-     return (1-b)*((1-a)*at(0,0)+a*at(1,0))+b*((1-a)*at(0,1)+a*at(1,1));
+     const row=j*n,nextRow=((j+1)%n)*n,next=(i+1)%n;
+     return (1-b)*((1-a)*lattice[row+i]+a*lattice[row+next])+
+       b*((1-a)*lattice[nextRow+i]+a*lattice[nextRow+next]);
    };
  };
  const patches=field(8),chips=field(32);
