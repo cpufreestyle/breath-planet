@@ -7,11 +7,11 @@ import {makeAperture} from "./aperture.js";
 import {makeWildScene} from "./wild-scenes.js";
 import {makeNightScene} from "./night-scenes.js";
 import {landscapes,familiar} from "./landscapes.js";
-import {createStoryEffect} from "./story-effects.js";
+import {createStoryEffect,leafArrival} from "./story-effects.js";
 import {prepareGroundGrain} from "./terrain-surface.js";
 import {prepareDestination} from "./destination-warmup.js";
 
-function landscape(theme,invalidate,grain){
+export function landscape(theme,invalidate,grain){
  if(familiar.includes(theme))return withAtelier(makeNature(theme,invalidate),theme,invalidate);
  const scene=["aurora","citynight","fireworks"].includes(theme)?makeNightScene(theme,grain):makeWildScene(theme,grain);
  return withAtelier({root:scene.root,ready:true,error:"",update(t,bg,visible){scene.root.visible=visible;if(visible)scene.update(t)},dispose:scene.dispose},theme,invalidate);
@@ -63,26 +63,65 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
      get detail(){return detail?.detail??"loading"},
      prepare(){if(!prepared)work.next()},
      update(t,bg,visible){host.visible=visible;if(prepared)detail.update(t,bg,visible)},
-     dispose(){work.return();if(detail)detail.dispose();else grain?.dispose();host.removeFromParent()}};
+     dispose(){work.return();detail?.dispose();detail=null;grain?.dispose();grain=null;host.removeFromParent()}};
  }
  let voyage=null,roomCut=false,cutScene=null,closing=null;
- let story=null,storyActive=false,storyAmount=0,lastStoryKey="";
+ let story=null,storyActive=false,storyAmount=0,storyTime=0,lastStoryKey="";
+ let downstream=false,journeyError=false,leafPhase=null,leafOwner=null;
  function storyReady(){return active&&tracking&&!suspended&&!held&&!voyage&&!pending&&!holdUntilRoom&&level>=.999&&environment?.ready}
+ function journeyAction(){
+   if(!storyReady())return null;
+   if(downstream)return "return";
+   return theme==="spring"&&storyActive&&storyTime>=leafArrival?"follow":null;
+ }
  function notifyStory(){
-   const key=storyReady()?theme+":"+storyActive:"";
+   const key=storyReady()?JSON.stringify([theme,storyActive,journeyAction(),journeyError,leafPhase]):"";
    if(lastStoryKey===key)return;
    lastStoryKey=key;queueMicrotask(onStoryChange);
  }
  function clearStory(){
    if(story){root.remove(story.group);story.dispose();story=null}
-   storyActive=false;storyAmount=0;
+   storyActive=false;storyAmount=0;storyTime=0;downstream=false;journeyError=false;leafPhase=null;leafOwner=null;
+ }
+ function setStory(key){
+   story=createStoryEffect(key);root.add(story.group);
+ }
+ function offerLeaf(){
+   if(!storyReady()||theme!=="spring"||storyActive||storyAmount>0)return null;
+   if(!story){
+     setStory("spring");leafPhase="offered";story.grip();notifyStory();
+   }
+   return leafPhase==="offered"?story.position:null;
+ }
+ function holdLeaf(owner,position){
+   if(leafPhase!=="offered"&&leafPhase!=="held")return false;
+   if(!storyReady()||theme!=="spring")return false;
+   leafPhase="held";leafOwner=owner;story.grip(position);notifyStory();return true;
+ }
+ function releaseLeaf(){
+   if(leafPhase!=="held"||!storyReady())return false;
+   story.release();storyActive=true;leafPhase="released";leafOwner=null;notifyStory();return true;
+ }
+ function cancelLeaf(){
+   if(leafPhase==="offered"||leafPhase==="held"){clearStory();notifyStory()}
  }
  function toggleStory(){
-   if(!storyReady())return;
-   if(!story){story=createStoryEffect(theme);root.add(story.group);story.update(elapsed,0)}
-   storyActive=!storyActive;notifyStory();invalidate();
+   if(!storyReady()||downstream||leafPhase==="held")return;
+   if(!story||(!storyActive&&theme==="spring")){
+     clearStory();setStory(theme);story.update(0,0)
+   }
+   journeyError=false;
+   storyActive=!storyActive;
+   if(!storyActive)leafPhase=null;
+   notifyStory();invalidate();
  }
- function endVoyage(){voyage?.scene.dispose();voyage=null}
+ function endVoyage(){
+   voyage?.warmup?.return();voyage?.arrival?.dispose();voyage?.scene.dispose();voyage=null;
+ }
+ function travelLeaf(){
+   const action=journeyAction();
+   if(action)choose(action==="follow"?"shore":"spring",action);
+ }
  function resetCut(){roomCut=false;cutScene=null;gate.update(0,0)}
  let roomDetail=null,depthShell=null,building=null,preview=false;
  // A just-seated player always has four walls and a roof, even if detail is still preparing.
@@ -236,18 +275,23 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
    theme="shore";pending=null;phase="outside";level=0;bg=0;held=false;aligned=false;anchored=false;prevTime=null;mix(theme,0,false)
    notifyStory();
  }
- function choose(next){
+ function choose(next,journey=null){
    if(!active)return;
    if(next!=="room"&&!Object.hasOwn(landscapes,next))return;
-   if(next!==theme)clearStory();
+   if(!journey&&(next!==theme||theme==="spring"||downstream||voyage?.journey))clearStory();
    if(voyage){
      voyage.request=next;
+     if(voyage.journey){voyage.cancelled=true;voyage.warmup?.return();voyage.warmup=null}
    }else if(next==="room"){
      held=true;holdUntilRoom=true;pending=null;
    }else if(environment?.ready&&level>=.999&&next!==theme){
-     const scene=createLandscape(next,false);root.add(scene.root);scene.root.visible=false;
-     voyage={scene,to:next,request:next,time:0,progress:0,masked:false,fromLight:sceneLights(environment.root),toLight:sceneLights(scene.root)};
+     const destination=createLandscape(next,false);root.add(destination.root);destination.root.visible=false;
+     const arrival=journey==="follow"?createStoryEffect("downstream"):null;
+     if(arrival){destination.root.add(arrival.group);arrival.update(0,1)}
+     voyage={scene:destination,to:next,request:next,time:0,progress:0,masked:false,journey,arrival,
+       warmed:!journey,fromLight:sceneLights(environment.root),toLight:sceneLights(destination.root)};
      voyage.toLight(0);
+     journeyError=false;
      held=false;holdUntilRoom=false;pending=null;
    }else{
      if(closing&&next===theme){
@@ -260,6 +304,13 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
    }
    notifyStory();invalidate()
  }
+ function advanceStory(dt){
+   if(!story||leafPhase==="offered"||leafPhase==="held")return;
+   if(storyActive)storyTime+=dt;
+   storyAmount=theme==="spring"&&storyActive?1:T.MathUtils.clamp(storyAmount+(storyActive?1:-1)*dt/1.25,0,1);
+   story.update(theme==="spring"||downstream?storyTime:elapsed,smooth(0,1,storyAmount));
+   if(!storyActive&&storyAmount===0)clearStory();
+ }
  function advance(t,canTrack=true){
    if(!active)return;
    tracking=canTrack;root.visible=canTrack;
@@ -271,23 +322,36 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
    // Only transitions begun during enclosure return through the room.
    if(voyage){
      const v=voyage;
-     const reversing=v.request!==v.to;
+     const reversing=v.cancelled||v.request!==v.to;
      if(!reversing)v.scene.prepare?.();
-     if(v.scene.ready&&!v.masked){
+     if(!reversing&&v.scene.ready&&!v.warmed){
+       try{
+         v.warmup??=prepareDestination(renderer,camera,scene,v.scene.root,null,gate,roomMaterials);
+         v.warmed=v.warmup.next().done;
+       }catch(error){v.warmupError=error}
+     }
+     const ready=v.scene.ready&&v.warmed;
+     if(ready&&!v.masked){
        v.toLight=sceneLights(v.scene.root);
        gate.assign(environment.root,-1);gate.assign(v.scene.root,1);v.masked=true;
+       if(story)gate.assign(story.group,-1);
      }
-     if(v.scene.ready||reversing)v.time=T.MathUtils.clamp(v.time+(reversing?-dt:dt)/5,0,1);
+     if(ready||reversing)v.time=T.MathUtils.clamp(v.time+(reversing?-dt:dt)/5,0,1);
      v.progress=smooth(0,1,v.time);v.fromLight(1-v.progress);v.toLight(v.progress);
      gate.update(v.progress,elapsed);environment.update(elapsed,1,true);
-     if(v.scene.ready){v.scene.root.visible=true;v.scene.update(elapsed,1,true)}
+     advanceStory(dt);
+     if(ready){v.scene.root.visible=true;v.scene.update(elapsed,1,true)}
      mix(v.progress>=.5?v.to:theme,1,desiredAudio);
      if(v.time>=1){
+       clearStory();
        environment.dispose();environment=v.scene;theme=v.to;voyage=null;level=1;
+       if(v.arrival){story=v.arrival;storyActive=true;storyAmount=1;downstream=true}
        gate.assign(environment.root,0);resetCut();
-     }else if((reversing&&v.time<=0)||v.scene.error){
-       const request=v.request,failed=!!v.scene.error;endVoyage();gate.assign(environment.root,0);resetCut();
-       if(!failed||request!==v.to)choose(request);
+     }else if((reversing&&v.time<=0)||v.scene.error||v.warmupError){
+       const request=v.request,failed=!!(v.scene.error||v.warmupError);
+       endVoyage();gate.assign(environment.root,0);if(story)gate.assign(story.group,0);resetCut();
+       if(failed&&v.journey&&!v.cancelled)journeyError=true;
+       else if(!failed||request!==v.to)choose(request);
      }
      notifyStory();return;
    }
@@ -312,14 +376,18 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
    roomAlpha(opacity);
    phase=level>=.999?"nature":level>.001?"dissolving":elapsed<2?"room":elapsed<10?"enclosing":"enclosed";
    mix(theme,level,desiredAudio);
-   if(story){storyAmount=T.MathUtils.clamp(storyAmount+(storyActive?1:-1)*dt/1.25,0,1);
-     story.update(elapsed,smooth(0,1,storyAmount));if(!storyActive&&storyAmount===0)clearStory()}
+   advanceStory(dt);
    notifyStory();
  }
- return {root,eye,start,stop,beforeArt:restoreMaterials,choose,advance,updatePlace,refreshArt,resetClock,toggleStory,
+ return {root,eye,start,stop,beforeArt:restoreMaterials,choose,advance,updatePlace,refreshArt,resetClock,toggleStory,travelLeaf,
+   offerLeaf,holdLeaf,releaseLeaf,cancelLeaf,get leafPhase(){return leafPhase},
+   get springReady(){return theme==="spring"&&storyReady()},
+   readLeaf(){
+     return leafPhase?{phase:leafPhase,owner:leafOwner,position:root.localToWorld(story.position.clone()).toArray()}:null;
+   },
    get loadingHint(){
      if(!active||!tracking||suspended||held)return "";
-     if(voyage&&!voyage.scene.ready)return "下一处风景正在准备 · 可继续环顾眼前的风景";
+     if(voyage&&(!voyage.scene.ready||!voyage.warmed))return "下一处风景正在准备 · 可继续环顾眼前的风景";
      if(environment?.error)return "风景暂未就绪 · 可从菜单另选一处";
      if(level===0&&!environment?.ready)return "坐稳后环顾房间 · 可从菜单选择风景";
      return "";
@@ -328,6 +396,6 @@ export function seatedEnvironment(scene,art,invalidate,mix,warmTexture,onStoryCh
    get active(){return active},get animated(){if(preview)return active&&!roomDetail&&!roomRequest;return active&&(!!pending||(!held&&!environment?.error)||elapsed<12||level>0)},
    audio(value){desiredAudio=value;if(active)mix(theme,level,value&&!suspended)},
    pause(value){suspended=value;resetClock();if(value)mix(theme,0,false);else invalidate()},
-   read(){return {theme,roomSource:roomDetail?.userData.roomSource??(roomDetail?"procedural":"loading"),storyReady:!!storyReady(),storyActive,storyAmount,blenderDetail:environment?.detail??null,destination:voyage?.to||pending||null,portalProgress:voyage?.progress??level,phase,elapsed,roomOpacity:opacity,backgroundOpacity:bg,nature:level,paused:held,inside:active&&!preview,roomPreview:active&&preview,origin,mode,tracking,modelReady:environment?.ready||false,assetError:environment?.error||""}}
+   read(){return {theme,roomSource:roomDetail?.userData.roomSource??(roomDetail?"procedural":"loading"),storyReady:!!storyReady(),storyActive,storyAmount,journeyAction:journeyAction(),journeyDestination:voyage?.journey?voyage.to:null,journeyError,blenderDetail:environment?.detail??null,destination:voyage?.to||pending||null,portalProgress:voyage?.progress??level,phase,elapsed,roomOpacity:opacity,backgroundOpacity:bg,nature:level,paused:held,inside:active&&!preview,roomPreview:active&&preview,origin,mode,tracking,modelReady:environment?.ready||false,assetError:environment?.error||""}}
  };
 }

@@ -110,7 +110,7 @@ test("palm and court verdicts stage colored bursts and clear pending particles o
 test("expired ephemerals self-clean without zombie undo or evicting persistent palms",()=>{
   const {world,house,frame,dispose}=fixture();
   try{
-    const aim=(mode:string)=>world.aim(new Vector3(-12,16,10),new Vector3(0,-11,-14).normalize(),mode);
+    const aim=(mode:string)=>world.aim(new Vector3(-12,16,-4),new Vector3(0,-1,0),mode);
     assert.ok(aim("palm"));assert.ok(world.cast("palm"));
     frame(500);
     assert.equal(world.status.effects,1);

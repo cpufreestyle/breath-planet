@@ -1,9 +1,11 @@
 """Build XR variants of the pinned releases. Leave the published snapshots byte-identical."""
 from pathlib import Path
-import base64,gzip,re,subprocess,os
+import base64,gzip,re,subprocess,os,shutil
+from island_grab_tags import tag_island_grab
 assets=Path("android/vr/src/main/assets")
 xr=assets/"xr"
 xr.mkdir(exist_ok=True)
+shutil.copyfile("art/arcade-sanctuary/cat-island-arcade.glb",xr/"creation/cat-island-arcade.glb")
 esbuild=str(Path("node_modules/.bin/"+("esbuild.cmd" if os.name=="nt" else "esbuild")).resolve())
 subprocess.run([esbuild,"scripts/xr/spatial.js","--bundle","--minify","--outfile="+str(xr/"bridge.js")],check=True)
 subprocess.run([esbuild,"scripts/creation/app.js","--bundle","--minify","--outfile="+str(xr/"creation/app.js")],check=True)
@@ -33,6 +35,33 @@ for name in ("cat-city","starlight"):
             html=html.replace(wait,f"await new Promise({callback}=>window.islandBootFrame({callback}))")
         js=next(raw.glob("*.js"))
         city_js=js.read_text("utf8")
+        # Keep the release snapshot untouched. Connect its authored street soundscape
+        # to the XR session and shorten the siren at the original audio source.
+        ambient = "const e=soundWanted&&street3visible&&!document.hidden;"
+        setter = "streetSound.onclick=()=>"
+        assert html.count(ambient)==1 and html.count(setter)==1
+        html=html.replace(ambient, "const e=soundWanted&&(window.islandAudioVisible?.()??(street3visible&&!document.hidden));")
+        html=html.replace(setter, "window.setIslandStreetSound=value=>{soundWanted=value;syncSound()};"+setter)
+        for original, replacement in [
+            ('ne.force?40:ee==="siren"?1400:', 'ee==="siren"?9000:ne.force?40:'),
+            ('fe-(v.get(ee)||0)<Q', 'fe-(v.get(ee)??-Infinity)<Q'),
+            ('function re(ee){if(m||f===!!ee)return;', 'function re(ee){if(m)return;if(f===!!ee){if(f&&e?.state==="suspended")e.resume().catch(()=>{});return}'),
+            ('setEnabled:re,playSfx:Le', 'setEnabled:re,streetAudioState:()=>({enabled:f,context:e?.state??"unopened"}),playSfx:Le'),
+            ('audio:G.setEnabled,refresh:', 'audio:G.setEnabled,streetAudioState:G.streetAudioState,refresh:'),
+        ]:
+            assert city_js.count(original)==1,original
+            city_js=city_js.replace(original,replacement)
+        start=city_js.index('if(ee==="siren"){')
+        end=city_js.index('if(ee==="alarm"){',start)
+        assert "We<3" in city_js[start:end]
+        city_js=city_js[:start]+'''if(ee==="siren"){
+          const filter=R(E,"lowpass",820,.7),tone=w(E,"sine",390,filter);
+          filter.connect(le.input);tone.frequency.setValueAtTime(390,J);tone.frequency.linearRampToValueAtTime(550,J+.23);
+          tone.frequency.linearRampToValueAtTime(395,J+.57);
+          le.gain.setValueAtTime(.0001,J);le.gain.linearRampToValueAtTime(.14*ae,J+.09);
+          le.gain.exponentialRampToValueAtTime(.001,J+.62);
+          tone.start(J);tone.stop(J+.64);tone.onended=E.stop;return true;
+        }'''+city_js[end:]
         # Expose the same actors and building meshes used by the original game.
         # Assert the pinned signatures before generating the XR-specific copy.
         for original,extended in [
@@ -44,7 +73,7 @@ for name in ("cat-city","starlight"):
         ]:
             assert city_js.count(original)==1, "Unexpected Cat Island interaction API"
             city_js=city_js.replace(original,extended)
-        (out/js.name).write_text(hook(city_js)+"\n;{const load=window.createCatStreet;window.createCatStreet=async(...args)=>{const api=await load(...args);window.meditationCity=api;window.dispatchEvent(new Event('meditation-city-ready'));return api}};","utf8")
+        (out/js.name).write_text(hook(tag_island_grab(city_js))+"\n;{const load=window.createCatStreet;window.createCatStreet=async(...args)=>{const api=await load(...args);window.meditationCity=api;window.dispatchEvent(new Event('meditation-city-ready'));return api}};","utf8")
     else:
         pat=r'window.starlightLoading.append\("([^"]+)",(\d+)\)'
         chunks=re.findall(pat,html)
@@ -75,9 +104,9 @@ for name in ("cat-city","starlight"):
         head='''<head><link rel="preload" as="script" href="/xr/bridge.js">
 <script>if(new URLSearchParams(location.search).get("entry")==="island")document.documentElement.dataset.islandBoot=""</script>
 <style>#island-lesson{display:none}html[data-island-boot],html[data-island-boot] body{background:transparent!important}
-html[data-island-boot] body>:not(script):not(#island-lesson):not(#enter-spatial){visibility:hidden}
+html[data-island-boot] body>:not(script):not(#island-lesson):not(#enter-spatial):not(#island-tap-curtain){visibility:hidden}
 html[data-island-boot] #island-lesson:not([hidden]){display:block;visibility:visible!important;position:fixed;z-index:2147483645;inset:auto 5% auto;top:28%;margin:0;text-align:center;color:#ffefd3;font:600 clamp(18px,3vmin,28px)/1.55 system-ui,sans-serif;text-shadow:0 1px 5px #10262a,0 1px 2px #10262a;pointer-events:none}</style>'''
-        lesson='<p id="island-lesson" role="status">猫岛正在展开<br>看向桌面或地板，准备捏合放置</p>'
+        lesson='<p id="island-lesson" role="status">猫岛正在展开 · 即将无框进入空间</p>'
         html=html.replace("<head>",head,1).replace("<body>","<body>"+lesson+'<script src="/xr/bridge.js"></script>',1)
     else:
         html=add_bridge(html)
