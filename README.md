@@ -313,4 +313,11 @@ Windows 环境与构建、模拟器两个大坑、现场两小时测试流程、
 
 工程同步关系：`space-pro/` 目录是 Vibe Lab 云端打包用的工程，另有独立镜像仓库
 [cpufreestyle/breath-planet-spatial](https://github.com/cpufreestyle/breath-planet-spatial)
-（工程根目录即仓库根目录，满足 Vibe Lab 要求）。更新镜像时以 `space-pro/` 为导出根；目录迁移会影响旧 `--prefix=app` 的子树历史，发布前先核对镜像分支，不直接强推。
+（工程根目录即仓库根目录，满足 Vibe Lab 要求）。更新镜像时以 `space-pro/` 为导出根：
+
+```bash
+git subtree split --prefix=space-pro -b split-space-pro
+git push -f https://github.com/cpufreestyle/breath-planet-spatial.git split-space-pro:main
+```
+
+旧 `--prefix=app` 配方对应搬迁前的目录，已作废；发布前先核对镜像分支，不直接强推。

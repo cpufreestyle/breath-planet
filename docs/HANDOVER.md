@@ -1,7 +1,16 @@
 # 交接文档 · 清空 · MR（原 Breath Planet）
 
-> 更新：2026-12-08 · 仓库：https://github.com/cpufreestyle/breath-planet
+> 更新：2026-12-15 · 仓库：https://github.com/cpufreestyle/breath-planet
 > 面向：换到 Windows 电脑后继续开发 / 现场真机测试的人
+
+## 最新交接（2026-12-15）：工程目录统一到 breath-planet（已复验，待提交）
+
+- **仓库目录**：项目从 `/Users/a1-6/AI Shared/repo/space pro 比赛` 改名为 `/Users/a1-6/AI Shared/repo/breath-planet`（使用程序/仓库名），旧路径已不存在；Gradle 工程入口仍是仓库内的 `space-pro/`，顶层没有 `./gradlew`。
+- **残留清理**：顶层旧 `app/` 只剩两个图标，已移入本地忽略的 `.trash/migrated-app-20261214/` 并附 `MANIFEST.txt`；同名图标仍保留在 `space-pro/app/src/main/res/drawable/`。迁移记录见 `docs/DIRECTORY-MIGRATION.md`。
+- **镜像同步配方**：`README.md`、`space-pro/README.md` 的 `git subtree split` 前缀从 `--prefix=app` 改为 `--prefix=space-pro`，旧 `--prefix=app` 已标为作废。
+- **构建复验（新路径）**：在 `breath-planet/space-pro` 执行 `./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` → `BUILD SUCCESSFUL`；11 个测试类、**63/63 单测全绿**（0 失败 0 错误 0 跳过）。仅有 `SortScene.kt:664` 的 `enabled` 弃用警告和 `SpatialAudioBus.kt:229` 恒真条件警告，均为历史遗留。
+- **候选 APK**：`space-pro/app/build/outputs/apk/debug/app-debug.apk`（45 MB），SHA256 `89a7fdcd4b94b9253fea6b8715ac70ff0faf66d72725ab7d0eddc7a40cc8f134`。
+- **Git 状态**：提交前 `main` 与 `origin/main` 均为 `0b3434d`、0/0；本轮只涉及目录迁移、路径文档和交接，不改变业务逻辑。`device-test/BreathPlanet-MR-device.apk` 仍未覆盖。
 
 ## 最新交接（2026-12-08）：目录搬迁 + 音频杂音修复 + 模拟器虚拟机跑通（已提交 3aff98d，真机待验）
 

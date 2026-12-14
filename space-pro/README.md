@@ -4,8 +4,8 @@ PICO Space Program 2026 参赛作品的 **PICO Spatial（Kotlin + Jetpack Compos
 本目录同时是镜像仓库 [cpufreestyle/breath-planet-spatial](https://github.com/cpufreestyle/breath-planet-spatial) 的根，
 因为 PICO Vibe Lab 云端打包要求「一个仓库只放一个应用，工程根目录就是仓库根目录」。
 
-**日常开发请在主仓库改**：[cpufreestyle/breath-planet](https://github.com/cpufreestyle/breath-planet) 的 `app/` 目录，
-本镜像由主仓库 `git subtree split --prefix=app` 生成，不要直接在镜像仓库提交。
+**日常开发请在主仓库改**：[cpufreestyle/breath-planet](https://github.com/cpufreestyle/breath-planet) 的 `space-pro/` 目录，
+本镜像由主仓库 `git subtree split --prefix=space-pro` 生成，不要直接在镜像仓库提交。
 
 ## 作品
 
@@ -33,8 +33,8 @@ APK 由 PICO Vibe Lab 创作者平台统一签名，本工程不配置 release �
 ## 同步方式（主仓库 → 本镜像）
 
 ```bash
-git subtree split --prefix=app -b split-app
-git push -f <本镜像仓库> split-app:main
+git subtree split --prefix=space-pro -b split-space-pro
+git push -f <本镜像仓库> split-space-pro:main
 ```
 
 随后在 Vibe Lab 的「重新提交」里把 Commit ID 换成新的 40 位 sha。
