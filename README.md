@@ -1,4 +1,30 @@
+# 猫岛（breath-planet）
+
+> **PICO Space Program 2026 · PICO Spatial 空间应用赛道 · 参赛作品**
+> 你以"上帝视角"进入一座建筑、挑一间房间坐下——眼前的 MR 透视逐渐合拢成带环境声的沉浸世界。
+> 默认落在一座完整的**猫岛**上：把它锚定在你房间的桌面或地板上，单手掌心摊开蓄满、下按释放
+> （手柄走"如来神掌"），捏合就能搬起建筑与居民、双手拉开缩放；沿海面木栈桥渡过去，才是幻想乐园。
+
+| | |
+|---|---|
+| 赛道 | **PICO Spatial 空间应用**（Kotlin + PICO Spatial SDK 6.3.4；Three.js 空间内容） |
+| 参赛工程 | `contributions/gods-meditation/android`（App 名"猫岛"，包 `site.nieao.meditation`） |
+| 构建 | `cd contributions/gods-meditation/android && JAVA_HOME="<jdk17>" ./gradlew :vr:assembleDebug`（已验证 BUILD SUCCESSFUL，产物 `vr/build/outputs/apk/debug/vr-debug.apk` 68.9MB） |
+| 版本 | 0.6.14（含自定义猫岛空间图标 + gradlew LF 修复） |
+| 提交材料 | [`docs/SUBMISSION-CHECKLIST.md`](docs/SUBMISSION-CHECKLIST.md) · 评分对照 [`docs/SCORING-CRITERIA.md`](docs/SCORING-CRITERIA.md) |
+| 许可 | MIT |
+
+> **迭代说明**：《猫岛》（原《上帝的冥想 / Cat Island》）基于既有 Three.js / WebXR 网页原作、并内嵌"原作"乐园，赛期内完成空间化升级（原生 Spatial 容器 / 平面锚定 / 裸手蓄力与抓取 / Worker 分帧加载 / 空间音频）。完整措辞见提交清单 §三。
+> **待办**：镜像仓 `breath-planet-meditation` 未建、`assembleRelease` 未跑、真机截图/海报/详情图全缺（依赖 12/18 真机）、compileSdk 36 云端兼容性未验。
+
+---
+
+## 《清空 · MR》（同仓库另一款空间应用 · 存档）
+
+> 本作（`space-pro/`，Kotlin + Spatial SDK，遗物装箱 MR 叙事）已**不再是本次参赛主体**，以下内容为其技术存档，保留供查阅与可能的第二作品提交。
+
 # 清空 · MR（breath-planet）
+
 
 > **PICO Space Program 2026 · PICO Spatial 空间应用赛道**
 > 一个人在四十七年前走了，留下一间屋子。你站在自己家的客厅里，

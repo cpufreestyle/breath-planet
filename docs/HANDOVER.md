@@ -1,3 +1,5 @@
+> ⚠️ **参赛主体已切换（2026-12-15）**：本次 PICO Space Program 提交作品改为**《猫岛》**（`contributions/gods-meditation/`，原《上帝的冥想》）。本文件正文记录的是《清空 · MR》（`space-pro/`）的开发/PR 历史与真机经验，**作为历史存档保留，其中"当前 main / 明天真机用的是清空"等表述已过时**；提交材料以 `docs/SUBMISSION-CHECKLIST.md` 为准，猫岛的真机验收表待 12/18 据实新建。
+
 # 交接文档 · 清空 · MR（原 Breath Planet）
 
 > 更新：2026-12-15 · 仓库：https://github.com/cpufreestyle/breath-planet
