@@ -30,6 +30,9 @@ openxr/.backup/
 openxr/.godot/
 openxr/android/
 openxr/addons/godotopenxrvendors/bin/
+# 本地生成物：qoder 输入图、预览页（仅忽略具体条目，pages/ 下其他页面照常入库）
+.qoder-input-images/
+pages/p-2jshkpb69bq6/index.html
 
 # >>> pico-cli managed: do not edit >>>
 /.agents/skills/pico-spatial-app-designer/
