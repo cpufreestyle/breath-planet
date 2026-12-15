@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:name=".SpatialPlayerApplication" android:label="上帝的冥想"
-        android:icon="@drawable/still_icon"
+        android:icon="@mipmap/ic_spatial_launcher"
+        android:roundIcon="@mipmap/ic_spatial_launcher"
         android:theme="@style/StillSpatialTheme"
         android:allowBackup="false" android:dataExtractionRules="@xml/still_data_extraction"
         android:usesCleartextTraffic="true">
@@ -30,5 +31,7 @@
             <meta-data android:name="pico.spatial.windowcontainer.worldscaletype" android:value="2" />
             <meta-data android:name="pico.spatial.windowcontainer.materialbackground" android:value="0" />
         </activity>
+        <meta-data android:name="icon.3d.list" android:resource="@array/icon_3d_list" />
+        <meta-data android:name="icon.sdf.list" android:resource="@array/icon_sdf_list" />
     </application>
 </manifest>
