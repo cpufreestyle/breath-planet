@@ -93,7 +93,7 @@ internal fun Meditation(application: Application) {
     if (sound) key(room>=0) { Sound(application,house.track,room>=0) }
     Column(Modifier.fillMaxSize().then(if(mode==null) Modifier.background(Color(0xff15242b)) else Modifier).padding(18.dp),
         verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        Text(if(room<0 && mode!=null) "游乐岛" else if(room<0) "上帝的冥想" else house.rooms[room],fontSize=32.sp,color=Color(0xffffe4ba))
+        Text(if(room<0 && mode!=null) "游乐岛" else if(room<0) "猫岛" else house.rooms[room],fontSize=32.sp,color=Color(0xffffe4ba))
         val activeMode = mode
         if(activeMode!=null && room<0) key(activeMode) {
             IslandModel(application,activeMode,Modifier.fillMaxWidth().weight(1f)) { error=it }
