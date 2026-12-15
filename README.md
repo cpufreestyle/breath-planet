@@ -1,6 +1,8 @@
-# 猫岛（breath-planet）
+# 猫岛 · 清空 · MR（breath-planet）
 
-> **PICO Space Program 2026 · PICO Spatial 空间应用赛道 · 参赛作品**
+> **PICO Space Program 2026 · PICO Spatial 空间应用赛道**
+> 本仓库以**两部作品并列参赛**（官方允许一队多作品，各自独立评审）：**①《猫岛》**（主打，`contributions/gods-meditation/`）、**②《清空 · MR》**（`space-pro/`，已提交 + Vibe Lab V0.4.1 在架）。以下先《猫岛》，后《清空 · MR》存档段。
+
 > 你以"上帝视角"进入一座建筑、挑一间房间坐下——眼前的 MR 透视逐渐合拢成带环境声的沉浸世界。
 > 默认落在一座完整的**猫岛**上：把它锚定在你房间的桌面或地板上，单手掌心摊开蓄满、下按释放
 > （手柄走"如来神掌"），捏合就能搬起建筑与居民、双手拉开缩放；沿海面木栈桥渡过去，才是幻想乐园。
@@ -19,9 +21,9 @@
 
 ---
 
-## 《清空 · MR》（同仓库另一款空间应用 · 存档）
+## 《清空 · MR》（参赛第二作品，已提交）
 
-> 本作（`space-pro/`，Kotlin + Spatial SDK，遗物装箱 MR 叙事）已**不再是本次参赛主体**，以下内容为其技术存档，保留供查阅与可能的第二作品提交。
+> 本作（`space-pro/`，Kotlin + Spatial SDK，遗物装箱 MR 叙事）**已作为第二作品提交**（官网 submissionCount=1 那条即它，Vibe Lab V0.4.1 在架）。以下为它的技术文档。
 
 # 清空 · MR（breath-planet）
 

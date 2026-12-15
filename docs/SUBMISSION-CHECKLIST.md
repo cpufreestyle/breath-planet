@@ -5,7 +5,7 @@
 > → 每一项都要能"让人不装任何东西就明白这个作品是什么"。
 > 评分维度与准入门槛的官方原文见 [`docs/SCORING-CRITERIA.md`](SCORING-CRITERIA.md)。
 >
-> ⚠️ 本清单已随参赛主体从《清空 · MR》切换为《猫岛》（原《上帝的冥想 / Cat Island》，目录 `contributions/gods-meditation/`）而重写。旧版《清空 · MR》材料已存档于 git 历史。
+> ⚠️ 本清单针对《猫岛》（原《上帝的冥想 / Cat Island》，目录 `contributions/gods-meditation/`），作为**新增的第二部参赛作料**；《清空 · MR》仍是已提交的作品之一（官网 submissionCount=1 那条 + Vibe Lab V0.4.1 在架），两份并列、各自独立评审。
 
 ---
 
