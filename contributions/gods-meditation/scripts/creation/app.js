@@ -250,7 +250,7 @@ window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
 (async()=>{try{
  if(yogaVisit){
    db={catalog:{},legacy:0,version:0};world=createWorld(seeds[0],0);if(tourVisit)muted=false;go(tourVisit?"city":bedroomVisit?"room":"gallery");
-   if(tourVisit)$("vr").textContent="进入猫岛 VR";
+   if(tourVisit)$("vr").textContent="切换到 VR";
    for(const key of stamps)view.stamp(key);
    document.querySelector("canvas").setAttribute("aria-label",tourVisit?"猫岛城市。抬头选择目的地。":bedroomVisit?"窗边卧室。环顾房间，在床边坐下、走到展墙或托起猫岛。":"摄影展墙。左右拖动看展，点击照片进入。");
    for(const [id,type] of [["mr","immersive-ar"],["vr","immersive-vr"]]){
@@ -259,9 +259,21 @@ window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
      navigator.xr?.isSessionSupported(type).then(ok=>{$(id).hidden=!ok}).catch(()=>{});
    }
    const mode=new URLSearchParams(location.search).get("mode")||"vr";
-   if(mode&&navigator.xr)try{await view.start(mode==="vr"?"immersive-vr":"immersive-ar");draw()}
-   catch{
-     if(!document.getElementById("vr").hidden)notify(tourVisit?"点「VR 沉浸」进入猫岛城市。":bedroomVisit?"点「VR 沉浸」进入卧室。":"点「VR 沉浸」走进摄影展。");
+   const startImmersive=async()=>{
+     try{await view.start(mode==="vr"||tourVisit?"immersive-vr":"immersive-ar");draw()}
+     catch{
+       if(!tourVisit&&!$("vr").hidden)notify(bedroomVisit?"点「VR 沉浸」进入卧室。":"点「VR 沉浸」走进摄影展。");
+     }
+   };
+   if(navigator.xr){
+     if(tourVisit&&document.hidden){
+       const startWhenVisible=()=>{
+         if(document.hidden)return;
+         document.removeEventListener("visibilitychange",startWhenVisible);
+         void startImmersive();
+       };
+       document.addEventListener("visibilitychange",startWhenVisible);
+     }else await startImmersive();
    }
    return;
  }

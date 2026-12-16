@@ -204,7 +204,7 @@ export function createView(canvas,onPick,onEnd,mix,onStoryChange){
    if(!session)return;
    if(meditating){seat.root.add(menu);menu.scale.setScalar(.68);menu.position.copy(seat.eye);menu.position.y-=.26;menu.position.z-=1.75}
    else{stage.add(menu);menu.scale.setScalar(1);menu.position.set(0,0,0)}
-   if(!locked){menuMesh("确认放置","@lock",0,.12);indexTargets();return}
+   if(!locked){if(!tourVisit)menuMesh("确认放置","@lock",0,.12);indexTargets();return}
    if(inGallery){indexTargets();return}
    if(meditating&&menuFolded){menuMesh("展开菜单","@unfold",-.48,-.371);indexTargets();return}
    if(meditating&&caption)storyCaption();
@@ -269,7 +269,7 @@ export function createView(canvas,onPick,onEnd,mix,onStoryChange){
    opening=true;
    let s;
    try{
-     if(!navigator.xr||!await navigator.xr.isSessionSupported(mode))throw Error("当前浏览器未提供该空间模式");
+     if(!navigator.xr||(!tourVisit&&!await navigator.xr.isSessionSupported(mode)))throw Error("当前浏览器未提供该空间模式");
      s=await navigator.xr.requestSession(mode,{requiredFeatures:["local-floor"],optionalFeatures:["anchors","hand-tracking"]});session=s;
    }finally{opening=false}
    s.addEventListener("visibilitychange",()=>{
@@ -298,7 +298,7 @@ export function createView(canvas,onPick,onEnd,mix,onStoryChange){
        if(s!==session||s.visibilityState!=="visible")return;
        const head=e.frame.getPose(viewer,space);
        if(!head||(anchor&&(!tracked||!e.frame.getPose(anchor.anchorSpace,space))))return;
-       if(!locked){void lock(e.frame,head);return}
+       if(!locked){if(!tourVisit)void lock(e.frame,head);return}
        if(tourVisit&&(e.inputSource.hand||e.inputSource.targetRayMode==="transient-pointer"||e.inputSource.profiles?.some(profile=>profile.includes("hand"))))return;
        if(meditating&&leafGrip.claimsSelect(e.frame,space,e.inputSource))return;
        if(yogaHands&&e.inputSource.hand){

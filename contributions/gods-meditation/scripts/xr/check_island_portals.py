@@ -1,6 +1,7 @@
 """Check cat-island portals with an entry-held and then a fresh IWER trigger."""
 import hashlib
 import json
+import os
 import subprocess
 import tempfile
 import threading
@@ -14,7 +15,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "android/vr/src/main/assets"
 OUT = ROOT / "qa/scoring/island-portal-iwer.json"
-BUILD = str(ROOT / "node_modules/.bin/esbuild.cmd")
+BUILD = str(ROOT / "node_modules/.bin" / ("esbuild.cmd" if os.name == "nt" else "esbuild"))
 
 
 def run():
@@ -90,8 +91,8 @@ def run():
                     case={"destination":key};report["cases"].append(case);save()
                     page.goto(base+"/xr/creation/entry.html?mode=mr",wait_until="domcontentloaded")
                     page.wait_for_url("**/cat-city/**")
-                    page.wait_for_function("window.meditationSpatial?.frames>=4 || document.querySelector('#island-tap-curtain')?.offsetWidth>0")
-                    curtain=page.locator("#island-tap-curtain")
+                    page.wait_for_function("window.meditationSpatial?.frames>=4 || document.querySelector('#enter-spatial:not([disabled]):not([hidden])')?.offsetWidth>0")
+                    curtain=page.locator("#enter-spatial")
                     if curtain.is_visible():curtain.click()
                     page.wait_for_function("window.meditationSpatial?.frames>=4")
                     aim("ink")

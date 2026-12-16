@@ -1,4 +1,4 @@
-# 猫岛 0.6.11
+# 猫岛 0.6.15
 
 这是面向 PICO 的独立体验。用户在上帝视角进入建筑、选择房间，坐下后从 MR 透视逐渐进入带有环境声的沉浸场景。默认从完整猫岛进入，沿海面木栈桥可以到达幻想乐园。两个岛共用空间定位，过桥时才加载乐园原作。
 
@@ -8,16 +8,21 @@
 
 ## 本地构建
 
-本目录保留独立 Android 工程和已经打包的离线资源。安装 JDK 17 及 Android SDK，设置 JAVA_HOME 与 ANDROID_HOME，从 android 目录执行下列命令。Windows 使用 gradlew.bat。
+从本贡献目录依次恢复锁定的 Node 依赖、生成 WebXR 资源和构建 APK。需要 Node.js 22.18 或更新版本、Python 3、JDK 17 及 Android SDK 36。设置 JAVA_HOME 与 ANDROID_HOME。首次生成 WebXR 资源会下载未随源码提交的客座素材并核验 SHA-256，已核验的本地资源可供离线复用。
 
 ~~~sh
-./gradlew :vr:assembleDebug :vr:lintDebug
+npm ci
+python3 scripts/xr/build.py
+cd android
+./gradlew :vr:assembleDebug
 adb install -r vr/build/outputs/apk/debug/vr-debug.apk
 ~~~
 
-从头显应用列表打开「猫岛」，点「进入 MR」后将猫岛固定在桌面或地板上。浮动菜单可以启动原作大事件、渡海去幻想乐园或进入借光室。坐下后默认显示前方 180° 景观，空间里的大按钮可渐变切换至 360°。外部生成接口由体验者自行配置。
+Windows 使用 `python scripts/xr/build.py` 和 `gradlew.bat :vr:assembleDebug`。
 
-猫岛载入时会提示面向平面，随后用捏合或扳机确认位置。渡海才加载完整乐园，等待期间可取消。入座和换景时会显示简短操作提示。若已锁定的锚点持续丢失，系统会回到确认放置。系统遮挡期间暂停当前手势，静音也会关闭空间切换提示音。
+打开「猫岛」直接进入城市场景，设备允许时自动进入 VR，并在取得追踪姿态后自动定位。若浏览器要求用户手势才能开启沉浸会话，城市场景可直接游玩，也可通过「切换到 VR」切换显示模式。
+
+渡海才加载完整乐园，等待期间可取消。入座和换景时会显示简短操作提示。若已锁定的锚点持续丢失，系统会回到确认放置。系统遮挡期间暂停当前手势，静音也会关闭空间切换提示音。
 
 ## 猫岛 XR 交互更新
 
