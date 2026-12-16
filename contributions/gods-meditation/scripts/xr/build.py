@@ -112,7 +112,7 @@ for name in ("cat-city","starlight"):
         head='''<head><link rel="preload" as="script" href="/xr/bridge.js">
 <script>if(new URLSearchParams(location.search).get("entry")==="island")document.documentElement.dataset.islandBoot=""</script>
 <style>#island-lesson{display:none}html[data-island-boot],html[data-island-boot] body{background:transparent!important}
-html[data-island-boot] body>:not(script):not(#island-lesson):not(#enter-spatial):not(#island-tap-curtain){visibility:hidden}
+html[data-island-boot] body>:not(script):not(#island-lesson):not(#enter-spatial){visibility:hidden}
 html[data-island-boot] #island-lesson:not([hidden]){display:block;visibility:visible!important;position:fixed;z-index:2147483645;inset:auto 5% auto;top:28%;margin:0;text-align:center;color:#ffefd3;font:600 clamp(18px,3vmin,28px)/1.55 system-ui,sans-serif;text-shadow:0 1px 5px #10262a,0 1px 2px #10262a;pointer-events:none}</style>'''
         lesson='<p id="island-lesson" role="status">猫岛正在展开 · 即将无框进入空间</p>'
         html=html.replace("<head>",head,1).replace("<body>","<body>"+lesson+'<script src="/xr/bridge.js"></script>',1)

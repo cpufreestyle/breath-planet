@@ -121,21 +121,10 @@ function toggleStreetSound(){
  tell(streetWanted?"街景与交互音已开启":"街景与交互音已静音");
 }
 window.meditationSpatial=state;
-const tapCurtain=document.createElement("button");
-tapCurtain.id="island-tap-curtain";
-tapCurtain.type="button";
-tapCurtain.hidden=true;
-tapCurtain.innerHTML='<div style="text-align:center;padding:28px 38px;border-radius:22px;background:rgba(12,30,36,.92);border:2px solid rgba(123,232,255,.78);box-shadow:0 16px 48px rgba(0,0,0,.55)"><div style="font:700 30px/1.35 system-ui,sans-serif;color:#fff2d6;margin-bottom:10px">点击或捏合任意位置 · 进入无框猫岛</div><div style="font:500 18px/1.5 system-ui,sans-serif;color:#9ce8ff">单手捏住物体可移动、转动 · 双手捏住可平移、旋转、缩放猫岛</div></div>';
-Object.assign(tapCurtain.style,{position:"fixed",inset:"0",width:"100vw",height:"100vh",margin:"0",padding:"0",border:"0",zIndex:2147483647,display:"none",alignItems:"center",justifyContent:"center",background:"radial-gradient(circle at 50% 45%, rgba(18,46,56,.62), rgba(6,14,18,.88))",cursor:"pointer",touchAction:"manipulation",visibility:"visible"});
-function showTapCurtain(visible){
-  tapCurtain.hidden=!visible;
-  tapCurtain.style.display=visible?"flex":"none";
-}
-tapCurtain.addEventListener("click",e=>{e.preventDefault();showTapCurtain(false);void begin(false)});
 const xrCaps={ar:false,vr:false};
 const desktopRally=city?createDesktopRally(()=>source,()=>{
   if(xrCaps.vr||xrCaps.ar){
-    void begin(false,{sessionMode:xrCaps.ar?"immersive-ar":"immersive-vr",startRally:true,immersion:1.0});
+    void begin({sessionMode:xrCaps.ar?"immersive-ar":"immersive-vr",startRally:true,immersion:1.0});
     return true;
   }
   return false;
@@ -143,8 +132,9 @@ const desktopRally=city?createDesktopRally(()=>source,()=>{
 if(desktopRally)window.meditationRally=desktopRally;
 Object.assign(entry.style,{position:"fixed",top:"7px",left:"50%",transform:"translateX(-50%)",zIndex:2147483646,background:"#172e32",color:"white",borderRadius:"12px",padding:"10px 18px",cursor:"pointer"});
 const mode=new URLSearchParams(location.search).get("mode")==="vr"?"immersive-vr":"immersive-ar";
-entry.title="进入后，面向放置位置，按扳机或捏合固定。"; entry.textContent=mode==="immersive-ar"?"进入 MR · 放置场景":"进入 VR · 放置场景";
-entry.disabled=true;
+entry.title=islandEntry?"切换沉浸显示模式":"进入后，面向放置位置，按扳机或捏合固定。";
+entry.textContent=islandEntry?(mode==="immersive-ar"?"切换到 MR":"切换到 VR"):(mode==="immersive-ar"?"进入 MR · 放置场景":"进入 VR · 放置场景");
+entry.disabled=true;entry.hidden=islandEntry;
 // Direct frameless XR rally launchers (shown only on WebXR-capable headsets like PICO Space Pro)
 const vrRallyBtn=document.createElement("button");
 vrRallyBtn.id="enter-vr-rally";vrRallyBtn.type="button";vrRallyBtn.textContent="全 VR 猫岛飞车";vrRallyBtn.hidden=true;
@@ -152,21 +142,20 @@ Object.assign(vrRallyBtn.style,{position:"fixed",top:"7px",left:"calc(50% + 148p
 const mrRallyBtn=document.createElement("button");
 mrRallyBtn.id="enter-mr-rally";mrRallyBtn.type="button";mrRallyBtn.textContent="MR 渐变飞车";mrRallyBtn.hidden=true;
 Object.assign(mrRallyBtn.style,{position:"fixed",top:"7px",left:"calc(50% - 148px)",transform:"translateX(-50%)",zIndex:2147483646,background:"#153642",color:"#ffefd3",fontWeight:"800",border:"2px solid #ff6b18",borderRadius:"12px",padding:"9px 15px",cursor:"pointer"});
-vrRallyBtn.onclick=()=>begin(false,{sessionMode:xrCaps.vr?"immersive-vr":"immersive-ar",startRally:true,immersion:1.0});
-mrRallyBtn.onclick=()=>begin(false,{sessionMode:"immersive-ar",startRally:true,immersion:0.55});
+vrRallyBtn.onclick=()=>begin({sessionMode:xrCaps.vr?"immersive-vr":"immersive-ar",startRally:true,immersion:1.0});
+mrRallyBtn.onclick=()=>begin({sessionMode:"immersive-ar",startRally:true,immersion:0.55});
 function syncXrLaunchButtons(){
   const showRallyXr=city&&!islandEntry&&!session&&(xrCaps.vr||xrCaps.ar);
   vrRallyBtn.hidden=!showRallyXr;
   mrRallyBtn.hidden=!(showRallyXr&&xrCaps.ar);
 }
-if(city&&new URLSearchParams(location.search).has("mode")){
+if(city&&!islandEntry&&new URLSearchParams(location.search).has("mode")){
  const style=document.createElement("style");
  style.id="spatial-boot-hide";
- style.textContent="html,body{background:transparent!important}body>*:not(#enter-spatial):not(#island-tap-curtain):not(#island-lesson):not(script){visibility:hidden!important}#enter-spatial{top:50%!important;transform:translate(-50%,-50%)!important;border:0}";
+ style.textContent="html,body{background:transparent!important}body>*:not(#enter-spatial):not(#island-lesson):not(script){visibility:hidden!important}#enter-spatial{top:50%!important;transform:translate(-50%,-50%)!important;border:0}";
  document.head.append(style);
 }
 function revealPage(){
- if(islandEntry){document.documentElement.dataset.islandBoot="";return}
  delete document.documentElement.dataset.islandBoot;
  document.getElementById("spatial-boot-hide")?.remove();
  bootLesson("");
@@ -183,7 +172,7 @@ else{
    if(!primaryOk&&!session){entry.hidden=true;revealPage();if(islandEntry)bootLesson("当前设备未提供 MR 透视")}
  });
 }
-document.addEventListener("DOMContentLoaded",()=>{document.body.append(entry,vrRallyBtn,mrRallyBtn,tapCurtain);if(!islandEntry)desktopRally?.mount()});
+document.addEventListener("DOMContentLoaded",()=>{document.body.append(entry,vrRallyBtn,mrRallyBtn);if(!islandEntry)desktopRally?.mount()});
 let source,renderer,session,anchor,space,stage,model,camera,pose,reset,placing=true,opening=false;
 const controls=[];
 const portalInput=createPortalInput();
@@ -284,8 +273,8 @@ window.meditationCapture=(r,s)=>{
    if(!islandEntry)desktopRally?.showButton(!session);
    if(islandEntry&&!autoRequested){
      autoRequested=true;
-     if(navigator.xr){bootLesson("猫岛已就绪 · 正在无框进入空间");queueMicrotask(()=>begin(true))}
-     else{bootLesson("需要支持 MR 透视的头显才能进入无框猫岛");entry.hidden=true}
+     if(navigator.xr){bootLesson("猫岛已就绪 · 正在无框进入空间");queueMicrotask(()=>begin())}
+     else{revealPage();entry.hidden=true}
    }
  }
  return embeddedPark;
@@ -673,17 +662,16 @@ function cleanup(){
  targets.length=0;state.focused=false;state.lastLocked=null;
  session=null;space=null;stage=null;model=null;state.mode=null;state.frames=0;state.programs=0;
  for(const [id,item] of callbacks)item.native=raf(t=>{if(callbacks.delete(id))item.fn(t)});
- entry.disabled=false;entry.hidden=islandEntry;
+ entry.disabled=false;entry.hidden=!(mode==="immersive-ar"?xrCaps.ar:xrCaps.vr);
  syncXrLaunchButtons();
- if(islandEntry){showTapCurtain(true);bootLesson("")}
- else desktopRally?.showButton(true);
+ if(!islandEntry)desktopRally?.showButton(true);
 }
 function reportIslandPhase(phase){
  if(islandEntry&&location.origin==="http://127.0.0.1:18743"){
    void fetch("/xr/island-phase/"+phase,{cache:"no-store",keepalive:true}).catch(()=>{});
  }
 }
-async function begin(auto=false,launchOpts=null){
+async function begin(launchOpts=null){
  if(!source||opening||session)return;
  const sessionMode=launchOpts?.sessionMode||mode;
  const startRally=!!launchOpts?.startRally;
@@ -693,7 +681,7 @@ async function begin(auto=false,launchOpts=null){
  vrRallyBtn.hidden=true;mrRallyBtn.hidden=true;
  opening=true;entry.disabled=true;
  try{
-  if(!navigator.xr||!await navigator.xr.isSessionSupported(sessionMode)){
+  if(!navigator.xr||(!islandEntry&&!await navigator.xr.isSessionSupported(sessionMode))){
     const err=new Error("当前运行环境不支持所选 XR 模式");err.name="NotSupportedError";throw err;
   }
   const optFeatures=villaEntry?["anchors","hit-test","hand-tracking"]:islandEntry?["hand-tracking"]:city?["anchors","hit-test","hand-tracking"]:["anchors"];
@@ -712,7 +700,7 @@ async function begin(auto=false,launchOpts=null){
     const desc=Array.from(srcs,i=>(i.hand?"H":i.targetRayMode==="transient-pointer"?"T":"C")+(i.handedness?.[0]||"n")).join("")||"0";
     reportIslandPhase("inputs-"+srcs.length+"-"+desc.slice(0,24));
   });
-  showTapCurtain(false);
+  entry.hidden=true;
   reportIslandPhase("session-"+session.environmentBlendMode);
   session.addEventListener("end",()=>{reportIslandPhase("ended");queueMicrotask(cleanup)},{once:true});
   for(const item of callbacks.values())cancel(item.native);
@@ -1132,27 +1120,15 @@ async function begin(auto=false,launchOpts=null){
   if(session)await session.end().catch(()=>{});
   syncXrLaunchButtons();
   if(!islandEntry)desktopRally?.showButton(true);
-  if(!navigator.xr||e?.name==="NotSupportedError"){revealPage();entry.hidden=true;showTapCurtain(false)}
-  else if(auto&&(e?.name==="SecurityError"||/user activation/i.test(e?.message||""))){
-    if(islandEntry){
-      bootLesson("");
-      entry.hidden=true;
-      showTapCurtain(true);
-    }else{
-      revealPage();
-      entry.textContent=mode==="immersive-ar"?"进入 MR · 放置猫岛":"进入 VR · 放置猫岛";
-      entry.disabled=false;entry.hidden=false;
-      syncXrLaunchButtons();
-    }
-  }
-  else{
-    showTapCurtain(false);
-    bootLesson("空间尚未开启 · 可点下方按钮重试");
-    entry.textContent="重试 · "+e.message;entry.disabled=false;entry.hidden=false;
+  revealPage();
+  if(!navigator.xr||e?.name==="NotSupportedError"){entry.hidden=true}
+  else {
+    entry.textContent=mode==="immersive-ar"?"切换到 MR":"切换到 VR";
+    entry.disabled=false;entry.hidden=false;
   }
  }finally{opening=false}
 }
-entry.onclick=()=>begin(false);
+entry.onclick=()=>begin();
 if(new URLSearchParams(location.search).get("from")==="creation"){
  document.addEventListener("DOMContentLoaded",()=>{
    const back=document.createElement("button");back.textContent="返回创世海湾";

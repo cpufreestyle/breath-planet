@@ -1,5 +1,5 @@
 from pathlib import Path
-import json,tempfile,threading,subprocess,math
+import json,tempfile,threading,subprocess,math,os
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from playwright.sync_api import sync_playwright
 root=Path.cwd()
@@ -9,13 +9,16 @@ class Handler(SimpleHTTPRequestHandler):
  def __init__(self,*args,**kw):super().__init__(*args,directory=str(root/'android/vr/src/main/assets'),**kw)
  def translate_path(self,path):
   if path.endswith('park-island.glb'):return str(root/'android/vr/src/main/assets/park-island.glb')
-  return super().translate_path(path)
+  asset=Path(super().translate_path(path))
+  if not asset.exists() and asset.parent.name=="cat-city":
+   return str(root/'android/vr/src/main/assets/cat-city'/asset.name)
+  return str(asset)
  def log_message(self,*args):pass
 server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
 threading.Thread(target=server.serve_forever,daemon=True).start()
 with tempfile.TemporaryDirectory() as td,sync_playwright() as pw:
  shim=Path(td)/'iwer.js'
- subprocess.run([str(root/'node_modules/.bin/esbuild.cmd'),'scripts/xr/virtual-device.js','--bundle','--outfile='+str(shim)],check=True)
+ subprocess.run([str(root/'node_modules/.bin'/('esbuild.cmd' if os.name=='nt' else 'esbuild')),'scripts/xr/virtual-device.js','--bundle','--outfile='+str(shim)],check=True)
  b=pw.chromium.launch(channel='chrome',args=['--enable-unsafe-swiftshader'])
  url=f'http://127.0.0.1:{server.server_port}/xr/creation/index.html?visit=tour&mode=vr'
  p=b.new_page(viewport={'width':900,'height':680});p.add_init_script(path=shim);p.set_default_timeout(35000)
@@ -54,5 +57,29 @@ with tempfile.TemporaryDirectory() as td,sync_playwright() as pw:
  p.locator('canvas').screenshot(path=out/'bedroom-wall.png')
  assert not errors,errors
  (out/'route.json').write_text(json.dumps(dict(route=['city','bedroom','shore','bedroom','city'], sameSession=True, pageErrors=err+errors, viewports=sizes),indent=2),'utf8')
+ p.close()
+ # When the browser requires activation, the first action can still be gameplay.
+ p=b.new_page(viewport={"width":900,"height":680})
+ p.add_init_script("""
+ Object.defineProperty(navigator,"xr",{value:{
+   isSessionSupported:async()=>true,
+   requestSession:async()=>{window.automaticRequest=true;throw new DOMException("User activation required","SecurityError")}
+ }});
+ """)
+ p.on("pageerror",lambda e:errors.append(str(e)))
+ p.goto(url)
+ p.wait_for_function("window.automaticRequest && document.body.dataset.yoga==='city'")
+ p.get_by_role("button",name="进入窗边卧室").click()
+ p.wait_for_function("document.body.dataset.yoga==='room'")
+ p.goto(f"http://127.0.0.1:{server.server_port}/xr/cat-city/index.html?entry=island&mode=mr")
+ p.wait_for_function("""window.automaticRequest &&
+     !document.documentElement.hasAttribute("data-island-boot") &&
+     !!window.meditationCity""")
+ assert p.locator("#island-tap-curtain").count()==0
+ assert p.get_by_role("button",name="切换到 MR").is_visible()
+ assert p.evaluate("""[...document.querySelectorAll("canvas")].some(
+     el=>el.getBoundingClientRect().width>10 && getComputedStyle(el).visibility==="visible")""")
+ assert not errors,errors
+ print("Automatic XR, blocked XR with direct city interaction, and MR fallback passed.")
  b.close()
 server.shutdown()
