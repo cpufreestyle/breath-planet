@@ -12,7 +12,7 @@
 | 赛道 | **PICO Spatial 空间应用**（Kotlin + PICO Spatial SDK 6.3.4；Three.js 空间内容） |
 | 参赛工程 | `contributions/gods-meditation/android`（App 名"猫岛"，包 `site.nieao.meditation`） |
 | 构建 | `cd contributions/gods-meditation/android && JAVA_HOME="<jdk17>" ./gradlew :vr:assembleDebug`（已验证 BUILD SUCCESSFUL，产物 `vr/build/outputs/apk/debug/vr-debug.apk` 68.9MB） |
-| 版本 | 0.6.14（含自定义猫岛空间图标 + gradlew LF 修复） |
+| 版本 | 0.6.15（合并队友 v0.6.15：首进免确认页 + 大改 assets/js；含自定义猫岛空间图标 + gradlew LF 修复；`assembleRelease` 本地实测通过 59M） |
 | 提交材料 | [`docs/SUBMISSION-CHECKLIST.md`](docs/SUBMISSION-CHECKLIST.md) · 评分对照 [`docs/SCORING-CRITERIA.md`](docs/SCORING-CRITERIA.md) |
 | 许可 | MIT |
 
