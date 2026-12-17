@@ -1,0 +1,9 @@
+12-17 23:48:01.630 I IslandMR: pieces=196 tracks=97 effects=398
+12-17 23:48:01.815 I IslandMR: Native stage ready
+12-17 23:48:03.990 I IslandMR: rail audio started
+12-17 23:48:03.996 I IslandMR: carol playing=true
+12-17 23:48:03.997 I IslandMR: ambience street playing=true
+12-17 23:48:04.331 I IslandMR: hand provider Success(SUCCESS) support=SUPPORTED
+12-17 23:48:04.335 I IslandMR: eye provider Success(SUCCESS) support=SUPPORTED
+12-17 23:48:04.398 I IslandMR: live hands left=true right=false fit=true/false
+12-17 23:48:08.964 I IslandMR: active mode=city hz=55 hmd=true hands=137 eyes=265 gaze=true focusFrames=275 street=true height=0.52

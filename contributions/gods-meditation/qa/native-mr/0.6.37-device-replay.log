@@ -1,0 +1,19 @@
+01:26:10.168 PROBE stage hands 18mm inward and 9mm close range, both palms and 28 bone origins after zoom yaw translation and wrist turn PASS
+01:26:12.636 PROBE PASS
+01:26:12.699 arcade pinch=ink via=eye left=true right=false mode=city
+01:26:13.001 arcade destination=ink requested=ink
+01:26:13.115 PROBE arcade ink chase pulse pinch return PASS
+01:26:13.169 arcade pinch=star via=eye left=false right=true mode=city
+01:26:13.175 arcade destination=star requested=star
+01:26:14.435 PROBE arcade star chase pulse pinch return PASS
+01:26:14.508 arcade pinch=candy via=eye left=true right=true mode=city
+01:26:14.515 arcade destination=candy requested=candy
+01:26:15.230 PROBE arcade candy chase pulse pinch return PASS
+01:26:15.275 arcade pinch=ink via=short-0 mode=city
+01:26:17.673 arcade destination=ink requested=ink
+01:26:17.771 PROBE near ink pinch 495ms entered without lifting PASS
+01:26:17.827 PROBE off-gaze deliberate cabinet hold still grabs PASS
+01:26:17.878 arcade pinch=ink via=grace left=true right=false mode=city
+01:26:18.863 arcade destination=ink requested=ink
+01:26:18.965 PROBE gaze edge grace pinch and expiry PASS
+01:26:40.733 PROBE places PASS including 10 interiors

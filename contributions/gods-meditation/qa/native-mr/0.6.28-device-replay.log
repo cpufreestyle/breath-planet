@@ -1,0 +1,29 @@
+12-17 23:24:53.617 I IslandMR: pieces=195 tracks=97 effects=372
+12-17 23:24:53.746 I IslandMR: Native stage ready
+12-17 23:24:53.938 I IslandMR: PROBE dual passed scale=0.04069796
+12-17 23:24:54.257 I IslandMR: PROBE focus=dispatch parts=70 enabled=1 parent=true city=true
+12-17 23:24:54.291 I IslandMR: PROBE eye over head, train motion, five wakes PASS
+12-17 23:24:54.300 I IslandMR: PROBE single building focus and water PASS
+12-17 23:24:54.379 I IslandMR: PROBE grab to zoom rollback PASS
+12-17 23:24:54.649 I IslandMR: PROBE lift throw settle dispatch
+12-17 23:24:54.862 I IslandMR: PROBE lift throw settle district-car-0
+12-17 23:24:55.055 I IslandMR: PROBE lift throw settle person-0
+12-17 23:24:55.209 I IslandMR: PROBE lift throw settle rail:coaster
+12-17 23:24:55.351 I IslandMR: PROBE lift throw settle leisure-coaster-train-1
+12-17 23:24:55.480 I IslandMR: PROBE lift throw settle leisure-water-jetskis-1
+12-17 23:24:55.611 I IslandMR: PROBE lift throw settle ink
+12-17 23:24:55.734 I IslandMR: PROBE lift throw settle leisure-ferris-rotor
+12-17 23:24:55.842 I IslandMR: PROBE lift throw settle cat-dispatch
+12-17 23:24:55.952 I IslandMR: PROBE lift throw settle dog-0
+12-17 23:24:56.062 I IslandMR: PROBE lift throw settle prop-2
+12-17 23:24:56.171 I IslandMR: PROBE lift throw settle drifting-cloud-0
+12-17 23:24:56.226 I IslandMR: PROBE distant offset and 13cm lift plus rotation PASS
+12-17 23:24:56.385 I IslandMR: PROBE day night and floating clouds PASS
+12-17 23:24:56.760 I IslandMR: palm impact dual=false ruins=7
+12-17 23:24:56.762 I IslandMR: palm impact dual=true ruins=75
+12-17 23:24:58.150 I IslandMR: PROBE dual palm and reset passed
+12-17 23:24:58.779 I IslandMR: palm impact dual=false ruins=7
+12-17 23:24:58.845 I IslandMR: PROBE dual menu click without zoom PASS
+12-17 23:24:59.165 I IslandMR: PROBE permission gaze dwell once PASS
+12-17 23:24:59.165 I IslandMR: PROBE single palm, motion cancel, menu debounce PASS
+12-17 23:24:59.165 I IslandMR: PROBE PASS

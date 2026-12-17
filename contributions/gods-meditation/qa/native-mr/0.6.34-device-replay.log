@@ -1,0 +1,80 @@
+00:34:28.144 PROBE dual passed scale=0.04069796
+00:34:28.344 dynamic shadows casters=70 triangles=3360 mesh=true
+00:34:28.391 PROBE sun clearance, stable shadow cache, tower lift and rotation PASS
+00:34:29.791 PROBE moon clearance, cast direction reversal PASS
+00:34:29.815 harbour wave=0 round=0 sites=8
+00:34:29.926 cloud thunder count=1
+00:34:30.078 harbour wave=1 round=0 sites=8
+00:34:30.218 cloud thunder count=2
+00:34:30.345 harbour wave=2 round=0 sites=8
+00:34:30.511 cloud thunder count=3
+00:34:30.581 snow started after 3 thunder cues
+00:34:30.680 PROBE dusk to night, eight water sites, three flashes then snow, overrides PASS
+00:34:30.731 PROBE focus=dispatch parts=70 enabled=1 parent=true city=true
+00:34:30.741 PROBE eye over head, train motion, five wakes PASS
+00:34:30.744 PROBE single building focus and water PASS
+00:34:30.770 PROBE grab to zoom rollback PASS
+00:34:30.865 PROBE lift throw settle dispatch
+00:34:30.955 PROBE lift throw settle district-car-0
+00:34:31.044 PROBE lift throw settle patrol-0
+00:34:31.138 PROBE lift throw settle rail:coaster
+00:34:31.233 PROBE lift throw settle leisure-coaster-train-1
+00:34:31.322 PROBE lift throw settle leisure-water-jetskis-1
+00:34:31.416 PROBE lift throw settle ink
+00:34:31.510 PROBE lift throw settle leisure-ferris-rotor
+00:34:31.603 PROBE lift throw settle cat-dispatch
+00:34:31.699 PROBE lift throw settle dog-0
+00:34:31.789 PROBE lift throw settle prop-0
+00:34:31.893 PROBE lift throw settle drifting-cloud-0
+00:34:31.915 PROBE span / boat rail:coaster PASS
+00:34:31.945 PROBE span / boat rail:monorail PASS
+00:34:31.965 PROBE span / boat rail:cable PASS
+00:34:31.984 PROBE span / boat leisure-water-jetskis-1 PASS
+00:34:32.002 PROBE span / boat leisure-water-jetskis-2 PASS
+00:34:32.019 PROBE span / boat Harbor launch PASS
+00:34:32.038 PROBE span / boat Passenger ferry PASS
+00:34:32.056 PROBE span / boat Green skiff PASS
+00:34:32.076 PROBE far ferry beats fringe near tree PASS
+00:34:32.130 PROBE distant offset and 13cm lift plus rotation PASS
+00:34:32.310 PROBE day night and floating clouds PASS
+00:34:32.545 PROBE five digit roots after 16cm motion, 90 degree wrist turn and pinch during charge PASS
+00:34:32.570 palm impact dual=true ruins=75
+00:34:32.593 PROBE follow palm, pinch noise, gaze-centered dual in palm mode PASS
+00:34:33.672 PROBE shadows follow grab, destruction and reset PASS
+00:34:33.672 PROBE dual palm and reset passed
+00:34:33.728 PROBE first-person seat, head turn, pinch throttle, restore MR transform PASS
+00:34:34.400 palm impact dual=false ruins=8
+00:34:34.719 palm impact dual=false ruins=0
+00:34:34.736 PROBE rotated scaled gaze lock, sky rejection, head fallback PASS
+00:34:34.770 PROBE dual menu click without zoom PASS
+00:34:35.020 PROBE permission gaze dwell once PASS
+00:34:35.020 PROBE single palm, motion cancel, menu debounce PASS
+00:34:35.020 PROBE PASS
+00:34:35.361 PROBE direct yoga button from closed toolbar PASS
+00:34:35.362 photo shore source=head confirm=pinch
+00:34:35.531 PROBE photo wall to shore PASS
+00:34:35.903 photo forest source=eye confirm=dwell
+00:34:36.737 photo shore source=eye confirm=pinch
+00:34:37.323 photo shore source=hand confirm=pinch
+00:34:37.924 photo shore source=touch confirm=touch
+00:34:38.091 PROBE photo gaze dwell and reset, eye pinch, right ray over left and gaze, fingertip PASS
+00:34:38.687 PROBE place room PASS
+00:34:39.161 PROBE place shore PASS
+00:34:39.599 PROBE place deep PASS
+00:34:39.986 PROBE place stars PASS
+00:34:40.753 PROBE place forest PASS
+00:34:41.268 PROBE place aurora PASS
+00:34:41.676 PROBE place fireworks PASS
+00:34:42.096 PROBE place citynight PASS
+00:34:42.601 PROBE place waves PASS
+00:34:43.179 PROBE place spring PASS
+00:34:43.653 PROBE place camp PASS
+00:34:44.265 PROBE place park PASS
+00:34:45.625 PROBE place ink PASS
+00:34:47.507 PROBE place star PASS
+00:34:48.573 PROBE place candy PASS
+00:34:49.072 PROBE place lamp PASS
+00:34:49.604 PROBE place leaf PASS
+00:34:50.113 PROBE place bell PASS
+00:34:50.570 PROBE place inside PASS
+00:34:52.974 PROBE places PASS including 10 interiors

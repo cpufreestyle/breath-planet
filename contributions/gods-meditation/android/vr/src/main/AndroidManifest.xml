@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="com.picovr.permission.HAND_TRACKING" />
+    <uses-permission android:name="com.picovr.permission.EYE_TRACKING" />
     <application android:name=".SpatialPlayerApplication" android:label="猫岛"
         android:icon="@mipmap/ic_spatial_launcher"
         android:roundIcon="@mipmap/ic_spatial_launcher"
@@ -16,8 +18,10 @@
                 <data android:scheme="cat-island" android:host="guide" />
             </intent-filter>
         </activity>
-        <activity android:name=".CatIslandLaunch" android:exported="true" android:theme="@android:style/Theme.NoDisplay">
-            <meta-data android:name="pico.spatial.windowcontainer.id" android:value="Home" />
+        <activity android:name=".CatIslandLaunch" android:exported="true" android:launchMode="singleTask"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|density|uiMode|keyboardHidden|navigation|keyboard">
+            <meta-data android:name="pico.spatial.stage.id" android:value="CatIslandMR" />
+            <meta-data android:name="pico.spatial.stage.style" android:value="1" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

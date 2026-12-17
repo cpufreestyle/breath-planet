@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
-import com.pico.spatial.ui.foundation.dsl.DefaultWindowContainer
+import com.pico.spatial.ui.foundation.dsl.DefaultStage
 import com.pico.spatial.ui.foundation.dsl.Form
 import com.pico.spatial.ui.foundation.dsl.WindowContainer
 import com.pico.spatial.ui.foundation.dsl.Stage
@@ -50,6 +50,29 @@ import kotlin.math.roundToInt
 class SpatialLaunch : SpatialLaunchActivity()
 
 class SpatialPlayerApplication : Application() {
+    var stagePlaced = false
+    var islandActive by mutableStateOf(false)
+    var islandActivity: CatIslandLaunch? = null
+    private var requestedThisSession = false
+    internal fun missingTracking() = listOf(HAND_PERMISSION, EYE_PERMISSION).filter {
+        checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    internal fun requestTracking(retry: Boolean = false) {
+        val host = islandActivity ?: return
+        if (host.isFinishing || host.isDestroyed || host.trackingPrompt) return
+        if (!retry && requestedThisSession) return
+        val prefs = getSharedPreferences("island", MODE_PRIVATE)
+        val missing = missingTracking().filter { retry || !prefs.getBoolean("declined.$it", false) }
+        if (missing.isEmpty()) return
+        requestedThisSession = true
+        host.trackingPrompt = true
+        try {
+            host.requestPermissions(missing.toTypedArray(), 101)
+        } catch (failure: RuntimeException) {
+            host.trackingPrompt = false
+            android.util.Log.w("IslandMR", "tracking permissions unavailable", failure)
+        }
+    }
     var creationCinema by mutableStateOf(false)
         private set
     fun showCreationCinema(){
@@ -64,7 +87,8 @@ class SpatialPlayerApplication : Application() {
         super.onCreate()
         SpatialWorldServer.warm(this)
         launch {
-            DefaultWindowContainer {
+            DefaultStage { NativeCatIsland(this@SpatialPlayerApplication) }
+            WindowContainer(id = "Home", form = Form.Planar) {
                 PicoTheme {
                     if(creationCinema) Cinema(this@SpatialPlayerApplication,false){
                         creationCinema=false

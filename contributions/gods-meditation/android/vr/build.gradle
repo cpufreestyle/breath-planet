@@ -10,12 +10,12 @@ android {
         applicationId 'site.nieao.meditation'
         minSdk 29
         targetSdk 35
-        versionCode 28
-        versionName '0.6.15'
+        versionCode 51
+        versionName '0.6.38'
         buildConfigField 'String', 'SPATIAL_SDK', '"6.3.4"'
         buildConfigField 'String', 'MEDIA3', '"1.9.0"'
     }
-    androidResources { noCompress += ['flac'] }
+    androidResources { noCompress += ['flac','ogg'] }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

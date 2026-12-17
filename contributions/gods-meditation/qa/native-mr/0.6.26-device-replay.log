@@ -1,0 +1,68 @@
+12-17 22:28:42.448 I IslandMR: pieces=151 tracks=57 effects=259
+12-17 22:28:42.500 I IslandMR: Native stage ready
+12-17 22:28:42.595 I IslandMR: PROBE dual passed scale=0.04069796
+12-17 22:28:42.832 I IslandMR: PROBE focus=dispatch parts=70 enabled=1 parent=true city=true
+12-17 22:28:42.837 I IslandMR: PROBE single building focus and water PASS
+12-17 22:28:42.883 I IslandMR: PROBE grab to zoom rollback PASS
+12-17 22:28:43.015 I IslandMR: PROBE lift throw settle dispatch
+12-17 22:28:43.115 I IslandMR: PROBE lift throw settle district-car-0
+12-17 22:28:43.199 I IslandMR: PROBE lift throw settle person-0
+12-17 22:28:43.280 I IslandMR: PROBE lift throw settle rail:coaster
+12-17 22:28:43.347 I IslandMR: PROBE lift throw settle leisure-coaster-train-2
+12-17 22:28:43.409 I IslandMR: PROBE lift throw settle leisure-water-jetskis-1
+12-17 22:28:43.622 I IslandMR: palm impact dual=false ruins=7
+12-17 22:28:43.622 I IslandMR: palm impact dual=true ruins=75
+12-17 22:28:44.283 I IslandMR: PROBE dual palm and reset passed
+12-17 22:28:44.651 I IslandMR: palm impact dual=false ruins=7
+12-17 22:28:44.863 I IslandMR: PROBE permission gaze dwell once PASS
+12-17 22:28:44.863 I IslandMR: PROBE single palm, motion cancel, menu debounce PASS
+12-17 22:28:44.863 I IslandMR: PROBE PASS
+12-17 22:28:45.422 I IslandMR: PROBE photo wall to shore PASS
+12-17 22:28:49.905 I IslandMR: PROBE place room PASS
+12-17 22:28:54.856 I IslandMR: action=do_shore
+12-17 22:28:57.372 I IslandMR: action=undo_shore
+12-17 22:28:57.380 I IslandMR: PROBE place shore PASS
+12-17 22:28:58.511 I IslandMR: action=do_deep
+12-17 22:28:58.710 I IslandMR: action=undo_deep
+12-17 22:28:58.715 I IslandMR: PROBE place deep PASS
+12-17 22:28:58.941 I IslandMR: action=do_stars
+12-17 22:28:59.142 I IslandMR: action=undo_stars
+12-17 22:28:59.146 I IslandMR: PROBE place stars PASS
+12-17 22:28:59.871 I IslandMR: action=do_forest
+12-17 22:29:00.079 I IslandMR: action=undo_forest
+12-17 22:29:00.090 I IslandMR: PROBE place forest PASS
+12-17 22:29:00.570 I IslandMR: action=do_aurora
+12-17 22:29:00.778 I IslandMR: action=undo_aurora
+12-17 22:29:00.786 I IslandMR: PROBE place aurora PASS
+12-17 22:29:01.122 I IslandMR: action=do_fireworks
+12-17 22:29:01.332 I IslandMR: action=undo_fireworks
+12-17 22:29:01.346 I IslandMR: PROBE place fireworks PASS
+12-17 22:29:01.688 I IslandMR: action=do_citynight
+12-17 22:29:01.899 I IslandMR: action=undo_citynight
+12-17 22:29:01.915 I IslandMR: PROBE place citynight PASS
+12-17 22:29:02.168 I IslandMR: action=do_waves
+12-17 22:29:02.370 I IslandMR: action=undo_waves
+12-17 22:29:02.383 I IslandMR: PROBE place waves PASS
+12-17 22:29:02.726 I IslandMR: action=do_spring
+12-17 22:29:02.925 I IslandMR: action=undo_spring
+12-17 22:29:02.936 I IslandMR: PROBE place spring PASS
+12-17 22:29:03.158 I IslandMR: action=do_camp
+12-17 22:29:03.357 I IslandMR: action=undo_camp
+12-17 22:29:03.366 I IslandMR: PROBE place camp PASS
+12-17 22:29:03.966 I IslandMR: PROBE place park PASS
+12-17 22:29:04.564 I IslandMR: action=nextInk
+12-17 22:29:04.860 I IslandMR: action=nextInk
+12-17 22:29:05.113 I IslandMR: action=nextInk
+12-17 22:29:05.341 I IslandMR: PROBE place ink PASS
+12-17 22:29:06.598 I IslandMR: PROBE place star PASS
+12-17 22:29:07.601 I IslandMR: PROBE place candy PASS
+12-17 22:29:08.063 I IslandMR: action=turn
+12-17 22:29:08.063 I IslandMR: action=light
+12-17 22:29:08.088 I IslandMR: PROBE place lamp PASS
+12-17 22:29:10.495 I IslandMR: action=turn
+12-17 22:29:10.495 I IslandMR: action=grow
+12-17 22:29:10.543 I IslandMR: PROBE place leaf PASS
+12-17 22:29:11.467 I IslandMR: action=turn
+12-17 22:29:11.491 I IslandMR: PROBE place bell PASS
+12-17 22:29:11.943 I IslandMR: PROBE place inside PASS
+12-17 22:29:14.020 I IslandMR: PROBE places PASS including 10 interiors

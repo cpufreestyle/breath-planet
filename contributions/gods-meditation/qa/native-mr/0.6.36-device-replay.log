@@ -1,0 +1,95 @@
+01:14:07.440 PROBE dual passed scale=0.04069796
+01:14:07.637 dynamic shadows casters=70 triangles=3360 mesh=true
+01:14:07.685 PROBE sun clearance, stable shadow cache, tower lift and rotation PASS
+01:14:09.122 PROBE moon clearance, cast direction reversal PASS
+01:14:10.092 PROBE dusk to night, eight water sites, three flashes then snow, overrides PASS
+01:14:10.140 PROBE focus=dispatch parts=70 enabled=1 parent=true city=true
+01:14:10.152 PROBE eye over head, train motion, five wakes PASS
+01:14:10.158 PROBE single building focus and water PASS
+01:14:10.188 PROBE grab to zoom rollback PASS
+01:14:10.290 PROBE lift throw settle dispatch
+01:14:10.386 PROBE lift throw settle district-car-0
+01:14:10.483 PROBE lift throw settle patrol-0
+01:14:10.581 PROBE lift throw settle rail:coaster
+01:14:10.683 PROBE lift throw settle leisure-coaster-train-1
+01:14:10.776 PROBE lift throw settle leisure-water-jetskis-1
+01:14:10.780 arcade pending=ink near=true side=0
+01:14:10.918 PROBE lift throw settle ink
+01:14:11.013 PROBE lift throw settle leisure-ferris-rotor
+01:14:11.113 PROBE lift throw settle cat-dispatch
+01:14:11.206 PROBE lift throw settle dog-0
+01:14:11.298 PROBE lift throw settle prop-0
+01:14:11.405 PROBE lift throw settle drifting-cloud-0
+01:14:11.427 PROBE span / boat rail:coaster PASS
+01:14:11.455 PROBE span / boat rail:monorail PASS
+01:14:11.476 PROBE span / boat rail:cable PASS
+01:14:11.498 PROBE span / boat leisure-water-jetskis-1 PASS
+01:14:11.517 PROBE span / boat leisure-water-jetskis-2 PASS
+01:14:11.536 PROBE span / boat Harbor launch PASS
+01:14:11.555 PROBE span / boat Passenger ferry PASS
+01:14:11.574 PROBE span / boat Green skiff PASS
+01:14:11.601 PROBE far ferry beats fringe near tree PASS
+01:14:11.650 PROBE distant offset and 13cm lift plus rotation PASS
+01:14:11.830 PROBE day night and floating clouds PASS
+01:14:12.103 PROBE stage hands 12mm inward both palms and 28 bone origins after zoom yaw translation and wrist turn PASS
+01:14:12.135 palm impact dual=true ruins=75
+01:14:12.161 PROBE follow palm, pinch noise, gaze-centered dual in palm mode PASS
+01:14:13.264 PROBE shadows follow grab, destruction and reset PASS
+01:14:13.264 PROBE dual palm and reset passed
+01:14:13.320 PROBE first-person seat, head turn, pinch throttle, restore MR transform PASS
+01:14:13.977 palm impact dual=false ruins=8
+01:14:14.331 palm impact dual=false ruins=0
+01:14:14.356 PROBE rotated scaled gaze lock, sky rejection, head fallback PASS
+01:14:14.406 PROBE dual menu click without zoom PASS
+01:14:14.772 PROBE permission gaze dwell once PASS
+01:14:14.772 PROBE single palm, motion cancel, menu debounce PASS
+01:14:14.772 PROBE PASS
+01:14:14.786 arcade focus=ink source=eye
+01:14:14.837 arcade focus=ink source=eye
+01:14:14.863 arcade pinch=ink via=eye left=true right=false mode=city
+01:14:15.177 arcade destination=ink requested=ink
+01:14:15.301 PROBE arcade ink chase pulse pinch return PASS
+01:14:15.301 arcade focus=star source=eye
+01:14:15.356 arcade focus=star source=eye
+01:14:15.381 arcade pinch=star via=eye left=false right=true mode=city
+01:14:15.391 arcade destination=star requested=star
+01:14:17.700 PROBE arcade star chase pulse pinch return PASS
+01:14:17.700 arcade focus=candy source=eye
+01:14:17.755 arcade focus=candy source=eye
+01:14:17.780 arcade pinch=candy via=eye left=true right=true mode=city
+01:14:17.781 arcade destination=candy requested=candy
+01:14:18.442 PROBE arcade candy chase pulse pinch return PASS
+01:14:18.445 arcade pending=ink near=true side=0
+01:14:18.477 arcade pinch=ink via=short-0 mode=city
+01:14:19.474 arcade destination=ink requested=ink
+01:14:19.584 PROBE near ink pinch 495ms entered without lifting PASS
+01:14:19.587 arcade pending=ink near=true side=0
+01:14:19.641 PROBE off-gaze deliberate cabinet hold still grabs PASS
+01:14:19.641 arcade focus=ink source=eye
+01:14:19.683 arcade focus=ink source=eye
+01:14:19.693 arcade pinch=ink via=grace left=true right=false mode=city
+01:14:20.675 arcade destination=ink requested=ink
+01:14:20.784 PROBE gaze edge grace pinch and expiry PASS
+01:14:21.342 PROBE direct yoga button from closed toolbar PASS
+01:14:21.565 PROBE photo wall to shore PASS
+01:14:23.722 PROBE photo gaze dwell and reset, eye pinch, right ray over left and gaze, fingertip PASS
+01:14:24.229 PROBE place room PASS
+01:14:24.671 PROBE place shore PASS
+01:14:25.074 PROBE place deep PASS
+01:14:25.448 PROBE place stars PASS
+01:14:26.092 PROBE place forest PASS
+01:14:26.612 PROBE place aurora PASS
+01:14:27.034 PROBE place fireworks PASS
+01:14:27.450 PROBE place citynight PASS
+01:14:30.193 PROBE place waves PASS
+01:14:31.104 PROBE place spring PASS
+01:14:31.685 PROBE place camp PASS
+01:14:32.911 PROBE place park PASS
+01:14:34.739 PROBE place ink PASS
+01:14:36.006 PROBE place star PASS
+01:14:36.814 PROBE place candy PASS
+01:14:37.325 PROBE place lamp PASS
+01:14:37.861 PROBE place leaf PASS
+01:14:38.369 PROBE place bell PASS
+01:14:38.830 PROBE place inside PASS
+01:14:44.100 PROBE places PASS including 10 interiors

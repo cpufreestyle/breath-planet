@@ -111,7 +111,7 @@ function foliage(root,variant){
  addMesh(root,new BufferGeometry().setAttribute("position",new Float32BufferAttribute(vertices,3)),variant===0?0x254940:0x413e46);
 }
 
-function buildTerrain(scene,index){
+export function buildTerrain(scene,index){
  const config=scenes[index],land=new Group();
  scene.add(land);
  scene.background=new Color(config.sky);

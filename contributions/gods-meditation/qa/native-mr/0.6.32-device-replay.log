@@ -1,0 +1,48 @@
+12-17 23:54:08.396 I IslandMR: pieces=196 tracks=97 effects=418
+12-17 23:54:08.608 I IslandMR: Native stage ready
+12-17 23:54:08.865 I IslandMR: PROBE dual passed scale=0.04069796
+12-17 23:54:09.740 I IslandMR: PROBE winter lights, snow motion, music toggle, high cloud drift and lightning decay PASS
+12-17 23:54:10.312 I IslandMR: sunset step=1 tinted=71
+12-17 23:54:11.086 I IslandMR: sunset step=100 tinted=71
+12-17 23:54:11.097 I IslandMR: nightfall complete, harbour show started
+12-17 23:54:11.180 I IslandMR: PROBE 20s daylight, dusk midpoint, harbour launch, bloom, return to day PASS
+12-17 23:54:11.232 I IslandMR: PROBE focus=dispatch parts=70 enabled=1 parent=true city=true
+12-17 23:54:11.242 I IslandMR: PROBE eye over head, train motion, five wakes PASS
+12-17 23:54:11.245 I IslandMR: PROBE single building focus and water PASS
+12-17 23:54:11.274 I IslandMR: PROBE grab to zoom rollback PASS
+12-17 23:54:11.373 I IslandMR: PROBE lift throw settle dispatch
+12-17 23:54:11.464 I IslandMR: PROBE lift throw settle district-car-0
+12-17 23:54:11.555 I IslandMR: PROBE lift throw settle patrol-0
+12-17 23:54:11.645 I IslandMR: PROBE lift throw settle rail:coaster
+12-17 23:54:11.733 I IslandMR: PROBE lift throw settle leisure-coaster-train-1
+12-17 23:54:11.823 I IslandMR: PROBE lift throw settle leisure-water-jetskis-1
+12-17 23:54:11.911 I IslandMR: PROBE lift throw settle ink
+12-17 23:54:11.997 I IslandMR: PROBE lift throw settle leisure-ferris-rotor
+12-17 23:54:12.084 I IslandMR: PROBE lift throw settle cat-dispatch
+12-17 23:54:12.170 I IslandMR: PROBE lift throw settle dog-0
+12-17 23:54:12.261 I IslandMR: PROBE lift throw settle prop-2
+12-17 23:54:12.346 I IslandMR: PROBE lift throw settle drifting-cloud-0
+12-17 23:54:12.388 I IslandMR: PROBE distant offset and 13cm lift plus rotation PASS
+12-17 23:54:12.393 I IslandMR: sunset step=100 tinted=71
+12-17 23:54:12.565 I IslandMR: PROBE day night and floating clouds PASS
+12-17 23:54:12.797 I IslandMR: PROBE five digit roots after 16cm motion, 90 degree wrist turn and pinch during charge PASS
+12-17 23:54:12.803 I IslandMR: palm 0 release source=eye surface=building
+12-17 23:54:12.806 I IslandMR: palm 1 release source=eye surface=building
+12-17 23:54:12.827 I IslandMR: palm impact dual=true ruins=75
+12-17 23:54:12.849 I IslandMR: PROBE follow palm, pinch noise, gaze-centered dual in palm mode PASS
+12-17 23:54:13.887 I IslandMR: PROBE dual palm and reset passed
+12-17 23:54:13.888 I IslandMR: rally view=driver
+12-17 23:54:13.937 I IslandMR: PROBE first-person seat, head turn, pinch throttle, restore MR transform PASS
+12-17 23:54:14.414 I IslandMR: palm 0 release source=eye surface=building
+12-17 23:54:14.432 I IslandMR: palm impact dual=false ruins=8
+12-17 23:54:14.666 I IslandMR: palm 0 release source=head surface=ground
+12-17 23:54:14.682 I IslandMR: palm impact dual=false ruins=0
+12-17 23:54:14.699 I IslandMR: PROBE rotated scaled gaze lock, sky rejection, head fallback PASS
+12-17 23:54:14.733 I IslandMR: PROBE dual menu click without zoom PASS
+12-17 23:54:14.981 I IslandMR: PROBE permission gaze dwell once PASS
+12-17 23:54:14.981 I IslandMR: PROBE single palm, motion cancel, menu debounce PASS
+12-17 23:54:14.981 I IslandMR: PROBE PASS
+12-17 23:54:15.041 I IslandMR: rail audio started
+12-17 23:54:15.046 I IslandMR: ambience street playing=true
+12-17 23:54:15.388 I IslandMR: hand provider Success(SUCCESS) support=SUPPORTED
+12-17 23:54:15.392 I IslandMR: eye provider Success(SUCCESS) support=SUPPORTED

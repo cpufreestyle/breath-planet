@@ -1,0 +1,80 @@
+01:04:51.685 PROBE dual passed scale=0.04069796
+01:04:51.957 dynamic shadows casters=70 triangles=3360 mesh=true
+01:04:52.038 PROBE sun clearance, stable shadow cache, tower lift and rotation PASS
+01:04:54.056 PROBE moon clearance, cast direction reversal PASS
+01:04:55.485 PROBE dusk to night, eight water sites, three flashes then snow, overrides PASS
+01:04:55.535 PROBE focus=dispatch parts=70 enabled=1 parent=true city=true
+01:04:55.550 PROBE eye over head, train motion, five wakes PASS
+01:04:55.558 PROBE single building focus and water PASS
+01:04:55.600 PROBE grab to zoom rollback PASS
+01:04:55.742 PROBE lift throw settle dispatch
+01:04:55.880 PROBE lift throw settle district-car-0
+01:04:56.015 PROBE lift throw settle patrol-0
+01:04:56.154 PROBE lift throw settle rail:coaster
+01:04:56.297 PROBE lift throw settle leisure-coaster-train-1
+01:04:56.432 PROBE lift throw settle leisure-water-jetskis-1
+01:04:56.573 PROBE lift throw settle ink
+01:04:56.707 PROBE lift throw settle leisure-ferris-rotor
+01:04:56.839 PROBE lift throw settle cat-dispatch
+01:04:56.974 PROBE lift throw settle dog-0
+01:04:57.102 PROBE lift throw settle prop-0
+01:04:57.251 PROBE lift throw settle drifting-cloud-0
+01:04:57.283 PROBE span / boat rail:coaster PASS
+01:04:57.324 PROBE span / boat rail:monorail PASS
+01:04:57.353 PROBE span / boat rail:cable PASS
+01:04:57.382 PROBE span / boat leisure-water-jetskis-1 PASS
+01:04:57.409 PROBE span / boat leisure-water-jetskis-2 PASS
+01:04:57.435 PROBE span / boat Harbor launch PASS
+01:04:57.462 PROBE span / boat Passenger ferry PASS
+01:04:57.488 PROBE span / boat Green skiff PASS
+01:04:57.517 PROBE far ferry beats fringe near tree PASS
+01:04:57.596 PROBE distant offset and 13cm lift plus rotation PASS
+01:04:57.788 PROBE day night and floating clouds PASS
+01:04:58.173 PROBE stage hands both palms and 28 bone origins after zoom yaw translation and wrist turn PASS
+01:04:58.219 palm impact dual=true ruins=75
+01:04:58.256 PROBE follow palm, pinch noise, gaze-centered dual in palm mode PASS
+01:04:59.830 PROBE shadows follow grab, destruction and reset PASS
+01:04:59.830 PROBE dual palm and reset passed
+01:04:59.908 PROBE first-person seat, head turn, pinch throttle, restore MR transform PASS
+01:05:00.847 palm impact dual=false ruins=8
+01:05:01.288 palm impact dual=false ruins=0
+01:05:01.312 PROBE rotated scaled gaze lock, sky rejection, head fallback PASS
+01:05:01.362 PROBE dual menu click without zoom PASS
+01:05:01.723 PROBE permission gaze dwell once PASS
+01:05:01.723 PROBE single palm, motion cancel, menu debounce PASS
+01:05:01.723 PROBE PASS
+01:05:01.737 arcade focus=ink source=eye
+01:05:01.790 arcade focus=ink source=eye
+01:05:01.815 arcade pinch=ink left=true right=false
+01:05:02.251 PROBE arcade ink chase pulse pinch return PASS
+01:05:02.251 arcade focus=star source=eye
+01:05:02.304 arcade focus=star source=eye
+01:05:02.329 arcade pinch=star left=false right=true
+01:05:03.796 PROBE arcade star chase pulse pinch return PASS
+01:05:03.796 arcade focus=candy source=eye
+01:05:03.851 arcade focus=candy source=eye
+01:05:03.876 arcade pinch=candy left=true right=true
+01:05:04.680 PROBE arcade candy chase pulse pinch return PASS
+01:05:05.095 PROBE direct yoga button from closed toolbar PASS
+01:05:05.266 PROBE photo wall to shore PASS
+01:05:07.876 PROBE photo gaze dwell and reset, eye pinch, right ray over left and gaze, fingertip PASS
+01:05:08.478 PROBE place room PASS
+01:05:08.944 PROBE place shore PASS
+01:05:09.396 PROBE place deep PASS
+01:05:09.780 PROBE place stars PASS
+01:05:10.525 PROBE place forest PASS
+01:05:11.038 PROBE place aurora PASS
+01:05:11.458 PROBE place fireworks PASS
+01:05:11.897 PROBE place citynight PASS
+01:05:12.415 PROBE place waves PASS
+01:05:13.009 PROBE place spring PASS
+01:05:13.492 PROBE place camp PASS
+01:05:14.111 PROBE place park PASS
+01:05:15.494 PROBE place ink PASS
+01:05:17.189 PROBE place star PASS
+01:05:18.218 PROBE place candy PASS
+01:05:18.720 PROBE place lamp PASS
+01:05:19.266 PROBE place leaf PASS
+01:05:19.770 PROBE place bell PASS
+01:05:20.234 PROBE place inside PASS
+01:05:22.327 PROBE places PASS including 10 interiors

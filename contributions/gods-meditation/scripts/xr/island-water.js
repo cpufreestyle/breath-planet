@@ -8,7 +8,7 @@ const isWaterHeight=y=>Math.abs(y-waterHeight)<.004||Math.abs(y-shallowHeight)<.
 
 // The authored estuary combines a sea slab, shallow water and solid terrain.
 // Index only projected dry triangles and shallows. The broad slab is one box.
-function shoreIndex(scene,estuary,inverse){
+export function shoreIndex(scene,estuary,inverse){
  const tiles=new Map(),a=new Vector3(),b=new Vector3(),c=new Vector3(),matrix=new Matrix4();
  let limits=null;
  const solids=[estuary,scene.getObjectByName("quay")];

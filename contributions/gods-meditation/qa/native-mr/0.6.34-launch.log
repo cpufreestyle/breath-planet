@@ -1,0 +1,56 @@
+00:35:32.048 pieces=212 tracks=97 effects=438
+00:35:32.189 Native stage ready
+00:35:32.395 sunset step=40 tinted=71
+00:35:32.444 dynamic shadows casters=70 triangles=3360 mesh=true
+00:35:32.717 hand provider Success(SUCCESS) support=SUPPORTED
+00:35:32.722 eye provider Success(SUCCESS) support=SUPPORTED
+00:35:36.070 hand provider Success(SUCCESS) support=SUPPORTED
+00:35:36.070 eye provider Success(SUCCESS) support=SUPPORTED
+00:35:36.720 cadence hz=28 maxIntervalMs=44.444622 light=0.39 weather=0
+00:35:37.731 cadence hz=27 maxIntervalMs=44.44463 light=0.39 weather=0
+00:35:38.720 cadence hz=46 maxIntervalMs=44.444702 light=0.39 weather=0
+00:35:39.720 cadence hz=89 maxIntervalMs=11.111249 light=0.39 weather=0
+00:35:40.719 cadence hz=88 maxIntervalMs=22.222078 light=0.39 weather=0
+00:35:41.729 cadence hz=90 maxIntervalMs=11.111249 light=0.39 weather=0
+00:35:42.740 cadence hz=90 maxIntervalMs=11.111221 light=0.39 weather=0
+00:35:43.741 cadence hz=89 maxIntervalMs=11.111339 light=0.39 weather=0
+00:35:44.741 cadence hz=89 maxIntervalMs=11.111221 light=0.39 weather=0
+00:35:46.730 hand provider Success(SUCCESS) support=SUPPORTED
+00:35:46.731 eye provider Success(SUCCESS) support=SUPPORTED
+00:35:47.406 cadence hz=27 maxIntervalMs=44.44466 light=0.39 weather=0
+00:35:48.414 cadence hz=26 maxIntervalMs=44.444542 light=0.39 weather=0
+00:35:49.411 cadence hz=53 maxIntervalMs=44.444702 light=0.39 weather=0
+00:35:50.421 cadence hz=89 maxIntervalMs=22.22228 light=0.39 weather=0
+00:35:51.421 cadence hz=89 maxIntervalMs=11.111236 light=0.39 weather=0
+00:35:52.434 cadence hz=90 maxIntervalMs=11.111221 light=0.39 weather=0
+00:35:53.434 cadence hz=89 maxIntervalMs=11.111262 light=0.39 weather=0
+00:35:54.433 cadence hz=90 maxIntervalMs=11.111221 light=0.39 weather=0
+00:35:55.434 cadence hz=89 maxIntervalMs=11.111221 light=0.39 weather=0
+00:35:58.988 hand provider Success(SUCCESS) support=SUPPORTED
+00:35:58.988 eye provider Success(SUCCESS) support=SUPPORTED
+00:35:59.625 cadence hz=27 maxIntervalMs=44.444633 light=0.39 weather=0
+00:36:00.649 cadence hz=27 maxIntervalMs=44.44466 light=0.3978861 weather=0
+00:36:01.109 sunset step=42 tinted=71
+00:36:01.663 cadence hz=26 maxIntervalMs=44.444736 light=0.4360072 weather=0
+00:36:02.652 cadence hz=46 maxIntervalMs=55.555508 light=0.49815232 weather=0
+00:36:03.652 cadence hz=87 maxIntervalMs=22.2223 light=0.5772548 weather=0
+00:36:04.655 cadence hz=86 maxIntervalMs=22.2223 light=0.6659988 weather=0
+00:36:05.654 cadence hz=85 maxIntervalMs=22.222445 light=0.7570659 weather=0
+00:36:06.653 cadence hz=85 maxIntervalMs=22.222343 light=0.8431374 weather=0
+00:36:08.164 cadence hz=57 maxIntervalMs=518.78235 light=0.9203777 weather=0
+00:36:09.576 hand provider Success(SUCCESS) support=SUPPORTED
+00:36:09.577 eye provider Success(SUCCESS) support=SUPPORTED
+00:36:10.225 cadence hz=85 maxIntervalMs=22.2223 light=0.9738791 weather=0
+00:36:10.727 sunset step=100 tinted=71
+00:36:11.224 cadence hz=90 maxIntervalMs=11.111249 light=0.9988947 weather=0
+00:36:11.476 nightfall complete, harbour show started
+00:36:12.234 cadence hz=74 maxIntervalMs=55.555607 light=1.0 weather=0
+00:36:12.587 harbour wave=0 round=0 sites=8
+00:36:13.235 cadence hz=90 maxIntervalMs=11.111262 light=1.0 weather=0
+00:36:14.235 cadence hz=89 maxIntervalMs=11.111236 light=1.0 weather=0
+00:36:14.868 cloud thunder count=1
+00:36:15.235 cadence hz=89 maxIntervalMs=11.111236 light=1.0 weather=0
+00:36:16.236 cadence hz=89 maxIntervalMs=11.111221 light=1.0 weather=0
+00:36:17.249 cadence hz=89 maxIntervalMs=22.222078 light=1.0 weather=0
+00:36:18.187 harbour wave=1 round=0 sites=8
+00:36:18.248 cadence hz=89 maxIntervalMs=11.111221 light=1.0 weather=0

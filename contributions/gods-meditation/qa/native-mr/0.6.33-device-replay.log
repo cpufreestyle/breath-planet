@@ -1,0 +1,48 @@
+00:11:57.946 PROBE dual passed scale=0.04069796
+00:11:59.867 harbour wave=0 round=0 sites=8
+00:12:00.015 cloud thunder count=1
+00:12:00.227 harbour wave=1 round=0 sites=8
+00:12:00.418 cloud thunder count=2
+00:12:00.589 harbour wave=2 round=0 sites=8
+00:12:00.809 cloud thunder count=3
+00:12:00.902 snow started after 3 thunder cues
+00:12:01.007 PROBE dusk to night, eight water sites, three flashes then snow, overrides PASS
+00:12:01.056 PROBE focus=dispatch parts=70 enabled=1 parent=true city=true
+00:12:01.065 PROBE eye over head, train motion, five wakes PASS
+00:12:01.072 PROBE single building focus and water PASS
+00:12:01.125 PROBE grab to zoom rollback PASS
+00:12:01.256 PROBE lift throw settle dispatch
+00:12:01.374 PROBE lift throw settle district-car-0
+00:12:01.491 PROBE lift throw settle patrol-0
+00:12:01.608 PROBE lift throw settle rail:coaster
+00:12:01.723 PROBE lift throw settle leisure-coaster-train-1
+00:12:01.836 PROBE lift throw settle leisure-water-jetskis-1
+00:12:01.954 PROBE lift throw settle ink
+00:12:02.071 PROBE lift throw settle leisure-ferris-rotor
+00:12:02.183 PROBE lift throw settle cat-dispatch
+00:12:02.295 PROBE lift throw settle dog-0
+00:12:02.408 PROBE lift throw settle prop-0
+00:12:02.515 PROBE lift throw settle drifting-cloud-0
+00:12:02.542 PROBE span / boat rail:coaster PASS
+00:12:02.579 PROBE span / boat rail:monorail PASS
+00:12:02.606 PROBE span / boat rail:cable PASS
+00:12:02.629 PROBE span / boat leisure-water-jetskis-1 PASS
+00:12:02.650 PROBE span / boat leisure-water-jetskis-2 PASS
+00:12:02.672 PROBE span / boat Harbor launch PASS
+00:12:02.694 PROBE span / boat Passenger ferry PASS
+00:12:02.716 PROBE span / boat Green skiff PASS
+00:12:02.742 PROBE far ferry beats fringe near tree PASS
+00:12:02.802 PROBE distant offset and 13cm lift plus rotation PASS
+00:12:02.973 PROBE day night and floating clouds PASS
+00:12:03.279 PROBE five digit roots after 16cm motion, 90 degree wrist turn and pinch during charge PASS
+00:12:03.311 palm impact dual=true ruins=75
+00:12:03.337 PROBE follow palm, pinch noise, gaze-centered dual in palm mode PASS
+00:12:04.648 PROBE dual palm and reset passed
+00:12:04.714 PROBE first-person seat, head turn, pinch throttle, restore MR transform PASS
+00:12:05.472 palm impact dual=false ruins=8
+00:12:05.802 palm impact dual=false ruins=0
+00:12:05.820 PROBE rotated scaled gaze lock, sky rejection, head fallback PASS
+00:12:05.862 PROBE dual menu click without zoom PASS
+00:12:06.170 PROBE permission gaze dwell once PASS
+00:12:06.170 PROBE single palm, motion cancel, menu debounce PASS
+00:12:06.170 PROBE PASS

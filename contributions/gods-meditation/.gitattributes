@@ -1,3 +1,4 @@
 * -text
 android/gradlew text eol=lf
 android/gradlew.bat text eol=crlf
+android/vr/src/main/assets/guest-games/*/webxr/vendor/three/build/three.module.js -diff linguist-vendored
