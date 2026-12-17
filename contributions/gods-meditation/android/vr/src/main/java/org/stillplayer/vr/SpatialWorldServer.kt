@@ -160,7 +160,7 @@ internal object SpatialWorldServer {
     fun openCreation(context: Context,vr:Boolean=false,room:String="") { openUrl(context,"creation",vr,room) }
     fun openIsland(context: Context) { openUrl(context,"creation",false,island=true) }
     fun openCityTour(context: Context) {
-        launchPage(context, "creation/index.html?visit=tour&mode=vr")
+        launchPage(context, "creation/index.html?visit=tour&mode=vr#" + CreationStore.token)
     }
     private fun openUrl(context: Context,folder:String,vr:Boolean,room:String="",island:Boolean=false){
         val page=if(island)"entry.html" else "index.html"
