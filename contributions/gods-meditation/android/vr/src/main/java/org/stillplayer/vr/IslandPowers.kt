@@ -6,6 +6,7 @@ import kotlin.math.*
 internal class IslandPalm(private val game:IslandGame){
     // Visual depth trim in stage metres. Leave tracked input and strike geometry untouched.
     private val palmInset=.015f
+    private val palmLeft=.005f
     private class Charge {
         var start=-1f
         var anchor=zero
@@ -97,8 +98,11 @@ internal class IslandPalm(private val game:IslandGame){
         val aim=aimedPoint()
         // The press reference is independent of the visible palm position.
         val frame=h.palmFrame?:if(i==0)ident else roll(3.1415927f)
-        val towardBody=(game.look.p-p).flat()
-        val inset=towardBody*(palmInset/max(.10f,towardBody.len()))
+        // Aiming at the head centre used to pull each hand sideways by a
+        // different amount. Use shared horizontal headset axes for both.
+        val right=game.headRight
+        val trim=min(1f,(p-game.look.p).flat().len()/.10f)
+        val inset=(right.cross(up)*palmInset-right*palmLeft)*trim
         val visual=p+inset
         if(a.locked){
             if(aim==null||p.y>a.anchor.y)a.anchor=p
@@ -119,7 +123,7 @@ internal class IslandPalm(private val game:IslandGame){
         val tracked=h.contour
         val fitted=tracked!=null&&fitHand(i,tracked,frame,u,inset)
         if(t>=a.reportAt){
-            Log.i("IslandMR","palm $i contour=$fitted charge=${(u*100).toInt()} frame=stage insetMm=${(inset.len()*1000).roundToInt()} bones=${tracked?.bends?.count{it!=null}?:0}")
+            Log.i("IslandMR","palm $i contour=$fitted charge=${(u*100).toInt()} frame=stage insetMm=${(trim*palmInset*1000).roundToInt()} leftMm=${(trim*palmLeft*1000).roundToInt()} bones=${tracked?.bends?.count{it!=null}?:0}")
             a.reportAt=t+1f
         }
         // With missing joints show just the measured centre, never a second guessed hand.

@@ -200,7 +200,11 @@ internal fun NativeCatIsland(app:SpatialPlayerApplication){
             head.start()
             headJob=launch{head.dataFlow.collect{sample->
                 val h=sample.hmdPose
-                if(h.position.y in .6f..2.6f)headPose=Ray(h.position.vec(),h.rotation.rot()*forward)
+                if(h.position.y in .6f..2.6f){
+                    val rotation=h.rotation.rot()
+                    game.updateHeadRight(rotation)
+                    headPose=Ray(h.position.vec(),rotation*forward)
+                }
             }}
             game.audio.foreground(true)
             while(isActive){

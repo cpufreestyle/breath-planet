@@ -220,20 +220,20 @@ internal suspend fun nativeProbe(g:IslandGame){
             val transform=checkNotNull(node.components[com.pico.spatial.core.ecs.TransformComponent::class.java])
             check(g.scene.showing(key)&&(transform.position.vec()-expected).len()<.0001f){key}
         }
-        fun corrected(h:Hand)= (g.look.p-h.palm).flat().unit()*.015f
-        atJoint("gold0",shifted.palm+corrected(shifted))
-        atJoint("gold1",right.palm+corrected(right))
+        val correction=V(-.005f,0f,.015f)
+        atJoint("gold0",shifted.palm+correction)
+        atJoint("gold1",right.palm+correction)
         // A hand only 5 cm out from the body gets half the visual correction.
         // The vertical press reference and physical palm height stay unchanged.
         val nearBody=fitted(right.copy(palm=g.look.p.flat()+up*right.palm.y+forward*.05f),handFrame)
         tick(shifted,nearBody)
-        atJoint("gold1",nearBody.palm-forward*.0075f)
+        atJoint("gold1",nearBody.palm+correction*.5f)
         val oldOrigin=g.origin;val heading=g.rotation;val zoom=g.scale
         g.origin+=V(.21f,0f,-.32f);g.rotation=yaw(.63f);g.scale=.021f
         val other=fitted(right,handFrame)
         tick(shifted,other)
         for((i,h) in listOf(shifted,other).withIndex()){
-            val offset=corrected(h)
+            val offset=correction
             atJoint("gold$i",h.palm+offset)
             val c=checkNotNull(h.contour)
             for(j in 0..4){
@@ -246,7 +246,18 @@ internal suspend fun nativeProbe(g:IslandGame){
         // the fingers had already stopped. Check the actual transform this frame.
         val tiny=fitted(shifted.copy(palm=shifted.palm+V(.003f)),turned)
         g.tick(.011f,tiny,other)
-        atJoint("gold0",tiny.palm+corrected(tiny))
+        atJoint("gold0",tiny.palm+correction)
+        // Both hands retain the same trim while spread apart, turning the head
+        // 90 degrees and looking down. The measured stage height never changes.
+        g.updateHeadRight(yaw(1.5707963f)*pitch(-1.5707963f))
+        g.tick(.011f,tiny,other)
+        val sideways=V(.015f,0f,.005f)
+        atJoint("gold0",tiny.palm+sideways)
+        atJoint("gold1",other.palm+sideways)
+        atJoint("shaft0_2",tiny.contour!!.bases[2]+sideways)
+        atJoint("shaft1_2",other.contour!!.bases[2]+sideways)
+        g.updateHeadRight(ident)
+        Log.i("IslandMR","PROBE both hands fixed 5mm left and 15mm depth with yaw and vertical look PASS")
         g.origin=oldOrigin;g.rotation=heading;g.scale=zoom
         tick(shifted,right)
         check(!g.scene.showing("digit1_1"))
@@ -341,7 +352,7 @@ internal suspend fun nativeProbe(g:IslandGame){
         Log.i("IslandMR","PROBE single palm, motion cancel, menu debounce PASS")
         Log.i("IslandMR","PROBE PASS")
     }finally{
-        g.gaze=null;g.menu.action("back");g.reset();g.recenter();g.restoreEvening();tick()
+        g.updateHeadRight(ident);g.gaze=null;g.menu.action("back");g.reset();g.recenter();g.restoreEvening();tick()
     }
 }
 // Triggered only through a private debug marker. Yield between GPU uploads.

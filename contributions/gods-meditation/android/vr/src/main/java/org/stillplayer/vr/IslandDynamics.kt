@@ -15,6 +15,13 @@ internal class IslandGame(val scene:IslandNodes,val audio:IslandAudio,val leave:
     private val headings=FloatArray(boats.size)
     private var aimAt=0f
     var look=Ray(V(y=1.35f),forward)
+    // The headset's right axis stays defined even while looking straight down.
+    var headRight=V(1f)
+        private set
+    fun updateHeadRight(orientation:Spin){
+        val horizontal=(orientation*V(1f)).flat()
+        if(horizontal.len()>.25f)headRight=horizontal.unit()
+    }
     var time=0f
     var dt=0f
     private var clock=0f
