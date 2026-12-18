@@ -29,6 +29,8 @@
 | 技术栈 | ✅ `vr/build.gradle` 直连 `com.pico.spatial:bom:6.3.4`（core/foundation/tracking/sense/ui），是**原生 PICO Spatial 应用**，Three.js 只是空间窗口内的内容 |
 | 工具链 | ✅ Gradle 8.13 / JDK 17 / AGP 8.12 / Kotlin 2.0.21（与已过审的 space-pro 同源） |
 | 本地构建 | ✅ `:vr:assembleDebug` **BUILD SUCCESSFUL**，产物 `vr/build/outputs/apk/debug/vr-debug.apk`（68.9MB） |
+| Web 侧单测 | ✅ **131/131 全绿**（`node --experimental-strip-types --test tests/*.test.ts`，27 文件，2.3s；抓取/缩放/蓄力/门户/烟花/存储对抗性等） |
+| 镜像仓 README | ✅ `android/README.md` 已补（镜像仓根可见：亮点/架构/构建/测试/版本/开源），服务"完成度·开源可二开"加分 |
 | gradlew 换行 | ✅ 已 CRLF→LF（`f17e942`），修复 Linux/云端 `env: sh\r` |
 | 自定义空间图标 | ✅ `icon.3d.list`/`icon.sdf.list` 猫岛徽标已入 APK（`3afd077`），修复"默认图标"云审拒绝 |
 | 可见性 / 许可 | ✅ PUBLIC / MIT |
@@ -116,6 +118,8 @@
 
 - [ ] 主仓库 URL 填对：`https://github.com/cpufreestyle/breath-planet`
 - [x] 镜像仓 `breath-planet-meditation` 建好 + `assembleRelease` 全新 clone 实测通过 + 换 commit id（2026-12-18：0.6.39=`787fff4f…`，release 80.4MB BUILD SUCCESSFUL）
+- [x] 镜像仓根 README 已补（评委点开仓库 10 秒看懂 + 构建/测试指引，服务"开源可二开"加分）
+- [ ] 准入门槛 6 条逐条过（`docs/PITCH-ROADSHOW.md` §五；剩真机 3 条：安装启停/核心流程/30 分钟长跑）
 - [ ] 赛道选 **PICO Spatial 空间应用**
 - [ ] **迭代说明**已填（§三，可直接粘贴）
 - [ ] 演示视频可访问、≤3 分钟、**真机画面**
@@ -134,7 +138,7 @@
 | 界面视觉 | 15 | Blender 卧室/建筑、Poly Haven 材质、180°↔360° | **完全依赖真机**，无截图即空 |
 | 交互体验 | 15 | 多窗口容器 + 裸手蓄力/抓取/缩放 + 手柄兜底 + 空间音频 | 手势自然度**未真机验证** |
 | **功能设计** | 25 | 猫岛城市模拟/大事件 + 幻想乐园（城堡/列车/日夜/烟花）+ 借光室，内容丰富 | 体量足，但要讲清"可玩时长/核心闭环" |
-| 完成度 | 10 | Three.js→Spatial 完整打包、MIT 开源、可二次开发 | **单测/回归数据待补**；镜像/Vibe Lab 未就绪 |
-| 路演表现 | 10 | 12/26 北京决赛 | 需练 5 分钟讲稿 + 离线兜底 |
+| 完成度 | 10 | Three.js→Spatial 完整打包、MIT 开源、可二次开发；**Web 侧 131/131 单测全绿**；镜像仓根 README 含构建/测试/架构；release 全新 clone 实测通过 | 30 分钟连续运行待真机长跑 |
+| 路演表现 | 10 | 12/26 北京决赛；`docs/PITCH-ROADSHOW.md` 已备：5 分钟逐字稿 + 演示流程 + 离线兜底 + Q&A | 现场演练 |
 
-**结论**：猫岛的天然强项在**创新 25 + 交互 15 + 功能 25**（丰富度比《清空 · MR》单轮玩法更扛得住"可玩时长"这一栏）。**界面视觉 15 仍是唯一无法离线证明的维度**——真机取证第一优先，比任何改代码都急。
+**结论**：猫岛的天然强项在**创新 25 + 交互 15 + 功能 25**（丰富度比《清空 · MR》单轮玩法更扛得住"可玩时长"这一栏）。**界面视觉 15 仍是唯一无法离线证明的维度**——真机取证第一优先，比任何改代码都急。准入门槛 6 条终检表见 `docs/PITCH-ROADSHOW.md` §五。
