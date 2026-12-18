@@ -55,6 +55,7 @@ internal class IslandGame(val scene:IslandNodes,val audio:IslandAudio,val leave:
     var focus:Piece?=null
     private var marquee:Piece?=null
     private var lastSignHit=-1f
+    private var signSince=0f
 
     private fun enterCabinet(a:Piece,source:String){
         Log.i("IslandMR","arcade pinch=${a.id} via=$source mode=${menu.mode}")
@@ -571,7 +572,10 @@ internal class IslandGame(val scene:IslandNodes,val audio:IslandAudio,val leave:
         // A brief miss near the silhouette is allowed; looking away or at
         // another machine immediately cancels the previous target.
         marquee=focus?.takeIf{canEnter&&it.cabinet&&!it.flying}
-        if(marquee!=null)lastSignHit=time
+        if(marquee!=null){
+            if(previous!==marquee)signSince=time
+            lastSignHit=time
+        }
         else if(prior!=null&&focus==null&&time-lastSignHit<=.26f&&prior.hit(local(aim),1.15f).isFinite())
             marquee=prior
         if(previous!==marquee&&marquee!=null)
@@ -599,7 +603,12 @@ internal class IslandGame(val scene:IslandNodes,val audio:IslandAudio,val leave:
         val game=marquee
         if(game!=null&&menu.city&&((down[0]&&!blocked[0])||(down[1]&&!blocked[1]))){
             val via=if(game!==focus)"grace" else if(gaze!=null)"eye" else "head"
-            enterCabinet(game,"$via left=${down[0]} right=${down[1]}")
+            // During a saccade a single pinch used to launch the next
+            // cabinet after just 44 ms. Never replay the pinch on release.
+            if(gaze!=null&&time-signSince<.10f){
+                Log.i("IslandMR","arcade skip unstable=${game.id} ageMs=${((time-signSince)*1000).toInt()}")
+                consumeMenuPinch()
+            }else enterCabinet(game,"$via left=${down[0]} right=${down[1]}")
         }
         if(!menu.city)marquee=null
         if(menu.island){

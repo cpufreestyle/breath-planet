@@ -62,25 +62,42 @@ internal class IslandControlsMR(private val g:IslandGame){
     private fun button(key:String,x:Float,y:Float,w:Float=.244f,h:Float=.076f,clickable:Boolean=true){
         val p=top+heading*V(x,y,-1.05f)
         val q=heading*yaw(-atan2(x,1.05f))*pitch(atan2(y,sqrt(1.05f*1.05f+x*x)))
-        var hot=false
-        if(clickable&&current.isEmpty()){
-            var aim=hit(g.look,p,q,w,h)
-            for(i in 0..1){
-                val hand=g.touch[i]?:continue
-                val v=q.inv()*(hand.tip-p)
-                val contact=abs(v.x)<w*.5f&&abs(v.y)<h*.5f&&abs(v.z)<.024f
-                val pt=hand.aim?.let{hit(it,p,q,w,h)}
-                if(contact||pt!=null||aim!=null){
-                    focused[i]=true
-                    if(contact)nearHit=true
-                    if(g.down[i]||contact&&!latch)trigger=true
-                    aim=pt?:aim?:hand.tip
-                }
+        // Resolve the whole toolbar before drawing its highlight. Row order
+        // must not let a stray hand ray steal a later eye-selected button.
+        val eye=if(clickable)g.gaze?.let{hit(it,p,q,w,h)} else null
+        var aim=eye?:if(clickable&&g.gaze==null)hit(g.look,p,q,w,h) else null
+        var rank=if(eye!=null)3 else if(aim!=null)1 else 0
+        var side=-1
+        if(clickable)for(i in 0..1){
+            val hand=g.touch[i]?:continue
+            val v=q.inv()*(hand.tip-p)
+            if(abs(v.x)<w*.5f&&abs(v.y)<h*.5f&&abs(v.z)<.024f){
+                aim=hand.tip;rank=4;side=i;break
             }
-            if(aim!=null){
-                hot=true;current=key;pointer=aim;normal=q*V(z=1f)
+            if(rank<2)hand.aim?.let{hit(it,p,q,w,h)}?.let{aim=it;rank=2;side=i}
+        }
+        if(rank>bestRank){
+            bestRank=rank;current=key;pointer=checkNotNull(aim);normal=q*V(z=1f)
+            nearHit=rank==4
+            trigger=nearHit&&!latch
+            for(i in 0..1){
+                focused[i]=side<0||side==i
+                if(focused[i]&&g.down[i])trigger=true
             }
         }
+        val index=buttonCount++
+        val slot=slots[index]
+        slot.key=key;slot.p=p;slot.q=q;slot.w=w;slot.h=h
+    }
+    private class Slot {
+        var key="";var p=zero;var q=ident;var w=0f;var h=0f
+    }
+    private val slots=Array(32){Slot()}
+    private var buttonCount=0
+    private var bestRank=0
+    private fun draw(slot:Slot){
+        val key=slot.key;val p=slot.p;val q=slot.q;val w=slot.w;val h=slot.h
+        val hot=current==key
         val pressed=hot&&trigger||lastAction==key&&g.time-lastClick<.2f
         val zoom=if(pressed).93f else if(hot)1.055f else 1f
         g.fx("ui_$key",p+q*V(z=if(pressed)-.018f else 0f),V(w*zoom,h*zoom,.01f),q)
@@ -197,6 +214,7 @@ internal class IslandControlsMR(private val g:IslandGame){
     }
     fun frame(){
         current="";trigger=false;nearHit=false;focused.fill(false)
+        bestRank=0;buttonCount=0
         if(requestTracking!=null&&city){
             button("access",0f,.36f,.52f,.078f)
             if(current=="access"&&hit(g.look,top+heading*V(0f,.36f,-1.05f),heading*pitch(atan2(.36f,1.05f)),.52f,.078f)!=null){
@@ -244,9 +262,13 @@ internal class IslandControlsMR(private val g:IslandGame){
                 }
             }
         }
+        for(i in 0 until buttonCount)draw(slots[i])
         latch=nearHit
         if(current.isNotEmpty())g.fx("pointer0",pointer+normal*.012f,uniform(.007f))
-        if(trigger&&g.time-lastClick>.32f){g.consumeMenuPinch();action(current)}
+        if(trigger&&g.time-lastClick>.32f){
+            Log.i("IslandMR","menu confirm=$current via="+when(bestRank){4->"touch";3->"eye";2->"hand";else->"head"})
+            g.consumeMenuPinch();action(current)
+        }
         if(mode=="rally"){
             g.down.fill(false)
         }else if(!city&&mode!="palm"){
