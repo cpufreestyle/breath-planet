@@ -14,7 +14,7 @@
 | 字段 | 填什么 |
 |---|---|
 | **GitHub 仓库** | `https://github.com/cpufreestyle/breath-planet`（主仓库） |
-| Vibe Lab 云打包仓库 | `https://github.com/cpufreestyle/breath-planet-meditation`（镜像，工程根=仓库根；**待建**，见 §六） |
+| Vibe Lab 云打包仓库 | `https://github.com/cpufreestyle/breath-planet-meditation`（镜像，工程根=仓库根；**已建**，main=`787fff4f…`=0.6.39） |
 | 赛道 | **PICO Spatial 空间应用**（Kotlin + PICO Spatial SDK 6.3.4） |
 | 作品名称 | **猫岛** |
 | 一句话简介 | 见下方 §二 |

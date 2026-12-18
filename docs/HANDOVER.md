@@ -2,6 +2,21 @@
 
 # 交接文档 · 清空 · MR（原 Breath Planet）
 
+## 最新交接（2026-12-18）：《猫岛》Vibe Lab 被拒 → 根因修复 → 合并 PR #9（0.6.39 完整版）重交
+
+> 本节针对第二部作品《猫岛》（`contributions/gods-meditation/`，镜像仓 `breath-planet-meditation`）。
+
+- **拒审事实**：Vibe Lab《猫岛》V0.6.14（commit `97912d9`）被评审拒绝，理由「**1、无法正常进行游戏**」，附件为 49 秒录屏 + `aplog.001`（评审设备 logcat，已存 `space pro 比赛/.tmp_qw/medreview/`）。录屏帧显示页面报「**无法打开世界存档**」。
+- **根因（从附件日志+录屏坐实）**：默认启动入口 `CatIslandLaunch`（无 `mode` extra 时）走 `SpatialWorldServer.openCityTour`，其 URL `creation/index.html?visit=tour&mode=vr` **不带 `#CreationStore.token`**；而 `CreationStore.serve` 对 `X-World-Session != token` 一律 **403**，web 端 `loadCatalog()` 的 `fetch("state")` 收到 `!ok` 即 throw，被 catch 显示「无法打开世界存档」。`openIsland / openCreation / openUrl` 都带 `#token`，唯独 tour 入口漏带。
+- **修复（commit `57d924d`，已并入后续版本）**：① `openCityTour` URL 补 `#CreationStore.token`（与 `openUrl` 一致）；② 打包页 `android/vr/src/main/assets/xr/creation/index.html` 的 `<title>`/`<h1>` 旧名「上帝的冥想」→「猫岛」。曾以 V0.6.15（镜像 `6cfffbd`）重交过一次。
+- **合并 PR #9（当天主任务）**：`codex/cat-island-native-mr-0.6.39`（nieao/codex 的 0.6.39 完整版：PICO 原生 MR、双手交互、海边街机、瑜伽房；110 文件 +11.5 万行，含测试与 setup 指南）快进并入 main（**零冲突**，分支已含上述修复）。main = **`ed68504`**，versionCode 52 / versionName 0.6.39。默认入口重写为原生 `SpatialLaunchActivity`（含手势/眼动权限处理），比 token 补丁更根本。
+- **同步与验证**：镜像 `breath-planet-meditation` 重 split 后 = **`787fff4f19e12978fc23a017975c7e6932f7d33c`**；origin main 已推 `ed68504`。**全新 clone `:vr:assembleRelease` 实测 BUILD SUCCESSFUL 7m35s**，APK 80.4MB，自定义空间图标（`icon_3d_layer_1.png` 53364B）在包内（`res/e4.png` 精确匹配），assets/xr 64 项。
+- **重交状态**：Vibe Lab《猫岛》经「更新版本」入口以 **V0.6.39 / commit `787fff4f…` 重新提交，当前审核中**（V0.6.15 保留为历史版本；版本说明+审核备注已写明修复内容）。
+- **遗留注意**：① 本地 Maven 出口（`dl.google.com`/volc）当天多次 TLS 中断，release 验证要靠重试；② bbs.picoxr.com 发帖编辑器在自动化下卡骨架屏，社区帖（SGS 积分活动）需手动发，发完找运营领分；③ **12/18 上海真机**务必验 0.6.39 默认启动路径（原生 MR 入口 + 手势权限首弹窗 + 渡海/街机/瑜伽房能进）——这正是被拒的那条路径，模拟器/云端都不能替代。
+- **仓库内版本参考**：`contributions/gods-meditation/RELEASE-0.6.14.md`（0.6.14 发布说明，已过时但保留了镜像同步配方）。
+
+## 历史交接（2026-12-15）：《清空 · MR》主线
+
 > 更新：2026-12-15 · 仓库：https://github.com/cpufreestyle/breath-planet
 > 面向：换到 Windows 电脑后继续开发 / 现场真机测试的人
 
