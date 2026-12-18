@@ -365,6 +365,19 @@ internal suspend fun testPlaces(g:IslandGame){
         val pinch=free.copy(pinch=true,open=false)
         val cabinets=g.items.filter{it.cabinet}
         check(cabinets.size==3)
+        // Replay the 0.6.39 trace: Ink -> Star, then right pinch 44 ms later.
+        for(id in listOf("ink","star")){
+            val a=cabinets.single{it.id==id}
+            g.gaze=Ray(priorLook.p,(g.world(a.p)-priorLook.p).unit())
+            repeat(if(id=="ink")5 else 4){g.tick(.011f,free,free)}
+        }
+        g.tick(.011f,free,pinch)
+        repeat(12){g.tick(.011f,free,pinch)}
+        g.tick(.011f,free,free)
+        check(g.menu.city&&g.held==null){"saccade launched a game"}
+        Log.i("IslandMR","PROBE ink to star 44ms pinch suppressed PASS")
+        g.gaze=null
+        g.tick(.033f,free,free)
         fun lights()=cabinets.flatMap{a->(0..3).map{"sign_${a.id}_$it"}}.filter{g.scene.showing(it)}
         for((i,a) in cabinets.withIndex()){
             val ray=Ray(priorLook.p,(g.world(a.p)-priorLook.p).unit())
@@ -430,6 +443,21 @@ internal suspend fun testPlaces(g:IslandGame){
         kotlinx.coroutines.delay(90)
         g.gaze=null;g.menu.action("back")
         Log.i("IslandMR","PROBE gaze edge grace pinch and expiry PASS")
+        // Head points at the car, hand points at palm, eyes select More.
+        val centre=priorLook.p
+        val head=Ray(centre,V(-.405f,.50f,-1.05f).unit())
+        val stray=free.copy(open=false,aim=Ray(centre,V(-.135f,.50f,-1.05f).unit()))
+        g.look=head
+        g.gaze=Ray(centre,V(.405f,.50f,-1.05f).unit())
+        repeat(15){g.tick(.033f,stray,null)}
+        g.tick(.033f,stray.copy(pinch=true),null)
+        check(g.menu.city&&g.menu.expanded){"menu ignored eye target"}
+        g.gaze=Ray(centre,V(-.405f,.735f,-1.05f).unit())
+        repeat(15){g.tick(.033f,stray,null)}
+        g.tick(.033f,stray.copy(pinch=true),null)
+        check(g.menu.mode=="park"){"ferry entry: ${g.menu.mode}"}
+        Log.i("IslandMR","PROBE eye over head and hand, menu to park PASS")
+        g.gaze=null;g.look=priorLook;g.menu.action("back")
         g.look=Ray(priorLook.p,V(.135f,.50f,-1.05f).unit())
         val menuHand=Hand(priorLook.p,ident,false,false)
         repeat(14){g.tick(.033f,menuHand,null)}
