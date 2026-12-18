@@ -4,7 +4,7 @@
 
 ## 参赛素材
 
-[下载真人佩戴实录](https://github.com/cpufreestyle/breath-planet/releases/download/cat-island-v0.6.39-build52/cat-island-0.6.39-live.mp4) · [下载测试使用的 APK](https://github.com/cpufreestyle/breath-planet/releases/download/cat-island-v0.6.39-build52/cat-island-0.6.39-52.apk) · [核对真机事件](verification.txt)
+[手机预览 · 720p](cat-island-preview.mp4) · [下载真人佩戴实录 · 1080p](https://github.com/cpufreestyle/breath-planet/releases/download/cat-island-v0.6.39-build52/cat-island-0.6.39-live.mp4) · [下载测试使用的 APK](https://github.com/cpufreestyle/breath-planet/releases/download/cat-island-v0.6.39-build52/cat-island-0.6.39-52.apk) · [核对真机事件](verification.txt)
 
 实录长 28 秒，1920 × 1080，30 fps，带系统录制音轨。原版的四段实拍经过裁切、转场和字幕处理。前 9 秒展示双手拉近城市，随后捏起轻轨，约第 16 秒开始摊掌蓄力、下拍，最后回看受损街区。三张详情图取自原始录屏，分辨率均为 2560 × 1440，没有添加字幕。
 
