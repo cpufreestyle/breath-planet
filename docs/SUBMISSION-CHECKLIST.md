@@ -38,10 +38,10 @@
 | 项 | 状态 |
 |---|---|
 | compileSdk 36 / minSdk 29 | 🟡 过审版是 35；云端是否接受 36 **未验证**，release 实测见分晓 |
-| `assembleRelease` | ⛔ 未跑（网络恢复后补）——这是 Vibe Lab 云审走的那条 |
-| APK 体积 | 🟡 debug 68.9MB（Web 资源内嵌），release 预计更小但仍偏大，需实测 |
+| `assembleRelease` | ✅ **0.6.39 已实测**（2026-12-18）：镜像全新 clone BUILD SUCCESSFUL 7m35s，APK 80.4MB（versionCode 52） |
+| APK 体积 | ✅ release 80.4MB（含全部 Web 资源与 glb），Vibe Lab 可打包 |
 | 真机画面 / 海报 / 详情图 | ⛔ 无，依赖 12/18 真机抓取 |
-| 镜像仓库 `breath-planet-meditation` | ⛔ 未建 |
+| Vibe Lab 提交状态 | ⚠️→✅ 0.6.14 被拒「无法正常进行游戏」（根因：默认入口 openCityTour 的 URL 缺 `#token`→存档接口 403→「无法打开世界存档」）；已修（`57d924d`）并合并 PR #9 出 **0.6.39 完整版**，V0.6.39 重交**审核中**（commit `787fff4f…`）。详见 `docs/HANDOVER.md` 2026-12-18 节 |
 
 ---
 
@@ -115,7 +115,7 @@
 ## 六、提交前的最后检查
 
 - [ ] 主仓库 URL 填对：`https://github.com/cpufreestyle/breath-planet`
-- [ ] 镜像仓 `breath-planet-meditation` 建好 + `assembleRelease` 全新 clone 实测通过 + 换 commit id
+- [x] 镜像仓 `breath-planet-meditation` 建好 + `assembleRelease` 全新 clone 实测通过 + 换 commit id（2026-12-18：0.6.39=`787fff4f…`，release 80.4MB BUILD SUCCESSFUL）
 - [ ] 赛道选 **PICO Spatial 空间应用**
 - [ ] **迭代说明**已填（§三，可直接粘贴）
 - [ ] 演示视频可访问、≤3 分钟、**真机画面**
