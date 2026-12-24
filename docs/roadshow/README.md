@@ -7,9 +7,10 @@
 - `cover169.png` / `cover43.png` — B 站封面两比例裁片（源：`docs/evidence/cat-island-0.6.39/detail-01.png` 黄昏飞艇场景）。
 - `镜像仓README-猫岛.md` — 镜像仓 `breath-planet-meditation` 根 README 草稿。
 
-## 视频（GitHub Release `cat-island-v0.6.39-build52`）
-- 解说成片：https://github.com/cpufreestyle/breath-planet/releases/download/cat-island-v0.6.39-build52/cat-island-0.6.39-narrated-bilibili.mp4
+## 视频
+- 解说成片（GitHub Release，正式分发）：https://github.com/cpufreestyle/breath-planet/releases/download/cat-island-v0.6.39-build52/cat-island-0.6.39-narrated-bilibili.mp4
 - 原版 1080p 实录：https://github.com/cpufreestyle/breath-planet/releases/download/cat-island-v0.6.39-build52/cat-island-0.6.39-live.mp4
+- **本地工作副本**（`docs/roadshow/media/`，`.gitignore` 排除、仅供本机随时取用，不入 git）：`cat-island-0.6.39-narrated-bilibili.mp4`（27.5MB）、`narration-28s.wav`（解说音轨）。
 
 ## 与其它文档的关系（去重说明）
 迁移时以下重名/同内容件**不重复收录**，以仓库既有权威版本为准：
