@@ -34,7 +34,7 @@ openxr/addons/godotopenxrvendors/bin/
 .qoder-input-images/
 pages/p-2jshkpb69bq6/index.html
 # 路演成片大文件：仅本地留存，正式版走 GitHub Release（cat-island-v0.6.39-build52），不入 git 历史
-docs/roadshow/media/
+docs/猫岛/media/
 
 # >>> pico-cli managed: do not edit >>>
 /.agents/skills/pico-spatial-app-designer/

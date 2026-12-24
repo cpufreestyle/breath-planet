@@ -16,7 +16,7 @@
 | 22.6–27.3s | 回看受损街区 | 「受损的街区，也能搬回。戴上头显，它才成立。」 |
 
 > 成片（1080p 实录 + 本人克隆音色解说 + 原声压 15% 做底，28.05s / 27.5MB）：
-> **https://github.com/cpufreestyle/breath-planet/releases/download/cat-island-v0.6.39-build52/cat-island-0.6.39-narrated-bilibili.mp4**（不进 git，走 release；2026-12-24 迁入 `docs/roadshow/`）
+> **https://github.com/cpufreestyle/breath-planet/releases/download/cat-island-v0.6.39-build52/cat-island-0.6.39-narrated-bilibili.mp4**（不进 git，走 release；2026-12-24 迁入 `docs/猫岛/`）
 > 合成方式：F5-TTS MLX 本地零样本克隆（参考音 = 你的原声参考.wav 8.28s），6 段解说 atempo 1.15x 排入 28s 时间轴。
 
 ## 二、B 站上传配置

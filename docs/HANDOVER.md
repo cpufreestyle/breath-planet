@@ -10,7 +10,7 @@
 - **✅ PR #10 已合并（`2428112`，队友 MichaelQiu 2026-12-20 10:51）**：分支 `codex/cat-gaze-replay-1218`，head 提交 `0adc273 "Resolve MR toolbar gaze before hand rays and reject unstable arcade pinches"`——顶部菜单优先解析眼动、拦截快速扫视造成的街机误选；改 `IslandControlsMR.kt` / `IslandDynamics.kt` / `IslandProbe.kt`，共 **+78/−19**。**main 现为 `2428112`**（本地已 ff 同步）。上一轮「PR #10 有意不合」的判断已被队友实际合并取代，相应更正见 12-18 节。
   - **送审基线不受影响**：Vibe Lab 在审版本仍是镜像 `787fff4` / V0.6.39（送审的是固定 commit 快照，main 前进不会改动已送审基线）。若要把 PR #10 的眼动增强纳入 Vibe Lab 送审，需另走「更新版本」重交——**1/1 名单公布前不动送审**，避免重排审核。
 - **官网已提交名单**：473 → **487**（截至 12-24，页面标注"不代表最终审核结果"）。本次自动化展开名单时页面懒加载未渲染全量，未能即时二次确认《猫岛》《清空 · MR》两条目（**以 12-19 已核验在列为准**；如需 1/1 前复核，手动点「展开全部」检索作品名即可，勿据此判定被移除）。
-- **B 站投稿（承接 12-19）**：成片（1080p + 本人音色 F5-TTS 本地零样本克隆解说，6 段逐帧对齐、ASR 转写验证内容全对）已**上 GitHub Release** `cat-island-v0.6.39-build52` → `cat-island-0.6.39-narrated-bilibili.mp4`（不进 git）；原工作区《路演冲刺包》已迁移为仓库 **`docs/roadshow/`**（B站解说稿+两比例封面+镜像README；重名的 PITCH/SCORING/CHECKLIST/verification 按去重保留 `docs/` 权威版）。9222 Chrome 投稿草稿（视频+标题+简介+标签+分区+含AI声明已填）**仍差人工 20 秒**（添加封面 → 立即投稿），BV 号未回填。自动化卡点（封面编辑器反复不保存 / biliup 护照 -101）维持原判，未变。
+- **B 站投稿（承接 12-19）**：成片（1080p + 本人音色 F5-TTS 本地零样本克隆解说，6 段逐帧对齐、ASR 转写验证内容全对）已**上 GitHub Release** `cat-island-v0.6.39-build52` → `cat-island-0.6.39-narrated-bilibili.mp4`（不进 git）；原工作区《路演冲刺包》已迁移为仓库 **`docs/猫岛/`**（B站解说稿+两比例封面+镜像README；重名的 PITCH/SCORING/CHECKLIST/verification 按去重保留 `docs/` 权威版）。9222 Chrome 投稿草稿（视频+标题+简介+标签+分区+含AI声明已填）**仍差人工 20 秒**（添加封面 → 立即投稿），BV 号未回填。自动化卡点（封面编辑器反复不保存 / biliup 护照 -101）维持原判，未变。
 - **下一步**：等 **1.1 09:00 决赛入选名单**公布后再定 B 站发布节奏与路演准备；若入选，按 1.9 上海线下路演准备 PPT/演示（见 `docs/PITCH-ROADSHOW.md`、`space pro 比赛/路演冲刺包-20261218/`）。
 
 ## 最新交接（2026-12-18）：《猫岛》Vibe Lab 被拒 → 根因修复 → 合并 PR #9（0.6.39 完整版）重交
